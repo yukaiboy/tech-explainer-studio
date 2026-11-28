@@ -1,0 +1,1008 @@
+"""
+Tech Explainer Studio — 製片工作台本機 API 伺服器 (FastAPI, Port 4321)
+提供：
+- 多來源即時解析與草稿暫存 (URL / YouTube / 文件上傳 / 圖片截圖 / 純文字)
+- 打包 briefs/<episodeId>/BRIEF.md 並呼叫 Antigravity ConversationService 發起自動製片
+- 單集作品庫查詢、對話進度輪詢、分鏡劇本快編與單句重配音、真人配音錄製／上傳
+- AI 自然語言修改單集派發
+- Remotion MP4 (標準完整版 / 乾淨無字幕版) 背景渲染佇列與進度追蹤
+"""
+
+from __future__ import annotations
+
+import asyncio
+import datetime as dt
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import uuid
+from typing import Any
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+# 確保專案根目錄在 sys.path 中
+PROJECT_ROOT = os.path.dirname(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+)
+if PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, PROJECT_ROOT)
+
+from scripts.build_audio import build_episode, sync_episode_registry, to_composition_id
+from workbench.server.agy_bridge import AntigravityBridge
+from workbench.server.ingest import (
+    ingest_plain_text,
+    ingest_uploaded_file,
+    ingest_webpage,
+    ingest_youtube,
+    is_youtube_url,
+    make_source_record,
+)
+
+BRIEFS_DIR = os.path.join(PROJECT_ROOT, "briefs")
+STAGING_DIR = os.path.join(BRIEFS_DIR, "_staging")
+STAGING_INDEX = os.path.join(STAGING_DIR, "sources.json")
+JOBS_INDEX = os.path.join(BRIEFS_DIR, "jobs.json")
+EPISODES_DIR = os.path.join(PROJECT_ROOT, "src", "episodes")
+PUBLIC_DIR = os.path.join(PROJECT_ROOT, "public")
+OUT_DIR = os.path.join(PROJECT_ROOT, "out")
+SKILL_PATH = os.path.abspath(
+    os.path.join(PROJECT_ROOT, "..", ".agents", "skills", "tech-explainer-video", "SKILL.md")
+)
+
+os.makedirs(STAGING_DIR, exist_ok=True)
+os.makedirs(OUT_DIR, exist_ok=True)
+
+app = FastAPI(title="Tech Explainer Workbench API", version="1.0.0")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# 掛載成品與公開音檔目錄方便瀏覽器直接預覽下載（含 Remotion staticFile 相容路徑 /audio 與 /sfx）
+app.mount("/out", StaticFiles(directory=OUT_DIR), name="out")
+app.mount("/public", StaticFiles(directory=PUBLIC_DIR), name="public")
+if os.path.isdir(os.path.join(PUBLIC_DIR, "audio")):
+    app.mount("/audio", StaticFiles(directory=os.path.join(PUBLIC_DIR, "audio")), name="audio")
+if os.path.isdir(os.path.join(PUBLIC_DIR, "sfx")):
+    app.mount("/sfx", StaticFiles(directory=os.path.join(PUBLIC_DIR, "sfx")), name="sfx")
+
+bridge = AntigravityBridge(PROJECT_ROOT)
+
+# 記憶體內的渲染任務狀態表
+RENDER_TASKS: dict[str, dict[str, Any]] = {}
+
+
+# ============================================================================
+# 持久化讀寫輔助
+# ============================================================================
+
+
+def _load_json_list(path: str) -> list[dict[str, Any]]:
+    if not os.path.exists(path):
+        return []
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def _save_json_list(path: str, items: list[dict[str, Any]]) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(items, f, ensure_ascii=False, indent=2)
+
+
+def load_staged_sources() -> list[dict[str, Any]]:
+    return _load_json_list(STAGING_INDEX)
+
+
+def save_staged_sources(items: list[dict[str, Any]]) -> None:
+    _save_json_list(STAGING_INDEX, items)
+
+
+def load_jobs() -> list[dict[str, Any]]:
+    return _load_json_list(JOBS_INDEX)
+
+
+def save_jobs(items: list[dict[str, Any]]) -> None:
+    _save_json_list(JOBS_INDEX, items)
+
+
+def slugify_episode_id(raw: str) -> str:
+    ascii_part = re.sub(r"[^a-z0-9]+", "-", raw.lower()).strip("-")
+    if len(ascii_part) >= 3:
+        base = ascii_part[:32].strip("-")
+    else:
+        stamp = dt.datetime.now().strftime("%m%d-%H%M")
+        base = f"ep-{stamp}-{uuid.uuid4().hex[:4]}"
+
+    # 避免與既有單集撞名（若已有 script 則補短碼）
+    candidate = base
+    idx = 2
+    while os.path.exists(os.path.join(EPISODES_DIR, f"{candidate}-script.json")):
+        candidate = f"{base}-{idx}"
+        idx += 1
+    return candidate
+
+
+# ============================================================================
+# Pydantic 請求模型
+# ============================================================================
+
+
+class BridgeRegisterBody(BaseModel):
+    lsAddress: str
+    csrfToken: str
+    projectId: str = ""
+
+
+class UrlIngestBody(BaseModel):
+    url: str
+
+
+class TextIngestBody(BaseModel):
+    title: str = ""
+    content: str
+
+
+class SourcePatchBody(BaseModel):
+    title: str | None = None
+    content: str | None = None
+    enabled: bool | None = None
+
+
+class CreateJobBody(BaseModel):
+    prompt: str = ""
+    episodeId: str = ""
+    sourceIds: list[str] = Field(default_factory=list)
+    sourceMode: str = "rewrite"  # "rewrite" | "verbatim"
+    durationPreset: str = "auto"  # "auto" | "short" | "standard" | "deep"
+    tonePreset: str = "popular"  # "popular" | "hardcore" | "tutorial"
+    model: str = "flash"  # "flash" | "pro"
+    themeName: str = "amber"
+    voice: str = "zh-TW-HsiaoChenNeural"
+    rate: str = "+10%"
+    channelName: str = "YuKai AI影片"
+    autoRenderMp4: bool = False
+    clearStagedAfterSubmit: bool = True
+
+
+class UpdateScriptBody(BaseModel):
+    script: dict[str, Any]
+    forceAllVoices: bool = False
+
+
+class ReviseEpisodeBody(BaseModel):
+    instruction: str
+    model: str = "flash"
+
+
+class RenderEpisodeBody(BaseModel):
+    variant: str = "full"  # "full" | "clean"
+    themeName: str = "amber"
+    channelName: str = "YuKai AI影片"
+    enableVoiceover: bool = True
+    enableSfx: bool = True
+
+
+class OpenPathBody(BaseModel):
+    target: str = "out"  # "out" 或相對檔案路徑如 "out/slides-rescue.mp4"
+
+
+# ============================================================================
+# 系統與橋接狀態 API
+# ============================================================================
+
+
+@app.get("/api/health")
+async def api_health() -> dict[str, Any]:
+    agy_status = await bridge.check_status()
+    return {
+        "ok": True,
+        "projectRoot": PROJECT_ROOT,
+        "skillPath": SKILL_PATH,
+        "antigravity": agy_status,
+    }
+
+
+@app.post("/api/bridge/register")
+async def api_bridge_register(body: BridgeRegisterBody) -> dict[str, Any]:
+    bridge.save_credentials(body.lsAddress, body.csrfToken, body.projectId)
+    status = await bridge.check_status()
+    return {"ok": True, "antigravity": status}
+
+
+# ============================================================================
+# 五大來源即時解析與管理 API
+# ============================================================================
+
+
+@app.get("/api/sources")
+async def api_list_sources() -> dict[str, Any]:
+    return {"sources": load_staged_sources()}
+
+
+@app.post("/api/sources/url")
+async def api_ingest_url(body: UrlIngestBody) -> dict[str, Any]:
+    raw_urls = [
+        u.strip()
+        for u in re.split(r"[\r\n]+", body.url.strip())
+        if u.strip() and u.strip().startswith(("http://", "https://"))
+    ]
+    if not raw_urls:
+        raise HTTPException(status_code=400, detail="請輸入有效的 http:// 或 https:// 網址")
+
+    staged = load_staged_sources()
+    added: list[dict[str, Any]] = []
+
+    for u in raw_urls:
+        sid = f"src-{uuid.uuid4().hex[:8]}"
+        sdir = os.path.join(STAGING_DIR, sid)
+        if is_youtube_url(u):
+            parsed = await ingest_youtube(u, sdir)
+        else:
+            parsed = await ingest_webpage(u, sdir)
+        rec = make_source_record(parsed, sid)
+        staged.append(rec)
+        added.append(rec)
+
+    save_staged_sources(staged)
+    return {"added": added, "sources": staged}
+
+
+@app.post("/api/sources/text")
+async def api_ingest_text(body: TextIngestBody) -> dict[str, Any]:
+    if not body.content.strip():
+        raise HTTPException(status_code=400, detail="文字內容不可為空")
+    sid = f"src-{uuid.uuid4().hex[:8]}"
+    sdir = os.path.join(STAGING_DIR, sid)
+    parsed = ingest_plain_text(body.title, body.content, sdir)
+    rec = make_source_record(parsed, sid)
+    staged = load_staged_sources()
+    staged.append(rec)
+    save_staged_sources(staged)
+    return {"added": [rec], "sources": staged}
+
+
+@app.post("/api/sources/upload")
+async def api_ingest_upload(
+    file: UploadFile = File(...),
+    note: str = Form(""),
+) -> dict[str, Any]:
+    raw_bytes = await file.read()
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="上傳檔案內容為空")
+    sid = f"src-{uuid.uuid4().hex[:8]}"
+    sdir = os.path.join(STAGING_DIR, sid)
+    parsed = await ingest_uploaded_file(
+        file.filename or "upload.bin", raw_bytes, sdir, note=note
+    )
+    rec = make_source_record(parsed, sid)
+    staged = load_staged_sources()
+    staged.append(rec)
+    save_staged_sources(staged)
+    return {"added": [rec], "sources": staged}
+
+
+@app.patch("/api/sources/{source_id}")
+async def api_patch_source(source_id: str, body: SourcePatchBody) -> dict[str, Any]:
+    staged = load_staged_sources()
+    target = next((s for s in staged if s["id"] == source_id), None)
+    if not target:
+        raise HTTPException(status_code=404, detail="找不到指定來源")
+
+    if body.title is not None:
+        target["title"] = body.title.strip() or target["title"]
+    if body.enabled is not None:
+        target["enabled"] = body.enabled
+    if body.content is not None:
+        target["content"] = body.content
+        target["charCount"] = len(body.content)
+        target["estimatedSec"] = max(1, round(len(body.content) / 4.3))
+        if target.get("status") == "partial" and len(body.content.strip()) >= 100:
+            target["status"] = "ready"
+            target["warning"] = ""
+        ext_path = target.get("extractedPath")
+        if ext_path:
+            os.makedirs(os.path.dirname(ext_path), exist_ok=True)
+            with open(ext_path, "w", encoding="utf-8") as mf:
+                mf.write(body.content)
+
+    save_staged_sources(staged)
+    return {"source": target, "sources": staged}
+
+
+@app.delete("/api/sources/{source_id}")
+async def api_delete_source(source_id: str) -> dict[str, Any]:
+    staged = load_staged_sources()
+    kept = []
+    for s in staged:
+        if s["id"] == source_id:
+            sdir = os.path.join(STAGING_DIR, source_id)
+            if os.path.isdir(sdir):
+                shutil.rmtree(sdir, ignore_errors=True)
+        else:
+            kept.append(s)
+    save_staged_sources(kept)
+    return {"sources": kept}
+
+
+@app.delete("/api/sources")
+async def api_clear_sources() -> dict[str, Any]:
+    for s in load_staged_sources():
+        sdir = os.path.join(STAGING_DIR, s["id"])
+        if os.path.isdir(sdir):
+            shutil.rmtree(sdir, ignore_errors=True)
+    save_staged_sources([])
+    return {"sources": []}
+
+
+@app.get("/api/sources/{source_id}/raw")
+async def api_source_raw(source_id: str) -> FileResponse:
+    staged = load_staged_sources()
+    target = next((s for s in staged if s["id"] == source_id), None)
+    if not target or not target.get("originalPath") or not os.path.exists(target["originalPath"]):
+        raise HTTPException(status_code=404, detail="找不到原始檔案")
+    return FileResponse(target["originalPath"])
+
+
+# ============================================================================
+# 任務打包與派發 Antigravity 製片管線
+# ============================================================================
+
+DURATION_DESC = {
+    "auto": "依來源資訊量自動拿捏最佳長度（通常約 8～16 個分鏡 Beat）",
+    "short": "短精華節奏：約 1.5～2 分鐘（約 8～11 個分鏡 Beat，直擊痛點與核心結論）",
+    "standard": "標準深度解說：約 3～4 分鐘（約 15～22 個分鏡 Beat，完整展開背景、架構對比與實戰步驟）",
+    "deep": "完整深度拆解：5 分鐘以上（25 個分鏡 Beat 以上，深入細節與完整案例脈絡）",
+}
+
+TONE_DESC = {
+    "popular": "通俗科普風格：用生活化比喻破題，讓非技術背景觀眾也能秒懂核心價值",
+    "hardcore": "硬核工程師拆解：直指底層架構、權限邊界、資料流與系統設計取捨，乾貨滿滿",
+    "tutorial": "手把手步驟實戰：強調「痛點 → Step 1/2/3 操作閉環 → 避坑指南」，看完馬上能照做",
+}
+
+
+def _build_brief_and_prompt(
+    episode_id: str,
+    comp_id: str,
+    body: CreateJobBody,
+    packaged_sources: list[dict[str, Any]],
+    brief_path: str,
+) -> str:
+    mode_instruction = (
+        "【嚴格忠於逐字稿模式】：來源中包含使用者已寫好的口播逐字稿。請保留原稿語意與字句（僅做必要的繁體中文台灣標點與斷句微調），將逐字稿合理切分為多個 6～12 秒的 Beat，並為每一幕配置最貼切的視覺積木與高亮關鍵字。"
+        if body.sourceMode == "verbatim"
+        else "【AI 統整改寫解說模式】：請消化下方所有參考來源與使用者需求，去蕪存菁，撰寫節奏明快、懸念破題、邏輯層層遞進的台灣繁中科技解說口播劇本。"
+    )
+
+    lines = [
+        f"# 製片任務需求書：`{episode_id}`",
+        "",
+        "## 1. 核心製片規格",
+        f"- **目標單集 ID (`episodeId`)**：`{episode_id}`",
+        f"- **Remotion Composition ID**：`{comp_id}`",
+        f"- **劇本輸出路徑**：`d:\\Git\\tech-explainer-studio\\src\\episodes\\{episode_id}-script.json`",
+        f"- **配音聲線 (`voice`)**：`{body.voice}`",
+        f"- **語速 (`rate`)**：`{body.rate}`",
+        f"- **預設視覺主題 (`themeName`)**：`{body.themeName}`",
+        f"- **頻道名稱 (`channelName`)**：`{body.channelName}`",
+        f"- **來源處理模式**：{mode_instruction}",
+        f"- **目標片長設定**：{DURATION_DESC.get(body.durationPreset, DURATION_DESC['auto'])}",
+        f"- **受眾與口吻**：{TONE_DESC.get(body.tonePreset, TONE_DESC['popular'])}",
+        "",
+        "## 2. 使用者需求說明",
+        body.prompt.strip() or "（請依據下方掛載的來源素材，自動提煉最具吸引力的主題標題與解說脈絡）",
+        "",
+        f"## 3. 掛載來源素材（共 {len(packaged_sources)} 項）",
+    ]
+
+    multimodal_files: list[str] = []
+    agent_fetch_urls: list[str] = []
+
+    if not packaged_sources:
+        lines.append("\n（無外部附加來源，請直接根據使用者需求說明發揮撰寫）")
+    else:
+        for idx, src in enumerate(packaged_sources, start=1):
+            lines.append(f"\n### 來源 {idx}：[{src['kind'].upper()}] {src['title']}")
+            if src.get("url"):
+                lines.append(f"- 原始連結：{src['url']}")
+            if src.get("keepOriginalForMultimodal") and src.get("packagedOriginalPath"):
+                multimodal_files.append(src["packagedOriginalPath"])
+                lines.append(
+                    f"- **多模態原檔路徑（請務必用 read_file 工具直接檢視此圖片／PDF）**：`{src['packagedOriginalPath']}`"
+                )
+            if src.get("needsAgentFetch") and src.get("url"):
+                agent_fetch_urls.append(src["url"])
+                lines.append(
+                    "- ⚠️ 注意：預解析階段此連結為動態渲染或無公開字幕，請視需要搭配網頁／搜尋工具補充細節。"
+                )
+            lines.append("\n```markdown")
+            lines.append((src.get("content") or "").strip())
+            lines.append("```")
+
+    os.makedirs(os.path.dirname(brief_path), exist_ok=True)
+    with open(brief_path, "w", encoding="utf-8") as bf:
+        bf.write("\n".join(lines) + "\n")
+
+    # 組裝發送給 Antigravity ConversationService 的精準執行提示詞
+    render_step = (
+        f"4. 執行完整 MP4 渲染：`npx remotion render src/index.ts {comp_id} out/{episode_id}.mp4 "
+        f'--props="{{\\"themeName\\":\\"{body.themeName}\\",\\"channelName\\":\\"{body.channelName}\\",\\"showSubtitles\\":true,\\"showBranding\\":true,\\"enableVoiceover\\":true,\\"enableSfx\\":true}}"`'
+        if body.autoRenderMp4
+        else "4. 本次為「先產出劇本＋語音預覽」模式：只要確認 `<episodeId>-timeline.json` 已產生且 `npm run typecheck` 通過即可結束任務，無須執行耗時的 MP4 渲染。"
+    )
+
+    mm_notice = ""
+    if multimodal_files:
+        mm_list = "\n".join(f"  - `{p}`" for p in multimodal_files)
+        mm_notice = f"\n特別注意：本次包含圖片或 PDF 原始素材，請一併用 `read_file` 檢視以下檔案：\n{mm_list}\n"
+
+    url_notice = ""
+    if agent_fetch_urls:
+        u_list = "\n".join(f"  - {u}" for u in agent_fetch_urls)
+        url_notice = f"\n若有需要補充閱讀以下動態連結，可使用搜尋或網頁讀取工具：\n{u_list}\n"
+
+    agent_prompt = f"""請在工作區 `d:\\Git\\tech-explainer-studio` 執行自動化製片任務（單集 ID：`{episode_id}`）：
+
+請先同時讀取以下兩個檔案：
+1. 製片技能規範：`{SKILL_PATH}`
+2. 本集完整需求與已解析來源素材包：`{brief_path}`
+{mm_notice}{url_notice}
+接著請嚴格依序完成（全程使用繁體中文台灣用語，無須詢問問題，直接自主完成）：
+1. 根據需求書撰寫高品質分鏡劇本並寫入 `d:\\Git\\tech-explainer-studio\\src\\episodes\\{episode_id}-script.json`（voice 設為 `{body.voice}`，rate 設為 `{body.rate}`；若有必要擴充新視覺積木也可依技能規範新增，否則優先靈活組合內建 10 大視覺積木讓視覺豐富不單調）。
+2. 在 `d:\\Git\\tech-explainer-studio` 執行：`.\\.venv\\Scripts\\python.exe scripts/build_audio.py --script src/episodes/{episode_id}-script.json` 合成台灣繁中語音、產出 `{episode_id}-timeline.json` 與 `out/{episode_id}.srt`（腳本會自動同步 `src/episodes/registry.ts`）。
+3. 執行 `npm run typecheck` 確認所有型別零錯誤（若有錯誤請立即修正）。
+{render_step}
+"""
+    return agent_prompt
+
+
+@app.post("/api/jobs")
+async def api_create_job(body: CreateJobBody) -> dict[str, Any]:
+    staged = load_staged_sources()
+    if body.sourceIds:
+        selected = [s for s in staged if s["id"] in set(body.sourceIds)]
+    else:
+        selected = [s for s in staged if s.get("enabled", True)]
+
+    if not body.prompt.strip() and not selected:
+        raise HTTPException(status_code=400, detail="請至少輸入需求描述或掛載一項來源素材")
+
+    hint = body.episodeId.strip() or body.prompt.strip()[:30] or (
+        selected[0]["title"] if selected else "episode"
+    )
+    episode_id = slugify_episode_id(hint)
+    comp_id = to_composition_id(episode_id)
+
+    ep_brief_dir = os.path.join(BRIEFS_DIR, episode_id)
+    ep_sources_dir = os.path.join(ep_brief_dir, "sources")
+    os.makedirs(ep_sources_dir, exist_ok=True)
+
+    packaged_sources: list[dict[str, Any]] = []
+    for s in selected:
+        copied = dict(s)
+        orig = s.get("originalPath")
+        if orig and os.path.exists(orig):
+            dest_orig = os.path.join(ep_sources_dir, f"{s['id']}_{os.path.basename(orig)}")
+            shutil.copyfile(orig, dest_orig)
+            copied["packagedOriginalPath"] = dest_orig
+        packaged_sources.append(copied)
+
+    brief_path = os.path.join(ep_brief_dir, "BRIEF.md")
+    agent_prompt = _build_brief_and_prompt(
+        episode_id, comp_id, body, packaged_sources, brief_path
+    )
+
+    short_title = (
+        body.prompt.strip().splitlines()[0][:26]
+        if body.prompt.strip()
+        else (packaged_sources[0]["title"][:26] if packaged_sources else episode_id)
+    )
+    conv_info = await bridge.create_conversation(
+        title=f"🎬 製片：{short_title}",
+        prompt_text=agent_prompt,
+        model=body.model,
+        tags=["tech-explainer-workbench", episode_id],
+    )
+
+    job_record = {
+        "jobId": f"job-{uuid.uuid4().hex[:8]}",
+        "episodeId": episode_id,
+        "compositionId": comp_id,
+        "titleHint": short_title,
+        "prompt": body.prompt,
+        "sourceCount": len(packaged_sources),
+        "sourceMode": body.sourceMode,
+        "durationPreset": body.durationPreset,
+        "tonePreset": body.tonePreset,
+        "model": body.model,
+        "themeName": body.themeName,
+        "voice": body.voice,
+        "rate": body.rate,
+        "channelName": body.channelName,
+        "autoRenderMp4": body.autoRenderMp4,
+        "briefPath": brief_path,
+        "runner": conv_info["runner"],
+        "conversationId": conv_info["conversationId"],
+        "runState": conv_info["runState"],
+        "createdAt": int(time.time() * 1000),
+    }
+
+    jobs = load_jobs()
+    jobs.insert(0, job_record)
+    save_jobs(jobs)
+
+    if body.clearStagedAfterSubmit:
+        await api_clear_sources()
+
+    return {"ok": True, "job": job_record}
+
+
+# ============================================================================
+# 單集查詢、分鏡微調、真人配音替換、AI 修改與渲染匯出 API
+# ============================================================================
+
+
+def _inspect_outputs(episode_id: str) -> dict[str, Any]:
+    full_mp4 = os.path.join(OUT_DIR, f"{episode_id}.mp4")
+    # 向下相容舊檔名 demo-episode.mp4
+    if episode_id == "demo-agent" and not os.path.exists(full_mp4):
+        alt = os.path.join(OUT_DIR, "demo-episode.mp4")
+        if os.path.exists(alt):
+            full_mp4 = alt
+
+    clean_mp4 = os.path.join(OUT_DIR, f"{episode_id}-clean.mp4")
+    srt_file = os.path.join(OUT_DIR, f"{episode_id}.srt")
+
+    return {
+        "fullMp4": (
+            f"/out/{os.path.basename(full_mp4)}" if os.path.exists(full_mp4) else None
+        ),
+        "fullMp4Rel": (
+            f"out/{os.path.basename(full_mp4)}" if os.path.exists(full_mp4) else None
+        ),
+        "cleanMp4": (
+            f"/out/{os.path.basename(clean_mp4)}" if os.path.exists(clean_mp4) else None
+        ),
+        "cleanMp4Rel": (
+            f"out/{os.path.basename(clean_mp4)}" if os.path.exists(clean_mp4) else None
+        ),
+        "srt": f"/out/{os.path.basename(srt_file)}" if os.path.exists(srt_file) else None,
+        "srtRel": (
+            f"out/{os.path.basename(srt_file)}" if os.path.exists(srt_file) else None
+        ),
+    }
+
+
+async def _refresh_active_jobs(jobs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    dirty = False
+    for job in jobs:
+        run_state = job.get("runState", "")
+        conv_id = job.get("conversationId", "")
+        ep_id = job.get("episodeId", "")
+        timeline_exists = os.path.exists(
+            os.path.join(EPISODES_DIR, f"{ep_id}-timeline.json")
+        )
+
+        if run_state == "RUN_STATE_RUNNING" and conv_id:
+            if conv_id.startswith("cli-pid-"):
+                if timeline_exists:
+                    job["runState"] = "RUN_STATE_IDLE"
+                    dirty = True
+            else:
+                conv = await bridge.get_conversation(conv_id)
+                if conv:
+                    new_state = (conv.get("state") or {}).get("runState", run_state)
+                    summary = (conv.get("state") or {}).get("summary", "")
+                    if new_state != run_state or summary != job.get("summary", ""):
+                        job["runState"] = new_state
+                        if summary:
+                            job["summary"] = summary
+                        dirty = True
+    if dirty:
+        save_jobs(jobs)
+    return jobs
+
+
+@app.get("/api/episodes")
+async def api_list_episodes() -> dict[str, Any]:
+    jobs = await _refresh_active_jobs(load_jobs())
+    jobs_by_ep: dict[str, dict[str, Any]] = {}
+    for j in jobs:
+        ep = j.get("episodeId", "")
+        if ep and ep not in jobs_by_ep:
+            jobs_by_ep[ep] = j
+
+    ep_ids: set[str] = set(jobs_by_ep.keys())
+    if os.path.isdir(EPISODES_DIR):
+        for fname in os.listdir(EPISODES_DIR):
+            if fname.endswith("-script.json"):
+                ep_ids.add(fname[: -len("-script.json")])
+            elif fname.endswith("-timeline.json"):
+                ep_ids.add(fname[: -len("-timeline.json")])
+
+    items: list[dict[str, Any]] = []
+    for ep_id in ep_ids:
+        script_path = os.path.join(EPISODES_DIR, f"{ep_id}-script.json")
+        timeline_path = os.path.join(EPISODES_DIR, f"{ep_id}-timeline.json")
+        has_script = os.path.exists(script_path)
+        has_timeline = os.path.exists(timeline_path)
+
+        title = ep_id
+        total_seconds = 0.0
+        beat_count = 0
+        updated_at = 0
+
+        if has_timeline:
+            updated_at = max(updated_at, int(os.path.getmtime(timeline_path) * 1000))
+            try:
+                with open(timeline_path, "r", encoding="utf-8") as tf:
+                    tl = json.load(tf)
+                    title = tl.get("title") or title
+                    total_seconds = float(tl.get("totalSeconds") or 0)
+                    beat_count = len(tl.get("beats") or [])
+            except Exception:
+                pass
+        elif has_script:
+            updated_at = max(updated_at, int(os.path.getmtime(script_path) * 1000))
+            try:
+                with open(script_path, "r", encoding="utf-8") as sf:
+                    sc = json.load(sf)
+                    title = sc.get("title") or title
+                    beat_count = len(sc.get("beats") or [])
+            except Exception:
+                pass
+
+        job = jobs_by_ep.get(ep_id)
+        if job:
+            if title == ep_id and job.get("titleHint"):
+                title = job["titleHint"]
+            updated_at = max(updated_at, int(job.get("createdAt") or 0))
+
+        items.append(
+            {
+                "episodeId": ep_id,
+                "compositionId": to_composition_id(ep_id),
+                "title": title,
+                "hasScript": has_script,
+                "hasTimeline": has_timeline,
+                "beatCount": beat_count,
+                "totalSeconds": total_seconds,
+                "updatedAt": updated_at,
+                "outputs": _inspect_outputs(ep_id),
+                "job": job,
+                "activeRenders": [
+                    r
+                    for r in RENDER_TASKS.values()
+                    if r["episodeId"] == ep_id and r["status"] == "running"
+                ],
+            }
+        )
+
+    items.sort(key=lambda x: x["updatedAt"], reverse=True)
+    return {"episodes": items, "renders": list(RENDER_TASKS.values())}
+
+
+@app.get("/api/episodes/{episode_id}")
+async def api_get_episode(episode_id: str) -> dict[str, Any]:
+    jobs = await _refresh_active_jobs(load_jobs())
+    job = next((j for j in jobs if j.get("episodeId") == episode_id), None)
+
+    script_path = os.path.join(EPISODES_DIR, f"{episode_id}-script.json")
+    timeline_path = os.path.join(EPISODES_DIR, f"{episode_id}-timeline.json")
+
+    if not os.path.exists(script_path) and not os.path.exists(timeline_path) and not job:
+        raise HTTPException(status_code=404, detail=f"找不到單集 {episode_id}")
+
+    script = None
+    timeline = None
+    if os.path.exists(script_path):
+        with open(script_path, "r", encoding="utf-8") as sf:
+            script = json.load(sf)
+    if os.path.exists(timeline_path):
+        with open(timeline_path, "r", encoding="utf-8") as tf:
+            timeline = json.load(tf)
+
+    audio_dir = os.path.join(PUBLIC_DIR, "audio", episode_id)
+    custom_beats: dict[str, str] = {}
+    audio_version = 0
+    if os.path.isdir(audio_dir):
+        for fname in os.listdir(audio_dir):
+            fpath = os.path.join(audio_dir, fname)
+            if os.path.isfile(fpath):
+                audio_version = max(audio_version, int(os.path.getmtime(fpath) * 1000))
+            if fname.startswith("custom_") and (
+                fname.endswith(".mp3") or fname.endswith(".wav")
+            ):
+                bid = os.path.splitext(fname[len("custom_") :])[0]
+                custom_beats[bid] = fname
+
+    brief_md = ""
+    brief_path = os.path.join(BRIEFS_DIR, episode_id, "BRIEF.md")
+    if os.path.exists(brief_path):
+        with open(brief_path, "r", encoding="utf-8") as bf:
+            brief_md = bf.read()
+
+    return {
+        "episodeId": episode_id,
+        "compositionId": to_composition_id(episode_id),
+        "script": script,
+        "timeline": timeline,
+        "audioVersion": audio_version,
+        "customAudioBeats": custom_beats,
+        "outputs": _inspect_outputs(episode_id),
+        "job": job,
+        "briefMarkdown": brief_md,
+        "renders": [
+            r for r in RENDER_TASKS.values() if r["episodeId"] == episode_id
+        ],
+    }
+
+
+@app.put("/api/episodes/{episode_id}/script")
+async def api_update_script(episode_id: str, body: UpdateScriptBody) -> dict[str, Any]:
+    script_data = body.script
+    script_data["episodeId"] = episode_id
+    script_path = os.path.join(EPISODES_DIR, f"{episode_id}-script.json")
+    with open(script_path, "w", encoding="utf-8") as f:
+        json.dump(script_data, f, ensure_ascii=False, indent=2)
+
+    await build_episode(script_path, force_regen=body.forceAllVoices)
+    return await api_get_episode(episode_id)
+
+
+@app.post("/api/episodes/{episode_id}/beats/{beat_id}/audio")
+async def api_upload_custom_beat_audio(
+    episode_id: str,
+    beat_id: str,
+    file: UploadFile = File(...),
+) -> dict[str, Any]:
+    raw = await file.read()
+    if len(raw) <= 512:
+        raise HTTPException(status_code=400, detail="音檔過小或無效")
+
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    if ext not in (".mp3", ".wav"):
+        raise HTTPException(status_code=400, detail="自備配音僅支援 .mp3 或 .wav 格式")
+
+    audio_dir = os.path.join(PUBLIC_DIR, "audio", episode_id)
+    os.makedirs(audio_dir, exist_ok=True)
+    for old_ext in (".mp3", ".wav"):
+        old_p = os.path.join(audio_dir, f"custom_{beat_id}{old_ext}")
+        if os.path.exists(old_p):
+            os.remove(old_p)
+
+    target_custom = os.path.join(audio_dir, f"custom_{beat_id}{ext}")
+    with open(target_custom, "wb") as f:
+        f.write(raw)
+
+    script_path = os.path.join(EPISODES_DIR, f"{episode_id}-script.json")
+    if os.path.exists(script_path):
+        await build_episode(script_path, force_regen=False)
+
+    return await api_get_episode(episode_id)
+
+
+@app.delete("/api/episodes/{episode_id}/beats/{beat_id}/audio")
+async def api_delete_custom_beat_audio(episode_id: str, beat_id: str) -> dict[str, Any]:
+    audio_dir = os.path.join(PUBLIC_DIR, "audio", episode_id)
+    for old_ext in (".mp3", ".wav"):
+        old_p = os.path.join(audio_dir, f"custom_{beat_id}{old_ext}")
+        if os.path.exists(old_p):
+            os.remove(old_p)
+
+    script_path = os.path.join(EPISODES_DIR, f"{episode_id}-script.json")
+    if os.path.exists(script_path):
+        await build_episode(script_path, force_regen=False, only_beats={beat_id})
+
+    return await api_get_episode(episode_id)
+
+
+@app.post("/api/episodes/{episode_id}/revise")
+async def api_revise_episode(
+    episode_id: str, body: ReviseEpisodeBody
+) -> dict[str, Any]:
+    if not body.instruction.strip():
+        raise HTTPException(status_code=400, detail="請輸入修改指令")
+
+    script_path = os.path.join(EPISODES_DIR, f"{episode_id}-script.json")
+    if not os.path.exists(script_path):
+        raise HTTPException(status_code=404, detail="找不到此單集的劇本檔")
+
+    prompt_text = f"""請在工作區 `d:\\Git\\tech-explainer-studio` 修改既有單集 `{episode_id}`：
+
+請先同時讀取：
+1. 技能規範：`{SKILL_PATH}`
+2. 現有劇本：`{script_path}`
+
+【使用者的修改要求】：
+{body.instruction.strip()}
+
+請直接完成以下步驟（全程繁體中文台灣用語，無須反問）：
+1. 依要求更新 `{script_path}`（若使用者要求新的圖表效果，可挑選更適合的內建視覺積木或依規範擴充新積木元件）。
+2. 執行 `.\\.venv\\Scripts\\python.exe scripts/build_audio.py --script src/episodes/{episode_id}-script.json` 重新合成變更段落的語音與精準時間軸。
+3. 執行 `npm run typecheck` 確保零型別錯誤。
+"""
+
+    conv_info = await bridge.create_conversation(
+        title=f"✏️ 修改單集 ({episode_id})：{body.instruction.strip()[:22]}",
+        prompt_text=prompt_text,
+        model=body.model,
+        tags=["tech-explainer-workbench", episode_id, "revision"],
+    )
+
+    jobs = load_jobs()
+    existing = next((j for j in jobs if j.get("episodeId") == episode_id), None)
+    if existing:
+        existing["conversationId"] = conv_info["conversationId"]
+        existing["runner"] = conv_info["runner"]
+        existing["runState"] = conv_info["runState"]
+        existing["lastInstruction"] = body.instruction.strip()
+    else:
+        jobs.insert(
+            0,
+            {
+                "jobId": f"rev-{uuid.uuid4().hex[:8]}",
+                "episodeId": episode_id,
+                "compositionId": to_composition_id(episode_id),
+                "titleHint": episode_id,
+                "prompt": body.instruction.strip(),
+                "runner": conv_info["runner"],
+                "conversationId": conv_info["conversationId"],
+                "runState": conv_info["runState"],
+                "createdAt": int(time.time() * 1000),
+            },
+        )
+    save_jobs(jobs)
+    return await api_get_episode(episode_id)
+
+
+async def _run_remotion_render(render_id: str, cmd: list[str]) -> None:
+    task = RENDER_TASKS[render_id]
+
+    def _blocking_proc() -> tuple[int, str]:
+        proc = subprocess.Popen(
+            cmd,
+            cwd=PROJECT_ROOT,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        tail_logs: list[str] = []
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            clean = line.strip()
+            if not clean:
+                continue
+            tail_logs.append(clean)
+            if len(tail_logs) > 40:
+                tail_logs.pop(0)
+            task["lastLine"] = clean
+            m_pct = re.search(r"(\d{1,3})%", clean)
+            m_frames = re.search(r"Rendered\s+(\d+)/(\d+)", clean, re.IGNORECASE)
+            if m_frames:
+                cur_f, tot_f = int(m_frames.group(1)), max(1, int(m_frames.group(2)))
+                task["progress"] = min(99, round((cur_f / tot_f) * 100))
+            elif m_pct:
+                pct = int(m_pct.group(1))
+                if 0 <= pct <= 100:
+                    task["progress"] = min(99, pct)
+        code = proc.wait()
+        return code, "\n".join(tail_logs[-12:])
+
+    try:
+        code, logs = await asyncio.to_thread(_blocking_proc)
+        if code == 0:
+            task["status"] = "done"
+            task["progress"] = 100
+        else:
+            task["status"] = "failed"
+            task["error"] = logs or f"Exit code {code}"
+    except Exception as exc:
+        task["status"] = "failed"
+        task["error"] = str(exc)
+    finally:
+        task["finishedAt"] = int(time.time() * 1000)
+
+
+@app.post("/api/episodes/{episode_id}/render")
+async def api_render_episode(
+    episode_id: str, body: RenderEpisodeBody
+) -> dict[str, Any]:
+    timeline_path = os.path.join(EPISODES_DIR, f"{episode_id}-timeline.json")
+    if not os.path.exists(timeline_path):
+        raise HTTPException(status_code=400, detail="尚未產生時間軸 JSON，無法渲染 MP4")
+
+    sync_episode_registry(PROJECT_ROOT)
+    comp_id = to_composition_id(episode_id)
+    is_clean = body.variant == "clean"
+    out_name = f"{episode_id}-clean.mp4" if is_clean else f"{episode_id}.mp4"
+    out_rel = f"out/{out_name}"
+
+    props = {
+        "themeName": body.themeName,
+        "channelName": body.channelName,
+        "showSubtitles": not is_clean,
+        "showBranding": not is_clean,
+        "enableVoiceover": body.enableVoiceover,
+        "enableSfx": body.enableSfx,
+    }
+
+    npx_bin = "npx.cmd" if os.name == "nt" else "npx"
+    cmd = [
+        npx_bin,
+        "remotion",
+        "render",
+        "src/index.ts",
+        comp_id,
+        out_rel,
+        f"--props={json.dumps(props, ensure_ascii=False)}",
+    ]
+
+    render_id = f"rnd-{uuid.uuid4().hex[:8]}"
+    RENDER_TASKS[render_id] = {
+        "renderId": render_id,
+        "episodeId": episode_id,
+        "variant": body.variant,
+        "outRel": out_rel,
+        "outUrl": f"/out/{out_name}",
+        "status": "running",
+        "progress": 1,
+        "lastLine": "正在啟動 Remotion 渲染引擎...",
+        "startedAt": int(time.time() * 1000),
+    }
+
+    asyncio.create_task(_run_remotion_render(render_id, cmd))
+    return {"ok": True, "render": RENDER_TASKS[render_id]}
+
+
+@app.get("/api/renders")
+async def api_list_renders() -> dict[str, Any]:
+    return {"renders": list(RENDER_TASKS.values())}
+
+
+@app.post("/api/open-path")
+async def api_open_path(body: OpenPathBody) -> dict[str, Any]:
+    rel = body.target.strip().lstrip("/\\") or "out"
+    abs_target = os.path.abspath(os.path.join(PROJECT_ROOT, rel))
+    # 安全檢查：僅允許開啟專案目錄內的路徑
+    if not abs_target.lower().startswith(PROJECT_ROOT.lower()):
+        raise HTTPException(status_code=400, detail="不允許開啟專案以外的路徑")
+
+    if os.name == "nt":
+        if os.path.isfile(abs_target):
+            subprocess.Popen(["explorer.exe", f"/select,{abs_target}"])
+        else:
+            os.makedirs(abs_target, exist_ok=True)
+            subprocess.Popen(["explorer.exe", abs_target])
+    return {"ok": True, "opened": abs_target}
+
+
+# 若已執行 npm run workbench:build，直接由 Port 4321 提供完整單頁 Web 工作台靜態資源
+UI_DIST_DIR = os.path.join(PROJECT_ROOT, "workbench", "ui", "dist")
+if os.path.isdir(UI_DIST_DIR):
+    app.mount("/", StaticFiles(directory=UI_DIST_DIR, html=True), name="workbench_ui")
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    port = int(os.environ.get("WORKBENCH_API_PORT", "4321"))
+    uvicorn.run("workbench.server.app:app", host="127.0.0.1", port=port, reload=False)

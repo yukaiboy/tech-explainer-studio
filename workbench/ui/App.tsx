@@ -1,0 +1,408 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { CheckCircle2, Film, Loader2, Plus, UploadCloud, Video } from 'lucide-react';
+import {
+  EpisodeDetailResponse,
+  EpisodeSummaryItem,
+  StagedSource,
+  WorkbenchPreferences,
+} from './types';
+import { QuickComposer } from './QuickComposer';
+import { EpisodeWorkspace } from './EpisodeWorkspace';
+
+const PREFS_STORAGE_KEY = 'tech_explainer_workbench_prefs_v1';
+
+const DEFAULT_PREFS: WorkbenchPreferences = {
+  sourceMode: 'rewrite',
+  durationPreset: 'auto',
+  tonePreset: 'popular',
+  model: 'flash',
+  themeName: 'amber',
+  voice: 'zh-TW-HsiaoChenNeural',
+  rate: '+10%',
+  channelName: 'YuKai AI影片',
+  autoRenderMp4: false,
+};
+
+function loadInitialPrefs(): WorkbenchPreferences {
+  try {
+    const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+    if (raw) return { ...DEFAULT_PREFS, ...JSON.parse(raw) };
+  } catch {
+    // ignore
+  }
+  return DEFAULT_PREFS;
+}
+
+export const App: React.FC = () => {
+  const [prefs, setPrefs] = useState<WorkbenchPreferences>(loadInitialPrefs);
+  const [sources, setSources] = useState<StagedSource[]>([]);
+  const [episodes, setEpisodes] = useState<EpisodeSummaryItem[]>([]);
+  const [activeEpisodeId, setActiveEpisodeId] = useState<string | null>(null);
+  const [activeDetail, setActiveDetail] = useState<EpisodeDetailResponse | null>(null);
+  const [agyConnected, setAgyConnected] = useState<boolean | null>(null);
+  const [agyMessage, setAgyMessage] = useState('');
+  const [isDraggingOver, setIsDraggingOver] = useState(false);
+
+  const handlePrefsChange = (next: WorkbenchPreferences) => {
+    setPrefs(next);
+    try {
+      localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  };
+
+  const fetchHealth = useCallback(async () => {
+    try {
+      const r = await fetch('/api/health');
+      if (r.ok) {
+        const data = await r.json();
+        setAgyConnected(Boolean(data.antigravity?.connected));
+        setAgyMessage(data.antigravity?.message || '');
+      }
+    } catch {
+      setAgyConnected(false);
+    }
+  }, []);
+
+  const fetchSources = useCallback(async () => {
+    const r = await fetch('/api/sources');
+    if (r.ok) {
+      const data = await r.json();
+      setSources(data.sources || []);
+    }
+  }, []);
+
+  const fetchEpisodes = useCallback(async () => {
+    const r = await fetch('/api/episodes');
+    if (r.ok) {
+      const data = await r.json();
+      setEpisodes(data.episodes || []);
+    }
+  }, []);
+
+  const fetchActiveDetail = useCallback(async (epId: string) => {
+    const r = await fetch(`/api/episodes/${epId}`);
+    if (r.ok) {
+      const data: EpisodeDetailResponse = await r.json();
+      setActiveDetail(data);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchHealth();
+    fetchSources();
+    fetchEpisodes();
+  }, [fetchHealth, fetchSources, fetchEpisodes]);
+
+  // 切換單集時載入完整明細
+  useEffect(() => {
+    if (!activeEpisodeId) {
+      setActiveDetail(null);
+      return;
+    }
+    fetchActiveDetail(activeEpisodeId);
+  }, [activeEpisodeId, fetchActiveDetail]);
+
+  // 定期輪詢進行中任務與渲染進度
+  useEffect(() => {
+    const hasActiveWork =
+      episodes.some(
+        (e) =>
+          e.job?.runState === 'RUN_STATE_RUNNING' ||
+          (e.activeRenders && e.activeRenders.length > 0)
+      ) ||
+      activeDetail?.job?.runState === 'RUN_STATE_RUNNING' ||
+      activeDetail?.renders?.some((r) => r.status === 'running');
+
+    const intervalMs = hasActiveWork ? 2500 : 8000;
+    const timer = setInterval(() => {
+      fetchEpisodes();
+      if (activeEpisodeId) {
+        fetchActiveDetail(activeEpisodeId);
+      }
+    }, intervalMs);
+
+    return () => clearInterval(timer);
+  }, [episodes, activeDetail, activeEpisodeId, fetchEpisodes, fetchActiveDetail]);
+
+  const handleAddUrl = async (urlText: string) => {
+    const r = await fetch('/api/sources/url', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: urlText }),
+    });
+    if (!r.ok) {
+      const err = await r.json().catch(() => ({}));
+      throw new Error(err.detail || '解析網址失敗');
+    }
+    const data = await r.json();
+    setSources(data.sources || []);
+  };
+
+  const handleAddText = async (title: string, content: string) => {
+    const r = await fetch('/api/sources/text', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title, content }),
+    });
+    if (!r.ok) {
+      const err = await r.json().catch(() => ({}));
+      throw new Error(err.detail || '新增文字失敗');
+    }
+    const data = await r.json();
+    setSources(data.sources || []);
+  };
+
+  const handleUploadFiles = useCallback(async (files: File[]) => {
+    let latest: StagedSource[] = [];
+    for (const f of files) {
+      const form = new FormData();
+      form.append('file', f);
+      const r = await fetch('/api/sources/upload', { method: 'POST', body: form });
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}));
+        throw new Error(err.detail || `上傳 ${f.name} 失敗`);
+      }
+      const data = await r.json();
+      latest = data.sources || [];
+    }
+    setSources(latest);
+  }, []);
+
+  const handleUpdateSource = async (
+    id: string,
+    updates: Partial<Pick<StagedSource, 'title' | 'content' | 'enabled'>>
+  ) => {
+    const r = await fetch(`/api/sources/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updates),
+    });
+    if (r.ok) {
+      const data = await r.json();
+      setSources(data.sources || []);
+    }
+  };
+
+  const handleDeleteSource = async (id: string) => {
+    const r = await fetch(`/api/sources/${id}`, { method: 'DELETE' });
+    if (r.ok) {
+      const data = await r.json();
+      setSources(data.sources || []);
+    }
+  };
+
+  const handleClearSources = async () => {
+    const r = await fetch('/api/sources', { method: 'DELETE' });
+    if (r.ok) setSources([]);
+  };
+
+  const handleSubmitJob = async (prompt: string, customEpisodeId: string) => {
+    const enabledIds = sources.filter((s) => s.enabled).map((s) => s.id);
+    const r = await fetch('/api/jobs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt,
+        episodeId: customEpisodeId,
+        sourceIds: enabledIds,
+        sourceMode: prefs.sourceMode,
+        durationPreset: prefs.durationPreset,
+        tonePreset: prefs.tonePreset,
+        model: prefs.model,
+        themeName: prefs.themeName,
+        voice: prefs.voice,
+        rate: prefs.rate,
+        channelName: prefs.channelName,
+        autoRenderMp4: prefs.autoRenderMp4,
+        clearStagedAfterSubmit: true,
+      }),
+    });
+    if (!r.ok) {
+      const err = await r.json().catch(() => ({}));
+      throw new Error(err.detail || '發起製片任務失敗');
+    }
+    const data = await r.json();
+    setSources([]);
+    await fetchEpisodes();
+    if (data.job?.episodeId) {
+      setActiveEpisodeId(data.job.episodeId);
+    }
+  };
+
+  return (
+    <div
+      className="wb-shell"
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (!activeEpisodeId) setIsDraggingOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) setIsDraggingOver(false);
+      }}
+      onDrop={async (e) => {
+        e.preventDefault();
+        setIsDraggingOver(false);
+        if (activeEpisodeId) return;
+        const dropped = Array.from(e.dataTransfer.files || []);
+        if (dropped.length > 0) {
+          await handleUploadFiles(dropped);
+        }
+      }}
+    >
+      {isDraggingOver && !activeEpisodeId && (
+        <div className="wb-drop-overlay">
+          <UploadCloud size={48} style={{ color: 'var(--accent-bright)' }} />
+          <div style={{ fontSize: 20, fontWeight: 800 }}>放開滑鼠立即匯入來源素材</div>
+          <div style={{ fontSize: 13.5, color: 'var(--text-muted)' }}>
+            支援 PDF、Word (.docx)、Markdown、TXT 與架構圖片／螢幕截圖
+          </div>
+        </div>
+      )}
+
+      {/* 左側常駐作品與任務欄 */}
+      <aside className="wb-sidebar">
+        <div className="wb-brand">
+          <div className="wb-brand-badge">
+            <Video size={18} />
+          </div>
+          <div>
+            <div style={{ fontWeight: 800, fontSize: 14.5 }}>Tech Explainer</div>
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>動態圖解製片工作台</div>
+          </div>
+        </div>
+
+        <button className="wb-new-btn" onClick={() => setActiveEpisodeId(null)}>
+          <Plus size={17} />
+          新建解說影片
+        </button>
+
+        <div style={{ fontSize: 11.5, color: 'var(--text-muted)', padding: '4px 6px 0', fontWeight: 700 }}>
+          單集作品與進行中任務 ({episodes.length})
+        </div>
+
+        <div className="wb-ep-list">
+          {episodes.map((ep) => {
+            const isRunning = ep.job?.runState === 'RUN_STATE_RUNNING';
+            const isRendering = ep.activeRenders && ep.activeRenders.length > 0;
+            const selected = activeEpisodeId === ep.episodeId;
+
+            return (
+              <button
+                key={ep.episodeId}
+                className={`wb-ep-item ${selected ? 'active' : ''}`}
+                onClick={() => setActiveEpisodeId(ep.episodeId)}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 4 }}>
+                  {isRunning || isRendering ? (
+                    <Loader2 size={13} className="spin" style={{ color: 'var(--accent-bright)', flexShrink: 0 }} />
+                  ) : ep.outputs.fullMp4 ? (
+                    <CheckCircle2 size={13} style={{ color: 'var(--success)', flexShrink: 0 }} />
+                  ) : (
+                    <Film size={13} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+                  )}
+                  <span
+                    style={{
+                      fontWeight: 700,
+                      fontSize: 13,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                      flex: 1,
+                    }}
+                    title={ep.title}
+                  >
+                    {ep.title}
+                  </span>
+                </div>
+
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    fontSize: 11.5,
+                    color: 'var(--text-muted)',
+                  }}
+                >
+                  <span>{ep.episodeId}</span>
+                  <span>
+                    {isRunning
+                      ? 'AI 製片中...'
+                      : isRendering
+                        ? `渲染 ${ep.activeRenders[0].progress}%`
+                        : ep.totalSeconds > 0
+                          ? `${Math.round(ep.totalSeconds)}s · ${ep.beatCount}幕`
+                          : '待編譯'}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 底部 Antigravity 橋接狀態燈號 */}
+        <div
+          title={agyMessage}
+          style={{
+            padding: '9px 11px',
+            borderRadius: 10,
+            background: 'rgba(255,255,255,0.03)',
+            border: '1px solid var(--border-subtle)',
+            fontSize: 11.5,
+            color: 'var(--text-secondary)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+          }}
+        >
+          <span
+            className={agyConnected ? '' : 'wb-pulse'}
+            style={{
+              width: 8,
+              height: 8,
+              borderRadius: '50%',
+              flexShrink: 0,
+              background: agyConnected ? 'var(--success)' : 'var(--warning)',
+            }}
+          />
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {agyConnected ? 'Antigravity 對話引擎已連線' : '本機 CLI 備援待命'}
+          </span>
+        </div>
+      </aside>
+
+      {/* 主畫面：新任務輸入台 vs 單集快編預覽台 */}
+      <main className="wb-main">
+        {!activeEpisodeId ? (
+          <QuickComposer
+            sources={sources}
+            prefs={prefs}
+            onChangePrefs={handlePrefsChange}
+            onAddUrl={handleAddUrl}
+            onAddText={handleAddText}
+            onUploadFiles={handleUploadFiles}
+            onUpdateSource={handleUpdateSource}
+            onDeleteSource={handleDeleteSource}
+            onClearSources={handleClearSources}
+            onSubmitJob={handleSubmitJob}
+          />
+        ) : activeDetail ? (
+          <EpisodeWorkspace
+            detail={activeDetail}
+            defaultTheme={prefs.themeName}
+            defaultChannelName={prefs.channelName}
+            onRefresh={async () => {
+              await fetchEpisodes();
+              await fetchActiveDetail(activeEpisodeId);
+            }}
+          />
+        ) : (
+          <div style={{ padding: 48, textAlign: 'center', color: 'var(--text-muted)' }}>
+            <Loader2 size={28} className="spin" />
+          </div>
+        )}
+      </main>
+    </div>
+  );
+};

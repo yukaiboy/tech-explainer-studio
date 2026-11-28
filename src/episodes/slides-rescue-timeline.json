@@ -1,0 +1,783 @@
+{
+  "episodeId": "slides-rescue",
+  "title": "【3步拯救爛簡報】如何用 NotebookLM 搭配 AI OCR，打造專屬 Q 版風格兼自由編輯的簡報流程",
+  "fps": 30,
+  "totalFrames": 4272,
+  "totalSeconds": 142.4,
+  "beats": [
+    {
+      "id": "beat-01",
+      "narration": "你手邊是不是也有一堆亂糟糟、拼拼湊湊的舊簡報，每次想拿出來重用，卻覺得視覺過時，又不知從何改起？",
+      "subtitleLines": [
+        "手邊一堆亂糟糟、拼拼湊湊的舊簡報",
+        "想拿出來重用，卻視覺過時不知從何改起？"
+      ],
+      "highlights": [
+        "舊簡報",
+        "視覺過時",
+        "不知從何改起"
+      ],
+      "sfx": "whoosh",
+      "visual": {
+        "type": "hero-orbit",
+        "headline": "3 步徹底拯救過時爛簡報！",
+        "subheadline": "NotebookLM 客製 Q 版風格 × PDNob AI OCR 自由編輯",
+        "badges": [
+          {
+            "text": "痛點：舊簡報排版死板難重用",
+            "icon": "help"
+          },
+          {
+            "text": "解法：免費 3 步升級專屬視覺大作",
+            "icon": "wand"
+          }
+        ]
+      },
+      "audioFile": "audio/slides-rescue/beat-01.mp3",
+      "startFrame": 8,
+      "durationInFrames": 298,
+      "audioDurationFrames": 288,
+      "subtitles": [
+        {
+          "id": "beat-01-sub-1",
+          "text": "手邊一堆亂糟糟、拼拼湊湊的舊簡報",
+          "highlights": [
+            "舊簡報",
+            "視覺過時",
+            "不知從何改起"
+          ],
+          "startFrame": 8,
+          "endFrame": 140
+        },
+        {
+          "id": "beat-01-sub-2",
+          "text": "想拿出來重用，卻視覺過時不知從何改起？",
+          "highlights": [
+            "舊簡報",
+            "視覺過時",
+            "不知從何改起"
+          ],
+          "startFrame": 140,
+          "endFrame": 300
+        }
+      ]
+    },
+    {
+      "id": "beat-02",
+      "narration": "身為經常處理大量資訊的職場人，今天為大家拆解一套完全免費的三步簡報轉化流程，還能放入專屬的客製化 Q 版人物！",
+      "subtitleLines": [
+        "專為職場人打造的免費「3 步簡報轉化流程」",
+        "迅速翻新死板簡報，還能放入專屬 Q 版人物！"
+      ],
+      "highlights": [
+        "免費",
+        "3 步簡報轉化流程",
+        "專屬 Q 版人物"
+      ],
+      "sfx": "pop",
+      "visual": {
+        "type": "topology-flow",
+        "sources": [
+          {
+            "label": "過時舊簡報 PDF",
+            "sublabel": "排版雜亂、缺乏美感",
+            "icon": "file"
+          },
+          {
+            "label": "個人 Q 版角色圖",
+            "sublabel": "預先準備品牌形象",
+            "icon": "image"
+          }
+        ],
+        "hub": {
+          "label": "NotebookLM + PDNob",
+          "sublabel": "混合式 AI 轉化閉環",
+          "icon": "wand"
+        },
+        "targets": [
+          {
+            "label": "專屬 Q 版視覺",
+            "sublabel": "每一頁皆具強烈識別度",
+            "icon": "star"
+          },
+          {
+            "label": "PPT 級自由編輯",
+            "sublabel": "文字隨改隨編不走鐘",
+            "icon": "type"
+          }
+        ]
+      },
+      "audioFile": "audio/slides-rescue/beat-02.mp3",
+      "startFrame": 306,
+      "durationInFrames": 315,
+      "audioDurationFrames": 305,
+      "subtitles": [
+        {
+          "id": "beat-02-sub-1",
+          "text": "專為職場人打造的免費「3 步簡報轉化流程」",
+          "highlights": [
+            "免費",
+            "3 步簡報轉化流程",
+            "專屬 Q 版人物"
+          ],
+          "startFrame": 306,
+          "endFrame": 455
+        },
+        {
+          "id": "beat-02-sub-2",
+          "text": "迅速翻新死板簡報，還能放入專屬 Q 版人物！",
+          "highlights": [
+            "免費",
+            "3 步簡報轉化流程",
+            "專屬 Q 版人物"
+          ],
+          "startFrame": 455,
+          "endFrame": 615
+        }
+      ]
+    },
+    {
+      "id": "beat-03",
+      "narration": "這正是當前最前沿的混合式 AI 工作流：將生成式 AI 的視覺美學重構，與確定性 AI 的精準控制力完美結合！",
+      "subtitleLines": [
+        "最前沿的「混合式 AI 工作流」",
+        "生成式 AI 美學重構 × 確定性 AI 精準控制"
+      ],
+      "highlights": [
+        "混合式 AI 工作流",
+        "生成式 AI",
+        "確定性 AI"
+      ],
+      "sfx": "pop",
+      "visual": {
+        "type": "comparison-split",
+        "heading": "Hybrid AI Workflow：兩大 AI 優勢互補",
+        "left": {
+          "tag": "Generative AI（生成式）",
+          "title": "NotebookLM 視覺重構",
+          "subtitle": "跨素材整合內容，一鍵生成 Q 版插畫美學",
+          "icon": "wand",
+          "highlight": true,
+          "statusType": "positive"
+        },
+        "right": {
+          "tag": "Deterministic AI（確定性）",
+          "title": "PDNob AI OCR 控制",
+          "subtitle": "精準辨識圖層與文字，奪回 100% 編輯主導權",
+          "icon": "type",
+          "highlight": true,
+          "statusType": "positive"
+        }
+      },
+      "audioFile": "audio/slides-rescue/beat-03.mp3",
+      "startFrame": 621,
+      "durationInFrames": 292,
+      "audioDurationFrames": 282,
+      "subtitles": [
+        {
+          "id": "beat-03-sub-1",
+          "text": "最前沿的「混合式 AI 工作流」",
+          "highlights": [
+            "混合式 AI 工作流",
+            "生成式 AI",
+            "確定性 AI"
+          ],
+          "startFrame": 621,
+          "endFrame": 731
+        },
+        {
+          "id": "beat-03-sub-2",
+          "text": "生成式 AI 美學重構 × 確定性 AI 精準控制",
+          "highlights": [
+            "混合式 AI 工作流",
+            "生成式 AI",
+            "確定性 AI"
+          ],
+          "startFrame": 731,
+          "endFrame": 907
+        }
+      ]
+    },
+    {
+      "id": "beat-04",
+      "chapter": {
+        "badgeText": "1",
+        "title": "注入 Q 版風格"
+      },
+      "narration": "第一步：打開全新的 NotebookLM 筆記本，在左側來源區域，同時上傳「你想修改的舊簡報 PDF」以及「預先準備好的 Q 版人物圖檔」。",
+      "subtitleLines": [
+        "第一步：打開全新 NotebookLM 左側「來源」區",
+        "同時上傳「舊簡報 PDF」與「Q 版人物圖檔」"
+      ],
+      "highlights": [
+        "NotebookLM",
+        "舊簡報 PDF",
+        "Q 版人物圖檔"
+      ],
+      "sfx": "whoosh",
+      "visual": {
+        "type": "topology-flow",
+        "sources": [
+          {
+            "label": "舊簡報.pdf",
+            "sublabel": "上傳至左側「來源」",
+            "icon": "file"
+          },
+          {
+            "label": "Q版人物.png",
+            "sublabel": "上傳至左側「來源」",
+            "icon": "image"
+          }
+        ],
+        "hub": {
+          "label": "NotebookLM 筆記本",
+          "sublabel": "跨素材語意與視覺整合",
+          "icon": "layers"
+        },
+        "targets": [
+          {
+            "label": "右側「工作室」",
+            "sublabel": "點選「簡報」設定格式與語言",
+            "icon": "laptop"
+          },
+          {
+            "label": "注入風格提示詞",
+            "sublabel": "準備鎖定角色與畫風",
+            "icon": "wand"
+          }
+        ]
+      },
+      "audioFile": "audio/slides-rescue/beat-04.mp3",
+      "startFrame": 913,
+      "durationInFrames": 345,
+      "audioDurationFrames": 335,
+      "subtitles": [
+        {
+          "id": "beat-04-sub-1",
+          "text": "第一步：打開全新 NotebookLM 左側「來源」區",
+          "highlights": [
+            "NotebookLM",
+            "舊簡報 PDF",
+            "Q 版人物圖檔"
+          ],
+          "startFrame": 913,
+          "endFrame": 1094
+        },
+        {
+          "id": "beat-04-sub-2",
+          "text": "同時上傳「舊簡報 PDF」與「Q 版人物圖檔」",
+          "highlights": [
+            "NotebookLM",
+            "舊簡報 PDF",
+            "Q 版人物圖檔"
+          ],
+          "startFrame": 1094,
+          "endFrame": 1252
+        }
+      ]
+    },
+    {
+      "id": "beat-05",
+      "narration": "接著到右側工作室點選「簡報」，輸入三大關鍵風格提示詞：指定可愛 Q 版插畫基調、鎖定上傳角色為視覺主角，並要求每一頁都要出現該人物！",
+      "subtitleLines": [
+        "於右側點選「簡報」，輸入三大關鍵提示詞：",
+        "指定 Q 版插畫基調、鎖定主角、要求每頁登場！"
+      ],
+      "highlights": [
+        "三大關鍵提示詞",
+        "Q 版插畫基調",
+        "每頁登場"
+      ],
+      "sfx": "pop",
+      "visual": {
+        "type": "prompt-template",
+        "windowTitle": "NotebookLM 工作室 — 簡報風格提示詞範本",
+        "headerBadge": "直接複製套用的三大黃金 Prompt 結構",
+        "rules": [
+          {
+            "tag": "風格設定",
+            "desc": "指定以「可愛 Q 版插畫風格」作為整份簡報視覺基調",
+            "icon": "wand"
+          },
+          {
+            "tag": "角色設定",
+            "desc": "強制要求以上傳的「Q 版人物圖檔」作為視覺主角",
+            "icon": "bot"
+          },
+          {
+            "tag": "登場頻率",
+            "desc": "明確要求簡報中的「每一頁都要出現該 Q 版人物」",
+            "icon": "layers"
+          }
+        ]
+      },
+      "audioFile": "audio/slides-rescue/beat-05.mp3",
+      "startFrame": 1258,
+      "durationInFrames": 382,
+      "audioDurationFrames": 372,
+      "subtitles": [
+        {
+          "id": "beat-05-sub-1",
+          "text": "於右側點選「簡報」，輸入三大關鍵提示詞：",
+          "highlights": [
+            "三大關鍵提示詞",
+            "Q 版插畫基調",
+            "每頁登場"
+          ],
+          "startFrame": 1258,
+          "endFrame": 1431
+        },
+        {
+          "id": "beat-05-sub-2",
+          "text": "指定 Q 版插畫基調、鎖定主角、要求每頁登場！",
+          "highlights": [
+            "三大關鍵提示詞",
+            "Q 版插畫基調",
+            "每頁登場"
+          ],
+          "startFrame": 1431,
+          "endFrame": 1634
+        }
+      ]
+    },
+    {
+      "id": "beat-06",
+      "narration": "點擊生成後就能直接在工作區預覽！原本嚴肅死板的條列文字，瞬間擁有令人驚豔的個人品牌辨識度。",
+      "subtitleLines": [
+        "點擊生成，立即在工作區預覽全新簡報",
+        "死板條列內容，瞬間升級高辨識度個人品牌風格！"
+      ],
+      "highlights": [
+        "立即在工作區預覽",
+        "高辨識度",
+        "個人品牌風格"
+      ],
+      "sfx": "click",
+      "visual": {
+        "type": "mode-toggle",
+        "windowTitle": "NotebookLM 簡報視覺升級預覽",
+        "leftLabel": "改造前：死板簡報",
+        "rightLabel": "改造後：Q 版大作",
+        "leftDesc": "純文字條列擁擠過時，毫無個人記憶點",
+        "rightDesc": "每頁皆有專屬 Q 版主角插畫，視覺吸睛度滿分！",
+        "switchRatio": 0.35
+      },
+      "audioFile": "audio/slides-rescue/beat-06.mp3",
+      "startFrame": 1640,
+      "durationInFrames": 301,
+      "audioDurationFrames": 291,
+      "subtitles": [
+        {
+          "id": "beat-06-sub-1",
+          "text": "點擊生成，立即在工作區預覽全新簡報",
+          "highlights": [
+            "立即在工作區預覽",
+            "高辨識度",
+            "個人品牌風格"
+          ],
+          "startFrame": 1640,
+          "endFrame": 1767
+        },
+        {
+          "id": "beat-06-sub-2",
+          "text": "死板條列內容，瞬間升級高辨識度個人品牌風格！",
+          "highlights": [
+            "立即在工作區預覽",
+            "高辨識度",
+            "個人品牌風格"
+          ],
+          "startFrame": 1767,
+          "endFrame": 1935
+        }
+      ]
+    },
+    {
+      "id": "beat-07",
+      "chapter": {
+        "badgeText": "2",
+        "title": "突破編輯限制"
+      },
+      "narration": "但如果你試圖在 NotebookLM 介面裡點鉛筆圖示微調內容，很快就會碰壁：每改一頁都要苦等 AI 重新畫圖，錯字甚至可能越畫越糟糕！",
+      "subtitleLines": [
+        "但在 NotebookLM 點擊「鉛筆圖示」微調極為繁瑣",
+        "每頁重畫耗時等待，文字錯字甚至越畫越糟糕！"
+      ],
+      "highlights": [
+        "鉛筆圖示",
+        "每頁重畫",
+        "越畫越糟糕"
+      ],
+      "sfx": "whoosh",
+      "visual": {
+        "type": "sandbox-diagram",
+        "externalLabel": "手動修改錯字",
+        "sandboxLabel": "原生繪圖限制",
+        "windowTitle": "NotebookLM 單頁重繪模式",
+        "blockedText": "整張圖重新生成：耗時等待且易產生文字幻覺"
+      },
+      "audioFile": "audio/slides-rescue/beat-07.mp3",
+      "startFrame": 1941,
+      "durationInFrames": 342,
+      "audioDurationFrames": 332,
+      "subtitles": [
+        {
+          "id": "beat-07-sub-1",
+          "text": "但在 NotebookLM 點擊「鉛筆圖示」微調極為繁瑣",
+          "highlights": [
+            "鉛筆圖示",
+            "每頁重畫",
+            "越畫越糟糕"
+          ],
+          "startFrame": 1941,
+          "endFrame": 2131
+        },
+        {
+          "id": "beat-07-sub-2",
+          "text": "每頁重畫耗時等待，文字錯字甚至越畫越糟糕！",
+          "highlights": [
+            "鉛筆圖示",
+            "每頁重畫",
+            "越畫越糟糕"
+          ],
+          "startFrame": 2131,
+          "endFrame": 2277
+        }
+      ]
+    },
+    {
+      "id": "beat-08",
+      "narration": "為了不必忍受生成式繪圖的隨機性，最佳解套方案就是引進 PDNob 軟體！透過聰明的 AI OCR 光學字元辨識，把死板圖檔變成可隨改隨編的文字。",
+      "subtitleLines": [
+        "告別生成式隨機幻覺！引進 PDNob 解套方案",
+        "靠聰明 AI OCR 將死板圖檔轉為可編輯文字！"
+      ],
+      "highlights": [
+        "PDNob",
+        "AI OCR",
+        "可編輯文字"
+      ],
+      "sfx": "pop",
+      "visual": {
+        "type": "system-prompt",
+        "windowTitle": "PDNob AI OCR 結構化文字引擎",
+        "roleTitle": "視覺生成與文字微調徹底解耦",
+        "guardLabel": "確定性 AI 精準控制細節",
+        "guardIcon": "shield",
+        "pills": [
+          {
+            "label": "免重新等待 AI 算圖",
+            "allowed": true
+          },
+          {
+            "label": "零隨機錯字與幻覺風險",
+            "allowed": true
+          },
+          {
+            "label": "圖層與文字結構完整分離",
+            "allowed": true
+          }
+        ]
+      },
+      "audioFile": "audio/slides-rescue/beat-08.mp3",
+      "startFrame": 2283,
+      "durationInFrames": 393,
+      "audioDurationFrames": 383,
+      "subtitles": [
+        {
+          "id": "beat-08-sub-1",
+          "text": "告別生成式隨機幻覺！引進 PDNob 解套方案",
+          "highlights": [
+            "PDNob",
+            "AI OCR",
+            "可編輯文字"
+          ],
+          "startFrame": 2283,
+          "endFrame": 2470
+        },
+        {
+          "id": "beat-08-sub-2",
+          "text": "靠聰明 AI OCR 將死板圖檔轉為可編輯文字！",
+          "highlights": [
+            "PDNob",
+            "AI OCR",
+            "可編輯文字"
+          ],
+          "startFrame": 2470,
+          "endFrame": 2670
+        }
+      ]
+    },
+    {
+      "id": "beat-09",
+      "chapter": {
+        "badgeText": "3",
+        "title": "PPT 級自由微調"
+      },
+      "narration": "將簡報 PDF 下載後交給 PDNob，操作只要四步：上傳 PDF 檔案、點擊右上角執行 OCR 並選可編輯文本、設定對應語言，最後按下執行 OCR 完成轉換！",
+      "subtitleLines": [
+        "下載簡報 PDF 後，PDNob 四步驟輕鬆轉換：",
+        "上傳檔案 → 選可編輯文本 → 設定語言 → 執行 OCR"
+      ],
+      "highlights": [
+        "四步驟",
+        "可編輯文本",
+        "執行 OCR"
+      ],
+      "sfx": "whoosh",
+      "visual": {
+        "type": "step-pipeline",
+        "heading": "PDNob AI OCR 四步驟無損轉化流程",
+        "steps": [
+          {
+            "stepNum": "01",
+            "title": "上傳檔案",
+            "desc": "匯入 NotebookLM 下載的簡報 PDF",
+            "icon": "file"
+          },
+          {
+            "stepNum": "02",
+            "title": "啟動辨識",
+            "desc": "點選右上「執行 OCR」→「可編輯文本」",
+            "icon": "wand"
+          },
+          {
+            "stepNum": "03",
+            "title": "設定語言",
+            "desc": "支援中文、日文、韓文多語精準轉化",
+            "icon": "globe"
+          },
+          {
+            "stepNum": "04",
+            "title": "完成轉換",
+            "desc": "點擊右下「執行 OCR」分離文字與圖層",
+            "icon": "type"
+          }
+        ]
+      },
+      "audioFile": "audio/slides-rescue/beat-09.mp3",
+      "startFrame": 2676,
+      "durationInFrames": 413,
+      "audioDurationFrames": 403,
+      "subtitles": [
+        {
+          "id": "beat-09-sub-1",
+          "text": "下載簡報 PDF 後，PDNob 四步驟輕鬆轉換：",
+          "highlights": [
+            "四步驟",
+            "可編輯文本",
+            "執行 OCR"
+          ],
+          "startFrame": 2676,
+          "endFrame": 2863
+        },
+        {
+          "id": "beat-09-sub-2",
+          "text": "上傳檔案 → 選可編輯文本 → 設定語言 → 執行 OCR",
+          "highlights": [
+            "四步驟",
+            "可編輯文本",
+            "執行 OCR"
+          ],
+          "startFrame": 2863,
+          "endFrame": 3083
+        }
+      ]
+    },
+    {
+      "id": "beat-10",
+      "narration": "完全沒有傳統 PDF 轉檔排版錯亂、字型變形的噩夢！修改錯字或換字體就像在 PowerPoint 裡一樣直覺，字級大小保持一致，甚至還能順便去除浮水印！",
+      "subtitleLines": [
+        "告別傳統轉檔排版錯亂與字型變形噩夢",
+        "像編輯 PPT 一樣直覺保留原字級，還能去浮水印！"
+      ],
+      "highlights": [
+        "告別傳統轉檔",
+        "像編輯 PPT 一樣",
+        "去浮水印"
+      ],
+      "sfx": "click",
+      "visual": {
+        "type": "system-prompt",
+        "windowTitle": "PDNob 編輯器實戰體驗",
+        "roleTitle": "操作體驗等同 PowerPoint",
+        "guardLabel": "原始排版與字級完美保留",
+        "terminalLines": [
+          "$ 載入 Q 版簡報 PDF (共 12 頁)",
+          "✓ AI OCR 圖文分離完成（中/日/韓精準辨識）",
+          "✓ 直接點擊修正錯字，自動匹配原字體大小",
+          "✓ 一鍵清除角落浮水印，匯出完美簡報！"
+        ],
+        "pills": [
+          {
+            "label": "無損保留原始排版字級",
+            "allowed": true
+          },
+          {
+            "label": "隨點隨改錯字與更換字型",
+            "allowed": true
+          },
+          {
+            "label": "順手一鍵去除頁面浮水印",
+            "allowed": true
+          }
+        ]
+      },
+      "audioFile": "audio/slides-rescue/beat-10.mp3",
+      "startFrame": 3089,
+      "durationInFrames": 411,
+      "audioDurationFrames": 401,
+      "subtitles": [
+        {
+          "id": "beat-10-sub-1",
+          "text": "告別傳統轉檔排版錯亂與字型變形噩夢",
+          "highlights": [
+            "告別傳統轉檔",
+            "像編輯 PPT 一樣",
+            "去浮水印"
+          ],
+          "startFrame": 3089,
+          "endFrame": 3251
+        },
+        {
+          "id": "beat-10-sub-2",
+          "text": "像編輯 PPT 一樣直覺保留原字級，還能去浮水印！",
+          "highlights": [
+            "告別傳統轉檔",
+            "像編輯 PPT 一樣",
+            "去浮水印"
+          ],
+          "startFrame": 3251,
+          "endFrame": 3494
+        }
+      ]
+    },
+    {
+      "id": "beat-11",
+      "chapter": {
+        "badgeText": "GEAR",
+        "title": "完美閉環總結"
+      },
+      "narration": "從前端 NotebookLM 的視覺風格重構，到後端 PDNob 的文字細節微調，這套組合拳徹底擺脫舊簡報難修改的惡夢，兼具強烈視覺吸引力與極高修改彈性！",
+      "subtitleLines": [
+        "前端 NotebookLM 視覺重構 × 後端 PDNob 細節微調",
+        "兼具強烈視覺吸引力與 100% 自由修改彈性！"
+      ],
+      "highlights": [
+        "NotebookLM",
+        "PDNob",
+        "視覺吸引力",
+        "修改彈性"
+      ],
+      "sfx": "chime",
+      "visual": {
+        "type": "checklist-table",
+        "leftHeader": "單靠傳統或純生成工具",
+        "rightHeader": "NotebookLM + PDNob 組合拳",
+        "rows": [
+          {
+            "dimension": "視覺與個人特色",
+            "leftText": "舊版面過時死板",
+            "rightText": "每頁專屬 Q 版主角插畫"
+          },
+          {
+            "dimension": "文字修改效率",
+            "leftText": "整張重畫苦等又易錯字",
+            "rightText": "AI OCR 秒轉 PPT 級自由改字"
+          },
+          {
+            "dimension": "排版與浮水印",
+            "leftText": "傳統轉檔錯亂變形",
+            "rightText": "維持原字級並可去浮水印"
+          }
+        ]
+      },
+      "audioFile": "audio/slides-rescue/beat-11.mp3",
+      "startFrame": 3500,
+      "durationInFrames": 383,
+      "audioDurationFrames": 373,
+      "subtitles": [
+        {
+          "id": "beat-11-sub-1",
+          "text": "前端 NotebookLM 視覺重構 × 後端 PDNob 細節微調",
+          "highlights": [
+            "NotebookLM",
+            "PDNob",
+            "視覺吸引力",
+            "修改彈性"
+          ],
+          "startFrame": 3500,
+          "endFrame": 3722
+        },
+        {
+          "id": "beat-11-sub-2",
+          "text": "兼具強烈視覺吸引力與 100% 自由修改彈性！",
+          "highlights": [
+            "NotebookLM",
+            "PDNob",
+            "視覺吸引力",
+            "修改彈性"
+          ],
+          "startFrame": 3722,
+          "endFrame": 3877
+        }
+      ]
+    },
+    {
+      "id": "beat-12",
+      "narration": "看完了這套三步簡報拯救術，你手邊哪一份舊簡報最需要立刻煥然一新？現在就打開 NotebookLM 與 PDNob，動手打造你的專屬 Q 版簡報吧！",
+      "subtitleLines": [
+        "你手邊哪一份舊簡報最需要立刻煥然一新？",
+        "現在就打開 NotebookLM 與 PDNob 動手打造吧！"
+      ],
+      "highlights": [
+        "三步簡報拯救術",
+        "NotebookLM",
+        "PDNob"
+      ],
+      "sfx": "whoosh",
+      "visual": {
+        "type": "hero-orbit",
+        "headline": "現在就動手翻新你的第一份舊簡報！",
+        "subheadline": "Step 1 上傳素材 → Step 2 注入 Q 版提示詞 → Step 3 PDNob OCR 精修",
+        "badges": [
+          {
+            "text": "NotebookLM：生成專屬 Q 版視覺",
+            "icon": "wand"
+          },
+          {
+            "text": "PDNob OCR：PPT 級自由改字去浮水印",
+            "icon": "check"
+          }
+        ]
+      },
+      "audioFile": "audio/slides-rescue/beat-12.mp3",
+      "startFrame": 3883,
+      "durationInFrames": 369,
+      "audioDurationFrames": 359,
+      "subtitles": [
+        {
+          "id": "beat-12-sub-1",
+          "text": "你手邊哪一份舊簡報最需要立刻煥然一新？",
+          "highlights": [
+            "三步簡報拯救術",
+            "NotebookLM",
+            "PDNob"
+          ],
+          "startFrame": 3883,
+          "endFrame": 4019
+        },
+        {
+          "id": "beat-12-sub-2",
+          "text": "現在就打開 NotebookLM 與 PDNob 動手打造吧！",
+          "highlights": [
+            "三步簡報拯救術",
+            "NotebookLM",
+            "PDNob"
+          ],
+          "startFrame": 4019,
+          "endFrame": 4246
+        }
+      ]
+    }
+  ]
+}

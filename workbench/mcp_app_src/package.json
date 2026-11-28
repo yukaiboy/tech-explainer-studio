@@ -1,0 +1,12 @@
+{
+  "name": "explainer-workbench-mcp-app",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^2.0.4",
+    "zod": "^4.2.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2"
+  }
+}

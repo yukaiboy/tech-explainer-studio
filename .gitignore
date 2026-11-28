@@ -1,0 +1,8 @@
+node_modules/
+.venv/
+out/*.mp4
+workbench/.runtime_bridge.json
+workbench/mcp_app_src/node_modules/
+workbench/ui/dist/
+briefs/_staging/
+public/audio/*/_tts_meta.json

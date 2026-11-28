@@ -1,0 +1,452 @@
+{
+  "episodeId": "skill-store",
+  "title": "Skill_Store 新手入門與架構全攻略：從一鍵部署到動態加密白名單",
+  "voice": "zh-TW-HsiaoChenNeural",
+  "rate": "+10%",
+  "fps": 30,
+  "beats": [
+    {
+      "id": "beat-01",
+      "narration": "為什麼團隊寫好的 AI 技能，靠群組傳檔總是版本混亂又怕機密外流？企業級 AI 應用商店 Skill Store 正式登場。",
+      "subtitleLines": [
+        "靠群組傳檔分享 AI 技能，總是版本混亂又怕外流？",
+        "企業級一站式商店 Skill_Store 徹底終結痛點"
+      ],
+      "highlights": ["群組傳檔", "版本混亂", "Skill_Store"],
+      "sfx": "whoosh",
+      "visual": {
+        "type": "hero-orbit",
+        "headline": "企業級 AI 技能庫：Skill_Store 全攻略",
+        "subheadline": "一站搜尋、一鍵部署、智慧維護與動態加密防護",
+        "badges": [
+          { "text": "diagram-design 自動繪圖", "icon": "image" },
+          { "text": "generate-innolux-ppt 簡報", "icon": "file" },
+          { "text": "動態加密 · 外流即失效", "icon": "shield" }
+        ]
+      }
+    },
+    {
+      "id": "beat-02",
+      "chapter": {
+        "badgeText": "1",
+        "title": "痛點與架構"
+      },
+      "narration": "過去分享工作流靠手動解壓縮並貼入深層目錄，結構一錯 Copilot 就無法載入；現在透過單一桌面程式，免設環境就能一鍵部署。",
+      "subtitleLines": [
+        "過去手動解壓貼入本機目錄，結構一錯就載入失敗",
+        "現在免環境設定，單一執行檔一鍵部署立即生效"
+      ],
+      "highlights": ["手動解壓", "載入失敗", "單一執行檔", "一鍵部署"],
+      "sfx": "pop",
+      "visual": {
+        "type": "comparison-split",
+        "heading": "為什麼要導入 Skill_Store 企業級應用商店？",
+        "left": {
+          "tag": "傳統手動分享",
+          "title": "版本混亂與外流風險",
+          "subtitle": "群組寄檔、手動解壓、易洗掉設定與明碼外洩",
+          "icon": "alert",
+          "statusType": "negative"
+        },
+        "right": {
+          "tag": "Skill_Store 企業方案",
+          "title": "一站整合與資安控管",
+          "subtitle": "單一執行檔免預裝環境，支援一鍵安裝與加密防護",
+          "icon": "shield",
+          "highlight": true,
+          "statusType": "positive"
+        }
+      }
+    },
+    {
+      "id": "beat-03",
+      "narration": "底層採用前後端分離架構：使用者端免裝 Python 或 Node.js，直接執行 SkillStore.exe，透過 HTTP API 串接內網 FastAPI、SQLite 與 AD 驗證主機。",
+      "subtitleLines": [
+        "架構採 Client/Server 分離，本機執行檔免裝環境",
+        "透過 API 串接內網 FastAPI、SQLite 與 AD 驗證"
+      ],
+      "highlights": ["Client/Server", "FastAPI", "SQLite", "AD 驗證"],
+      "sfx": "whoosh",
+      "visual": {
+        "type": "topology-flow",
+        "sources": [
+          {
+            "label": "SkillStore.exe",
+            "sublabel": "NiceGUI 單一桌面程式",
+            "icon": "laptop"
+          },
+          {
+            "label": "本機 Copilot 目錄",
+            "sublabel": ".agents\\skills 自動部署",
+            "icon": "folder"
+          }
+        ],
+        "hub": {
+          "label": "內網 FastAPI 主機",
+          "sublabel": "HTTP API · SQLite · AD 驗證",
+          "icon": "cpu"
+        },
+        "targets": [
+          {
+            "label": "掃描打包與脫殼",
+            "sublabel": "加密 scripts/ 與 assets/",
+            "icon": "lock"
+          },
+          {
+            "label": "白名單授權與稽核",
+            "sublabel": "部門權限即時控管",
+            "icon": "shield"
+          }
+        ]
+      }
+    },
+    {
+      "id": "beat-04",
+      "chapter": {
+        "badgeText": "2",
+        "title": "三步驟快速部署"
+      },
+      "narration": "部署第一個技能只需三步驟：雙擊啟動執行檔並以公司 AD 帳號登入，憑證經 Windows DPAPI 綁定絕不落地；接著搜尋推薦工具，按安裝就自動寫入目錄。",
+      "subtitleLines": [
+        "雙擊啟動並登入 AD，憑證經 DPAPI 加密綁定不落地",
+        "搜尋熱門技能後一鍵安裝，自動寫入 .agents/skills"
+      ],
+      "highlights": ["DPAPI", "AD", "一鍵安裝", ".agents/skills"],
+      "sfx": "pop",
+      "visual": {
+        "type": "step-pipeline",
+        "heading": "3 步驟快速部署你的第一個 AI Skill",
+        "steps": [
+          {
+            "stepNum": "01",
+            "title": "取得與 AD 登入",
+            "desc": "雙擊執行免裝環境\nDPAPI 安全綁定憑證",
+            "icon": "lock"
+          },
+          {
+            "stepNum": "02",
+            "title": "探索與搜尋",
+            "desc": "左側導覽與頂部搜尋\n快速定位跨部門技能",
+            "icon": "globe"
+          },
+          {
+            "stepNum": "03",
+            "title": "預覽與一鍵安裝",
+            "desc": "檢視 SKILL.md 結構\n自動解壓部署立即生效",
+            "icon": "zap"
+          }
+        ]
+      }
+    },
+    {
+      "id": "beat-05",
+      "chapter": {
+        "badgeText": "3",
+        "title": "日常智慧管理"
+      },
+      "narration": "日常管理會自動比對語意化版號與 SHA-256 內容雜湊，精準標示已是最新、可更新、本機版本較新或已下架，升級與卸載還會自動保留 config.json 個人參數。",
+      "subtitleLines": [
+        "自動比對版號與 SHA-256 雜湊，精準標示運作狀態",
+        "更新與卸載皆自動保留 config.json，重裝直接還原"
+      ],
+      "highlights": ["SHA-256", "運作狀態", "config.json", "自動保留"],
+      "sfx": "click",
+      "visual": {
+        "type": "system-prompt",
+        "windowTitle": "Skill_Store 狀態比對與設定保護",
+        "roleTitle": "智慧版本管理",
+        "guardLabel": "SHA-256 校驗保護",
+        "terminalLines": [
+          "$ verify --semver --sha256 diagram-design",
+          "✓ Status: 可更新 (v2.5.0 -> v2.6.0)",
+          "✓ Backup: config.json 個人參數已自動保留",
+          "✓ Guard: 本機開發版高於 Server 不降級"
+        ],
+        "pills": [
+          { "label": "SHA-256 精準偵測更新", "allowed": true },
+          { "label": "更新自動保留個人設定", "allowed": true },
+          { "label": "卸載後重裝自動還原", "allowed": true }
+        ]
+      }
+    },
+    {
+      "id": "beat-06",
+      "narration": "只要定義 configSchema，系統就會自動渲染圖形化參數表單並驗證必填欄位；同時支援深淺色主題切換、Server 位址調整與短暫離線容錯操作。",
+      "subtitleLines": [
+        "定義 configSchema 即可自動渲染圖形化參數設定表單",
+        "支援深淺色主題切換與 Server 位址調整，離線也容錯"
+      ],
+      "highlights": ["configSchema", "圖形化參數", "深淺色主題", "離線"],
+      "sfx": "pop",
+      "visual": {
+        "type": "mode-toggle",
+        "windowTitle": "個人參數設定與實用工具體驗",
+        "leftLabel": "手改設定檔",
+        "rightLabel": "自動渲染表單",
+        "leftDesc": "覆蓋資料夾易洗掉 config.json，排錯耗時",
+        "rightDesc": "解析 configSchema 自動生成表單，支援深淺色與離線檢視",
+        "switchRatio": 0.36
+      }
+    },
+    {
+      "id": "beat-07",
+      "chapter": {
+        "badgeText": "4",
+        "title": "四步驟上架分享"
+      },
+      "narration": "想把自製工作流分享給全公司，只要將資料夾打包成一百 MB 內的壓縮檔拖放上傳，後端自動檢查 SKILL.md，缺漏欄位能直接在介面補齊寫回並同步上架。",
+      "subtitleLines": [
+        "百 MB 壓縮檔拖放上傳，自動檢查 SKILL.md 元資料",
+        "缺漏欄位線上補齊寫回，一鍵上架並綁定 AD 維護權限"
+      ],
+      "highlights": ["拖放上傳", "SKILL.md", "線上補齊", "AD 維護權限"],
+      "sfx": "whoosh",
+      "visual": {
+        "type": "step-pipeline",
+        "heading": "4 步驟輕鬆上架並分享你的 AI Skill",
+        "steps": [
+          {
+            "stepNum": "01",
+            "title": "打包壓縮檔",
+            "desc": ".zip/.7z/.rar ≤ 100MB\n內含 SKILL.md",
+            "icon": "folder"
+          },
+          {
+            "stepNum": "02",
+            "title": "拖放自動檢查",
+            "desc": "免裝 7-Zip\n驗證 Frontmatter 欄位",
+            "icon": "code"
+          },
+          {
+            "stepNum": "03",
+            "title": "線上補齊資訊",
+            "desc": "介面直接修正寫回\n免重新打包壓縮檔",
+            "icon": "wand"
+          },
+          {
+            "stepNum": "04",
+            "title": "一鍵加密上架",
+            "desc": "自動脫殼加密\n綁定 AD 維護者帳號",
+            "icon": "shield"
+          }
+        ]
+      }
+    },
+    {
+      "id": "beat-08",
+      "narration": "上架後同名技能僅限原上傳者的 AD 帳號進版更新，職務交接可由管理員驗證移交；每次更新務必遞增語意化版號，系統將依據新版號重新推導專屬金鑰。",
+      "subtitleLines": [
+        "同名技能限原 AD 帳號進版，異動可由管理員驗證移交",
+        "每次更新須遞增語意化版號，系統將重新推導專屬金鑰"
+      ],
+      "highlights": ["AD 帳號", "進版", "語意化版號", "重新推導"],
+      "sfx": "pop",
+      "visual": {
+        "type": "prompt-template",
+        "windowTitle": "Skill 上架維護權限與版本規範",
+        "headerBadge": "企業級版本與權限控管規則",
+        "rules": [
+          {
+            "tag": "權限綁定",
+            "desc": "同名 Skill 限原上傳者 AD 進版，交接由管理員移交",
+            "icon": "lock"
+          },
+          {
+            "tag": "版號遞增",
+            "desc": "更新須遞增語意化版號 x.y.z（如 1.0.0 → 1.0.1）",
+            "icon": "git"
+          },
+          {
+            "tag": "金鑰重導",
+            "desc": "後端依新版號自動重新推導金鑰並覆寫 .enc 密文",
+            "icon": "zap"
+          }
+        ]
+      }
+    },
+    {
+      "id": "beat-09",
+      "chapter": {
+        "badgeText": "GEAR",
+        "title": "動態加密與白名單"
+      },
+      "narration": "為防止核心腳本被私下拷貝窺探，Skill Store 將信任邊界從下載瞬間延伸至每次執行的瞬間，達成硬碟零明文、離線脫離內網即失效的企業級防線。",
+      "subtitleLines": [
+        "將信任邊界從下載瞬間延伸至每次執行期，落實零明文",
+        "離線或脫離內網即無法取鑰解密，徹底做到外流即失效"
+      ],
+      "highlights": ["信任邊界", "執行期", "零明文", "外流即失效"],
+      "sfx": "whoosh",
+      "visual": {
+        "type": "sandbox-diagram",
+        "externalLabel": "離網 / 未授權環境",
+        "sandboxLabel": "AEAD .enc 密文隔離區",
+        "windowTitle": "本機磁碟僅存薄殼與密文",
+        "blockedText": "脫離內網無法取鑰：密文無法逆向還原"
+      }
+    },
+    {
+      "id": "beat-10",
+      "narration": "上架時 scripts 與 assets 會自動轉為同名薄殼與 dot enc 密文，僅保留明文 SKILL.md 給代理探索；執行時薄殼透明攔截 open 與 import，在記憶體動態解密。",
+      "subtitleLines": [
+        "scripts 與 assets 轉為薄殼與 .enc 密文，明文不落地",
+        "Python 透明攔截 open 與 import，RAM 解密零改碼"
+      ],
+      "highlights": [".enc 密文", "薄殼", "透明攔截", "RAM 解密"],
+      "sfx": "pop",
+      "visual": {
+        "type": "topology-flow",
+        "sources": [
+          {
+            "label": "同名薄殼腳本",
+            "sublabel": "攔截 open() 與多模組 import",
+            "icon": "terminal"
+          },
+          {
+            "label": ".enc 密文資產",
+            "sublabel": "SHAKE256 + HMAC-SHA256",
+            "icon": "lock"
+          }
+        ],
+        "hub": {
+          "label": "RAM 動態解密層",
+          "sublabel": "DPAPI 憑證驗權 + 10 分鐘快取",
+          "icon": "cpu"
+        },
+        "targets": [
+          {
+            "label": "AI Agent 無感觸發",
+            "sublabel": "明文 SKILL.md · 100% 套件相容",
+            "icon": "bot"
+          },
+          {
+            "label": "本機硬碟零明文",
+            "sublabel": "防竄改與防邏輯外洩",
+            "icon": "shield"
+          }
+        ]
+      }
+    },
+    {
+      "id": "beat-11",
+      "narration": "伺服器透過部門白名單資料表即時核對呼叫者的 AD 所屬部門，未獲授權直接回傳 403 攔截，並將每一次取鑰成功或拒絕存取完整寫入稽核日誌。",
+      "subtitleLines": [
+        "allowed_departments 即時核對 AD 部門，未授權傳 403",
+        "所有取鑰與攔截紀錄全數寫入 decrypt_audit_logs 稽核"
+      ],
+      "highlights": ["allowed_departments", "403", "decrypt_audit_logs", "稽核"],
+      "sfx": "click",
+      "visual": {
+        "type": "system-prompt",
+        "windowTitle": "Server 白名單驗權與稽核日誌",
+        "roleTitle": "部門授權即時控管",
+        "guardLabel": "admin.html 即時維護",
+        "terminalLines": [
+          "$ POST /api/decrypt -> 200 OK (RAM cache 10m)",
+          "$ POST /api/decrypt -> 403 Forbidden (Dept denied)",
+          "[AUDIT] table: allowed_departments checked",
+          "[AUDIT] decrypt_audit_logs event saved"
+        ],
+        "pills": [
+          { "label": "授權部門 RAM 動態解密", "allowed": true },
+          { "label": "白名單異動即時生效", "allowed": true },
+          { "label": "未授權部門嘗試取鑰", "allowed": false }
+        ]
+      }
+    },
+    {
+      "id": "beat-12",
+      "chapter": {
+        "badgeText": "5",
+        "title": "常見問題與總結"
+      },
+      "narration": "實務上若內網短暫斷線，先前已驗證的記憶體十分鐘快取仍可支援離線執行；但一旦伺服器下架該技能，薄殼因無法取鑰便會立即失效，嚴守資安底線。",
+      "subtitleLines": [
+        "短暫斷線可憑十分鐘記憶體快取維持離線容錯運作",
+        "若 Server 已下架該工具，薄殼因無法取鑰將立即失效"
+      ],
+      "highlights": ["十分鐘", "記憶體快取", "離線容錯", "無法取鑰"],
+      "sfx": "pop",
+      "visual": {
+        "type": "comparison-split",
+        "heading": "常見 FAQ：離線容錯 vs 下架控管邊界",
+        "left": {
+          "tag": "狀態：已安裝（下架）",
+          "title": "無法取鑰立即停用",
+          "subtitle": "本機雖保留薄殼，但 Server 下架後驗權失敗禁止執行",
+          "icon": "lock",
+          "statusType": "negative"
+        },
+        "right": {
+          "tag": "狀態：網路短暫斷線",
+          "title": "離線容錯十分鐘快取",
+          "subtitle": "已驗證憑證可於 RAM 快取內解密執行，亦可調整設定",
+          "icon": "zap",
+          "highlight": true,
+          "statusType": "positive"
+        }
+      }
+    },
+    {
+      "id": "beat-13",
+      "narration": "這套機制實現了三方共贏：同仁無感順暢執行且不暴露帳密，開發者一行程式碼都不用改，管理者則能隨時透過後台即時審查原始碼與切換部門權限。",
+      "subtitleLines": [
+        "一般同仁無感順暢執行，對話視窗絕不暴露帳密",
+        "開發者一行碼都不用改，管理者可即時審查與控管"
+      ],
+      "highlights": ["無感順暢", "一行碼都不用改", "即時審查"],
+      "sfx": "whoosh",
+      "visual": {
+        "type": "hex-swarm",
+        "centerLabel": "Skill_Store",
+        "workerLabels": [
+          "DPAPI 綁定",
+          "十分鐘快取",
+          "零改碼上架",
+          "版號派金鑰",
+          "部門白名單",
+          "稽核與審查"
+        ],
+        "title": "三方共贏 AI 生態系",
+        "subtitle": "同仁無感執行 · 開發者零負擔 · 管理者即時稽核"
+      }
+    },
+    {
+      "id": "beat-14",
+      "narration": "最後確認你的上手清單：雙擊免裝環境登入、一鍵部署技能、更新保留設定、百 MB 拖放上架，以及動態加密與白名單防線，現在就啟動企業級 AI 工作流！",
+      "subtitleLines": [
+        "掌握啟動登入、一鍵部署、設定保留與拖放上架流程",
+        "落實 .enc 動態加密與白名單防護，立即解鎖企業 AI 工具庫！"
+      ],
+      "highlights": ["一鍵部署", "設定保留", ".enc 動態加密", "企業 AI 工具庫"],
+      "sfx": "chime",
+      "visual": {
+        "type": "checklist-table",
+        "leftHeader": "傳統人工分享",
+        "rightHeader": "Skill_Store 企業版",
+        "rows": [
+          {
+            "dimension": "安裝與登入",
+            "leftText": "手動解壓易出錯",
+            "rightText": "單一執行檔 + DPAPI"
+          },
+          {
+            "dimension": "更新與設定",
+            "leftText": "覆蓋洗掉參數檔",
+            "rightText": "SHA-256 升級保留設定"
+          },
+          {
+            "dimension": "分享與上架",
+            "leftText": "通訊軟體散落傳檔",
+            "rightText": "百 MB 拖放 + AD 綁定"
+          },
+          {
+            "dimension": "資安與授權",
+            "leftText": "明文外流無稽核",
+            "rightText": ".enc 動態解密 + 403 攔截"
+          }
+        ]
+      }
+    }
+  ]
+}
