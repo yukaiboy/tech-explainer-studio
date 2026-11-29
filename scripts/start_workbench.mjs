@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import http from 'node:http';
 import path from 'node:path';
 import process from 'node:process';
@@ -41,6 +41,12 @@ function openBrowser(url) {
 }
 
 async function main() {
+  // 確保本機單集註冊表 src/episodes/registry.ts 已建立並同步
+  spawnSync(process.execPath, [path.join(root, 'scripts', 'sync_registry.mjs')], {
+    cwd: root,
+    stdio: 'ignore',
+  });
+
   const [apiAlreadyUp, uiAlreadyUp] = await Promise.all([
     checkUrlReady(`http://127.0.0.1:${API_PORT}/api/health`),
     checkUrlReady(UI_URL),
@@ -81,11 +87,14 @@ async function main() {
   }
 
   if (shouldOpenBrowser) {
-    for (let i = 0; i < 25; i++) {
+    for (let i = 0; i < 35; i++) {
       await new Promise((r) => setTimeout(r, 350));
-      const ready = await checkUrlReady(UI_URL);
-      if (ready) {
-        console.log(`🌐 正在開啟瀏覽器：${UI_URL}`);
+      const [uiOk, apiOk] = await Promise.all([
+        checkUrlReady(UI_URL),
+        checkUrlReady(`http://127.0.0.1:${API_PORT}/api/health`),
+      ]);
+      if (uiOk && apiOk) {
+        console.log(`🌐 前後端皆已就緒，正在開啟瀏覽器：${UI_URL}`);
         openBrowser(UI_URL);
         break;
       }

@@ -1,0 +1,678 @@
+import React, { useEffect, useState } from 'react';
+import { Code2, FormInput, Plus, Trash2 } from 'lucide-react';
+import { VisualBlockSpec } from '../../src/types/episode';
+import { ICON_OPTIONS } from './visualCatalog';
+
+const FIELD_LABELS: Record<string, string> = {
+  headline: '主標題',
+  subheadline: '副標題',
+  heading: '區塊標題',
+  title: '標題',
+  subtitle: '副標題／說明',
+  tag: '小標籤',
+  text: '文字內容',
+  desc: '說明文字',
+  label: '名稱標籤',
+  sublabel: '次要說明',
+  value: '數值／指標',
+  unit: '單位（如 ms、%）',
+  trend: '趨勢標籤',
+  icon: '圖示',
+  guardIcon: '護欄圖示',
+  highlight: '高亮強調',
+  allowed: '允許權限',
+  isFolder: '資料夾圖示',
+  statusType: '狀態色調',
+  windowTitle: '視窗標題',
+  roleTitle: '角色／機制名稱',
+  guardLabel: '安全護欄說明',
+  terminalLines: '終端機指令輸出列',
+  pills: '權限膠囊清單',
+  badges: '漂浮徽章清單',
+  left: '左側對比卡',
+  right: '右側對比卡',
+  externalLabel: '外部來源標籤',
+  sandboxLabel: '沙盒邊界名稱',
+  blockedText: '攔截提示文字',
+  centerLabel: '中心文字',
+  centerValue: '中心主數據',
+  workerLabels: '外圍六邊形節點',
+  leftHeader: '左欄表頭',
+  rightHeader: '右欄表頭',
+  rows: '對照表列項目',
+  dimension: '比較維度',
+  leftText: '左欄內容（受限）',
+  rightText: '右欄內容（優勢）',
+  leftLabel: '切換前標籤',
+  rightLabel: '切換後標籤',
+  leftDesc: '切換前說明',
+  rightDesc: '切換後說明',
+  switchRatio: '切換時間點比例 (0.2~0.8)',
+  sources: '左側輸入節點',
+  hub: '中央核心節點',
+  targets: '右側輸出節點',
+  headerBadge: '右上角徽章',
+  rules: '規則清單',
+  steps: '步驟卡片清單',
+  stepNum: '步驟編號',
+  bars: '長條圖資料列',
+  stats: 'KPI 指標卡片',
+  segments: '圓環分塊項目',
+  milestones: '時間軸里程碑',
+  phase: '階段標籤',
+  beforeTitle: '改造前標題',
+  beforePoints: '改造前痛點列',
+  afterTitle: '升級後標題',
+  afterPoints: '升級後優勢列',
+  impactBadge: '中間演進徽章',
+  language: '程式語言標示',
+  lines: '程式碼行清單',
+  kind: '行類型',
+  code: '程式碼內容',
+  actors: '時序圖參與角色',
+  messages: '時序訊息箭頭',
+  fromIndex: '起點角色索引 (0起)',
+  toIndex: '終點角色索引 (0起)',
+  style: '線條樣式',
+  entries: '目錄樹節點',
+  path: '檔案／目錄名稱',
+  depth: '縮排層級 (0~4)',
+  note: '右側備註',
+  calloutTitle: '右側解說卡標題',
+  calloutDesc: '右側解說卡內文',
+  quote: '核心金句全文',
+  author: '金句出處／作者',
+  roleOrSource: '補充頭銜／來源',
+  badge: '頂部膠囊標籤',
+  items: '卡片項目清單',
+  question: '提問 (Q)',
+  answer: '解答 (A)',
+  centerTitle: '中心主題',
+  centerSub: '中心副標',
+  branches: '放射分支節點',
+  layers: '金字塔分層（由頂至底）',
+  levelLabel: '層級代號',
+  stages: '漏斗階段（由寬至窄）',
+  metric: '轉換指標',
+  sender: '發言角色',
+  url: '網址列 URL',
+  pageTitle: '網頁主標題',
+  statusBadge: '右上狀態燈號',
+  cards: '看板指標卡',
+  appTitle: '手機 App 標題',
+  screenSubtitle: '手機副標題',
+  screenItems: '手機畫面項目',
+  status: '狀態文字',
+  sidePoints: '右側重點說明卡',
+  chapterNum: '章節大編號',
+  kicker: '頂部英文小標',
+  tags: '底部標籤清單',
+  previews: '右側搶先看卡片',
+  points: '折線數據點／條列',
+  seriesName: '主要數據線名稱',
+  baselineName: '對照基準線名稱',
+  axes: '雷達圖各維度評分',
+  score: '新方案得分 (0~100)',
+  baseline: '基準得分 (0~100)',
+  maxValue: '最大滿分值',
+  statusLabel: '儀表狀態燈號文字',
+  subMetrics: '右側子指標清單',
+  delta: '增減變化值',
+  isTotal: '設為總計基準柱',
+  colHeaders: '熱力圖欄位標題',
+  rowLabel: '列名稱',
+  cells: '各格數值（以逗號分隔）',
+  xAxisLeft: 'X 軸左端標籤',
+  xAxisRight: 'X 軸右端標籤',
+  yAxisBottom: 'Y 軸底端標籤',
+  yAxisTop: 'Y 軸頂端標籤',
+  quadrantLabels: '四象限背景標題',
+  x: 'X 座標 (0~100)',
+  y: 'Y 座標 (0~100)',
+  prosTitle: '左欄優勢標題',
+  pros: '優勢清單',
+  consTitle: '右欄限制標題',
+  cons: '限制清單',
+  verdict: '底部決策結論',
+  tiers: '三欄方案卡片',
+  featured: '主推高亮浮起',
+  lanes: '跨角色泳道列',
+  actor: '角色／系統名稱',
+  nodes: '飛輪環繞節點',
+  columns: '看板欄位 (待辦/進行/完成)',
+  states: '狀態機節點',
+  transitions: '狀態轉換條件',
+  guard: '觸發護欄條件',
+  method: 'HTTP 方法 (GET/POST)',
+  endpoint: 'API 路徑',
+  statusText: '回應狀態碼',
+  latency: '耗時標示',
+  requestLines: 'Request 內容行',
+  responseLines: 'Response 內容行',
+  relationLabel: '資料表關聯說明',
+  tables: '資料表結構清單',
+  tableName: '資料表名稱',
+  fields: '欄位清單',
+  dataType: '資料型別',
+  keyKind: '鍵值類型',
+  layerName: '架構分層名稱',
+  modules: '層內模組清單',
+  summaryBadge: '右上監控狀態標章',
+  logs: '即時日誌列',
+  time: '時間標記',
+  level: '日誌等級',
+  message: '日誌訊息',
+  effectTitle: '右側問題結果（魚頭）',
+  categories: '魚骨成因分類',
+  causes: '具體成因清單',
+  leftCircle: '左圓交集區塊',
+  rightCircle: '右圓交集區塊',
+  overlapTitle: '中央交集核心標題',
+  overlapDesc: '中央交集補充說明',
+  rootTitle: '頂層根節點標題',
+  rootSub: '頂層英文副標',
+  childrenNodes: '下層子系統卡片',
+  sub: '副標說明',
+  sourceTitle: '左側總來源名稱',
+  sourceTotal: '總量標示',
+  flows: '右側分流目標列',
+  targetTitle: '分流目標名稱',
+  amountLabel: '佔比／數量文字',
+  weight: '寬帶權重數值',
+  pitfallTitle: '踩坑誤區標題',
+  pitfallDesc: '踩坑風險說明',
+  fixTitle: '正確解法標題',
+  fixDesc: '最佳實踐說明',
+  tipBadge: '解法右上標章',
+  takeaways: '精華重點清單',
+  channelLabel: '推播頻道名稱',
+  notifications: '推播通知卡片',
+  body: '通知內文',
+  urgent: '緊急紅框告警',
+};
+
+const ENUM_OPTIONS: Record<string, Array<{ value: string; label: string }>> = {
+  statusType: [
+    { value: 'negative', label: '🔴 負面痛點 (negative)' },
+    { value: 'positive', label: '🟢 正面優勢 (positive)' },
+    { value: 'neutral', label: '⚪ 中性說明 (neutral)' },
+  ],
+  kind: [
+    { value: 'context', label: '一般程式碼／初始 (context)' },
+    { value: 'remove', label: '➖ 刪除舊行 (remove)' },
+    { value: 'add', label: '➕ 新增程式碼 (add)' },
+    { value: 'initial', label: '⚪ 初始狀態 (initial)' },
+    { value: 'active', label: '🟠 執行中 (active)' },
+    { value: 'warning', label: '🔴 退避／警告 (warning)' },
+    { value: 'done', label: '🟢 完成狀態 (done)' },
+  ],
+  sender: [
+    { value: 'user', label: '👤 使用者 (user)' },
+    { value: 'ai', label: '🤖 AI 系統 (ai)' },
+  ],
+  style: [
+    { value: 'solid', label: '實線請求 (solid)' },
+    { value: 'dashed', label: '虛線回應 (dashed)' },
+  ],
+  level: [
+    { value: 'INFO', label: '🔵 INFO 一般資訊' },
+    { value: 'WARN', label: '🟡 WARN 預警提示' },
+    { value: 'ERROR', label: '🔴 ERROR 嚴重錯誤' },
+    { value: 'OK', label: '🟢 OK 恢復正常' },
+  ],
+  keyKind: [
+    { value: 'PK', label: '🔑 PK 主鍵' },
+    { value: 'FK', label: '🔗 FK 外鍵' },
+    { value: 'NONE', label: '一般欄位' },
+  ],
+};
+
+function createDefaultArrayItem(sample: Record<string, any> | undefined): Record<string, any> {
+  if (!sample) return { title: '新項目', desc: '' };
+  const next: Record<string, any> = {};
+  for (const [k, v] of Object.entries(sample)) {
+    if (typeof v === 'boolean') next[k] = false;
+    else if (typeof v === 'number') next[k] = v;
+    else if (k === 'icon' || k === 'guardIcon') next[k] = 'star';
+    else if (k in ENUM_OPTIONS) next[k] = ENUM_OPTIONS[k][0].value;
+    else next[k] = '';
+  }
+  return next;
+}
+
+interface VisualBlockEditorProps {
+  visual: VisualBlockSpec;
+  onChange: (nextVisual: VisualBlockSpec) => void;
+}
+
+export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
+  visual,
+  onChange,
+}) => {
+  const [mode, setMode] = useState<'form' | 'json'>('form');
+  const [jsonText, setJsonText] = useState(() => JSON.stringify(visual, null, 2));
+  const [jsonError, setJsonError] = useState('');
+
+  useEffect(() => {
+    setJsonText(JSON.stringify(visual, null, 2));
+    setJsonError('');
+  }, [visual]);
+
+  const anyVis = visual as Record<string, any>;
+
+  const setField = (key: string, val: any) => {
+    onChange({ ...anyVis, [key]: val } as VisualBlockSpec);
+  };
+
+  const renderScalarInput = (
+    key: string,
+    val: any,
+    onValChange: (nextVal: any) => void
+  ) => {
+    if (key === 'icon' || key === 'guardIcon') {
+      return (
+        <select
+          className="wb-select"
+          style={{ padding: '5px 8px', fontSize: 12 }}
+          value={val || 'star'}
+          onChange={(e) => onValChange(e.target.value)}
+        >
+          {ICON_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      );
+    }
+
+    if (key in ENUM_OPTIONS) {
+      return (
+        <select
+          className="wb-select"
+          style={{ padding: '5px 8px', fontSize: 12 }}
+          value={val || ENUM_OPTIONS[key][0].value}
+          onChange={(e) => onValChange(e.target.value)}
+        >
+          {ENUM_OPTIONS[key].map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      );
+    }
+
+    if (typeof val === 'boolean') {
+      return (
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            checked={val}
+            onChange={(e) => onValChange(e.target.checked)}
+            style={{ accentColor: '#ff9800' }}
+          />
+          {FIELD_LABELS[key] || key}
+        </label>
+      );
+    }
+
+    if (typeof val === 'number') {
+      return (
+        <input
+          type="number"
+          step={key === 'switchRatio' ? '0.05' : '1'}
+          className="wb-input"
+          style={{ padding: '5px 8px', fontSize: 12.5 }}
+          value={val}
+          onChange={(e) => onValChange(parseFloat(e.target.value) || 0)}
+        />
+      );
+    }
+
+    if (key === 'quote' || key === 'calloutDesc') {
+      return (
+        <textarea
+          className="wb-textarea"
+          rows={2}
+          style={{ padding: '6px 9px', fontSize: 12.5 }}
+          value={val ?? ''}
+          onChange={(e) => onValChange(e.target.value)}
+        />
+      );
+    }
+
+    return (
+      <input
+        className="wb-input"
+        style={{ padding: '5px 8px', fontSize: 12.5 }}
+        value={val ?? ''}
+        onChange={(e) => onValChange(e.target.value)}
+      />
+    );
+  };
+
+  const renderObjectFields = (
+    obj: Record<string, any>,
+    onObjChange: (nextObj: Record<string, any>) => void
+  ) => {
+    return (
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
+        {Object.entries(obj).map(([k, v]) => {
+          if (k === 'type') return null;
+          if (typeof v === 'boolean') {
+            return (
+              <div key={k} style={{ display: 'flex', alignItems: 'center', paddingTop: 14 }}>
+                {renderScalarInput(k, v, (nv) => onObjChange({ ...obj, [k]: nv }))}
+              </div>
+            );
+          }
+          // 巢狀數值陣列（例如 heatmap-grid 的 cells）
+          if (Array.isArray(v) && (v.length === 0 || typeof v[0] === 'number')) {
+            return (
+              <div key={k} style={{ gridColumn: '1 / -1' }}>
+                <label style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)', marginBottom: 3 }}>
+                  {FIELD_LABELS[k] || k}
+                </label>
+                <input
+                  className="wb-input"
+                  style={{ padding: '5px 8px', fontSize: 12.5, fontFamily: 'var(--font-mono)' }}
+                  value={(v as number[]).join(', ')}
+                  onChange={(e) => {
+                    const nums = e.target.value
+                      .split(/[,，\s]+/)
+                      .filter(Boolean)
+                      .map((s) => parseFloat(s) || 0);
+                    onObjChange({ ...obj, [k]: nums });
+                  }}
+                />
+              </div>
+            );
+          }
+          // 巢狀字串陣列（例如 swimlane steps、tier points、fishbone causes）
+          if (Array.isArray(v) && typeof v[0] === 'string') {
+            return (
+              <div key={k} style={{ gridColumn: '1 / -1' }}>
+                <label style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)', marginBottom: 3 }}>
+                  {FIELD_LABELS[k] || k}（以頓號「、」或逗號分隔）
+                </label>
+                <input
+                  className="wb-input"
+                  style={{ padding: '5px 8px', fontSize: 12.5 }}
+                  value={(v as string[]).join('、')}
+                  onChange={(e) => {
+                    const arr = e.target.value
+                      .split(/[、,，]+/)
+                      .map((s) => s.trim())
+                      .filter(Boolean);
+                    onObjChange({ ...obj, [k]: arr });
+                  }}
+                />
+              </div>
+            );
+          }
+          // 巢狀物件陣列（例如 kanban columns.cards、db-schema tables.fields）
+          if (Array.isArray(v) && v.length > 0 && typeof v[0] === 'object') {
+            const subArr = v as Array<Record<string, any>>;
+            return (
+              <div key={k} style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <label style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-secondary)' }}>
+                    {FIELD_LABELS[k] || k} ({subArr.length})
+                  </label>
+                  <button
+                    type="button"
+                    className="wb-btn"
+                    style={{ padding: '1px 7px', fontSize: 10.5 }}
+                    onClick={() =>
+                      onObjChange({
+                        ...obj,
+                        [k]: [...subArr, createDefaultArrayItem(subArr[subArr.length - 1])],
+                      })
+                    }
+                  >
+                    <Plus size={10} /> 新增子項
+                  </button>
+                </div>
+                {subArr.map((subItem, sIdx) => (
+                  <div
+                    key={sIdx}
+                    style={{
+                      padding: '6px 8px',
+                      borderRadius: 6,
+                      background: 'rgba(0,0,0,0.25)',
+                      border: '1px solid rgba(255,255,255,0.06)',
+                    }}
+                  >
+                    {renderObjectFields(subItem, (nextLeaf) => {
+                      const copy = [...subArr];
+                      copy[sIdx] = nextLeaf;
+                      onObjChange({ ...obj, [k]: copy });
+                    })}
+                  </div>
+                ))}
+              </div>
+            );
+          }
+          return (
+            <div key={k} style={{ gridColumn: k === 'code' || k === 'text' || k === 'answer' || k === 'question' ? '1 / -1' : undefined }}>
+              <label style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)', marginBottom: 3 }}>
+                {FIELD_LABELS[k] || k}
+              </label>
+              {renderScalarInput(k, v, (nv) => onObjChange({ ...obj, [k]: nv }))}
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
+  return (
+    <div
+      style={{
+        marginTop: 6,
+        padding: '10px 12px',
+        borderRadius: 10,
+        background: 'rgba(0, 0, 0, 0.3)',
+        border: '1px solid rgba(255, 180, 90, 0.16)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 10,
+      }}
+    >
+      {/* 表單 vs JSON 切換列 */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <span style={{ fontSize: 11.5, color: 'var(--accent-bright)', fontWeight: 700 }}>
+          修改後右側預覽即時同步，停筆 1 秒自動存檔（0 Token）
+        </span>
+        <button
+          type="button"
+          className="wb-pill"
+          style={{ padding: '3px 9px', fontSize: 11.5 }}
+          onClick={() => setMode((m) => (m === 'form' ? 'json' : 'form'))}
+        >
+          {mode === 'form' ? (
+            <>
+              <Code2 size={12} /> 切換 JSON 原始碼
+            </>
+          ) : (
+            <>
+              <FormInput size={12} /> 切換視覺化表單
+            </>
+          )}
+        </button>
+      </div>
+
+      {mode === 'json' ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <textarea
+            className="wb-textarea"
+            rows={10}
+            style={{ fontFamily: 'var(--font-mono)', fontSize: 12, lineHeight: 1.5 }}
+            value={jsonText}
+            onChange={(e) => {
+              const raw = e.target.value;
+              setJsonText(raw);
+              try {
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object' && parsed.type) {
+                  setJsonError('');
+                  onChange(parsed as VisualBlockSpec);
+                } else {
+                  setJsonError('JSON 物件必須包含有效的 type 欄位');
+                }
+              } catch (err: any) {
+                setJsonError(`JSON 語法錯誤：${err?.message}`);
+              }
+            }}
+          />
+          {jsonError && (
+            <div style={{ fontSize: 11.5, color: 'var(--danger)' }}>{jsonError}</div>
+          )}
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {Object.entries(anyVis).map(([key, val]) => {
+            if (key === 'type') return null;
+
+            // 1. 字串陣列（如 beforePoints, terminalLines, workerLabels, actors）
+            if (Array.isArray(val) && (val.length === 0 || typeof val[0] === 'string')) {
+              const strArr: string[] = val;
+              return (
+                <div key={key} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <label style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)' }}>
+                      {FIELD_LABELS[key] || key} ({strArr.length})
+                    </label>
+                    <button
+                      type="button"
+                      className="wb-btn"
+                      style={{ padding: '2px 8px', fontSize: 11 }}
+                      onClick={() => setField(key, [...strArr, '新增項目'])}
+                    >
+                      <Plus size={11} /> 新增
+                    </button>
+                  </div>
+                  {strArr.map((line, idx) => (
+                    <div key={idx} style={{ display: 'flex', gap: 6 }}>
+                      <input
+                        className="wb-input"
+                        style={{ padding: '5px 8px', fontSize: 12.5 }}
+                        value={line}
+                        onChange={(e) => {
+                          const next = [...strArr];
+                          next[idx] = e.target.value;
+                          setField(key, next);
+                        }}
+                      />
+                      {strArr.length > 1 && (
+                        <button
+                          type="button"
+                          className="wb-btn"
+                          style={{ padding: '4px 7px', color: 'var(--danger)' }}
+                          onClick={() => setField(key, strArr.filter((_, i) => i !== idx))}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              );
+            }
+
+            // 2. 物件陣列（如 bars, stats, items, steps, rules, messages, lines...）
+            if (Array.isArray(val)) {
+              const objArr: Array<Record<string, any>> = val;
+              return (
+                <div key={key} style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <label style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)' }}>
+                      {FIELD_LABELS[key] || key} ({objArr.length})
+                    </label>
+                    <button
+                      type="button"
+                      className="wb-btn"
+                      style={{ padding: '2px 8px', fontSize: 11 }}
+                      onClick={() =>
+                        setField(key, [...objArr, createDefaultArrayItem(objArr[objArr.length - 1])])
+                      }
+                    >
+                      <Plus size={11} /> 新增一項
+                    </button>
+                  </div>
+
+                  {objArr.map((itemObj, idx) => (
+                    <div
+                      key={idx}
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: 8,
+                        background: 'rgba(255,255,255,0.03)',
+                        border: '1px solid rgba(255,255,255,0.07)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 6,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>
+                          項目 #{idx + 1}
+                        </span>
+                        {objArr.length > 1 && (
+                          <button
+                            type="button"
+                            className="wb-btn"
+                            style={{ padding: '2px 6px', fontSize: 11, color: 'var(--danger)' }}
+                            onClick={() => setField(key, objArr.filter((_, i) => i !== idx))}
+                          >
+                            <Trash2 size={11} /> 移除
+                          </button>
+                        )}
+                      </div>
+                      {renderObjectFields(itemObj, (nextSub) => {
+                        const nextArr = [...objArr];
+                        nextArr[idx] = nextSub;
+                        setField(key, nextArr);
+                      })}
+                    </div>
+                  ))}
+                </div>
+              );
+            }
+
+            // 3. 單一巢狀物件（如 comparison-split 的 left / right，或 topology-flow 的 hub）
+            if (val && typeof val === 'object') {
+              return (
+                <div
+                  key={key}
+                  style={{
+                    padding: '9px 10px',
+                    borderRadius: 8,
+                    background: 'rgba(255,255,255,0.03)',
+                    border: '1px solid rgba(255,255,255,0.08)',
+                  }}
+                >
+                  <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--accent-bright)', marginBottom: 6 }}>
+                    {FIELD_LABELS[key] || key}
+                  </div>
+                  {renderObjectFields(val, (nextSub) => setField(key, nextSub))}
+                </div>
+              );
+            }
+
+            // 4. 頂層純量欄位（字串、數值、布林、icon）
+            return (
+              <div key={key}>
+                <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-secondary)', marginBottom: 3 }}>
+                  {FIELD_LABELS[key] || key}
+                </label>
+                {renderScalarInput(key, val, (nv) => setField(key, nv))}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};

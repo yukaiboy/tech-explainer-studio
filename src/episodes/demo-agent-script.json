@@ -12,15 +12,25 @@
         "為什麼同樣用頂尖的 Gemini 模型",
         "別人像開了外掛，你卻總是卡手卡腳？"
       ],
-      "highlights": ["Gemini", "開了外掛", "卡手卡腳"],
+      "highlights": [
+        "Gemini",
+        "開了外掛",
+        "卡手卡腳"
+      ],
       "sfx": "whoosh",
       "visual": {
         "type": "hero-orbit",
         "headline": "同一個 AI 模型，為什麼體驗天差地遠？",
         "subheadline": "關鍵不在提示詞技巧，而在你打開的「入口」",
         "badges": [
-          { "text": "別人：全自動改完專案", "icon": "thumbs-up" },
-          { "text": "你：一直複製貼上報錯", "icon": "help" }
+          {
+            "text": "別人：全自動改完專案",
+            "icon": "thumbs-up"
+          },
+          {
+            "text": "你：一直複製貼上報錯",
+            "icon": "help"
+          }
         ]
       }
     },
@@ -31,7 +41,12 @@
         "其實問題不在模型智商，而在入口定位",
         "聊天應用負責問答，Agent 才負責寫程式改檔案"
       ],
-      "highlights": ["入口定位", "聊天應用", "Agent", "寫程式改檔案"],
+      "highlights": [
+        "入口定位",
+        "聊天應用",
+        "Agent",
+        "寫程式改檔案"
+      ],
       "sfx": "pop",
       "visual": {
         "type": "comparison-split",
@@ -41,6 +56,7 @@
           "title": "對話與靈感助手",
           "subtitle": "適合日常問答、翻譯摘要、單張生圖",
           "icon": "globe",
+          "highlight": false,
           "statusType": "neutral"
         },
         "right": {
@@ -64,7 +80,11 @@
         "第一個底層差異是「權限」",
         "一般聊天應用被關在沙盒裡，調用本機工具處處受阻"
       ],
-      "highlights": ["權限", "沙盒", "本機工具"],
+      "highlights": [
+        "權限",
+        "沙盒",
+        "本機工具"
+      ],
       "sfx": "whoosh",
       "visual": {
         "type": "sandbox-diagram",
@@ -85,7 +105,11 @@
         "第二個差異是「系統提示詞」",
         "大眾入口預設加上安全護欄，禁止改檔或執行指令"
       ],
-      "highlights": ["系統提示詞", "安全護欄", "執行指令"],
+      "highlights": [
+        "系統提示詞",
+        "安全護欄",
+        "執行指令"
+      ],
       "sfx": "pop",
       "visual": {
         "type": "system-prompt",
@@ -94,9 +118,18 @@
         "guardLabel": "安全護欄強制鎖定",
         "guardIcon": "shield",
         "pills": [
-          { "label": "跨目錄讀寫檔案", "allowed": false },
-          { "label": "清理與重構舊檔", "allowed": false },
-          { "label": "執行終端機指令", "allowed": false }
+          {
+            "label": "跨目錄讀寫檔案",
+            "allowed": false
+          },
+          {
+            "label": "清理與重構舊檔",
+            "allowed": false
+          },
+          {
+            "label": "執行終端機指令",
+            "allowed": false
+          }
         ]
       }
     },
@@ -107,23 +140,37 @@
         "切換到 Antigravity 這類工程環境",
         "AI 能自己跑終端機測試，看到報錯自動修到好"
       ],
-      "highlights": ["Antigravity", "終端機測試", "自動修到好"],
+      "highlights": [
+        "Antigravity",
+        "終端機測試",
+        "自動修到好"
+      ],
       "sfx": "click",
       "visual": {
         "type": "system-prompt",
         "windowTitle": "Agent Workspace Terminal",
         "roleTitle": "工程代理模式",
         "guardLabel": "專案區完整授權",
+        "guardIcon": "shield",
+        "pills": [
+          {
+            "label": "批次編輯專案源碼",
+            "allowed": true
+          },
+          {
+            "label": "執行編譯與測試",
+            "allowed": true
+          },
+          {
+            "label": "根據錯誤自動修復",
+            "allowed": true
+          }
+        ],
         "terminalLines": [
           "$ npm run typecheck && npm test",
           "✓ 32 tests passed (1.4s)",
           "$ remotion render DemoEpisode out/video.mp4",
           "✓ Rendered 1080p MP4 successfully!"
-        ],
-        "pills": [
-          { "label": "批次編輯專案源碼", "allowed": true },
-          { "label": "執行編譯與測試", "allowed": true },
-          { "label": "根據錯誤自動修復", "allowed": true }
         ]
       }
     },
@@ -138,7 +185,11 @@
         "遇到大型任務還能啟動 Swarm 蜂群模式",
         "由主控代理同時調度多個子代理平行分工"
       ],
-      "highlights": ["Swarm", "蜂群模式", "平行分工"],
+      "highlights": [
+        "Swarm",
+        "蜂群模式",
+        "平行分工"
+      ],
       "sfx": "whoosh",
       "visual": {
         "type": "hex-swarm",
@@ -166,7 +217,12 @@
         "從本機權限、系統提示詞到技能擴充",
         "選對工程入口，才能徹底釋放模型的全部潛力！"
       ],
-      "highlights": ["本機權限", "系統提示詞", "工程入口", "全部潛力"],
+      "highlights": [
+        "本機權限",
+        "系統提示詞",
+        "工程入口",
+        "全部潛力"
+      ],
       "sfx": "chime",
       "visual": {
         "type": "checklist-table",
@@ -198,7 +254,10 @@
         "下次開發專案，別再只停留在聊天網頁",
         "切換到 Agent 工作區，打造你的全自動開發團隊！"
       ],
-      "highlights": ["Agent 工作區", "全自動開發團隊"],
+      "highlights": [
+        "Agent 工作區",
+        "全自動開發團隊"
+      ],
       "sfx": "click",
       "visual": {
         "type": "mode-toggle",

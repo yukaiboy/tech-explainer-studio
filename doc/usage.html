@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tech Explainer Studio — 操作與使用手冊</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&family=Noto+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@400&family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+TC:wght@400&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --color-paper:       #f5f5f5;
+      --color-paper-2:     #ececec;
+      --color-ink:         #2d3142;
+      --color-muted:       #4f5d75;
+      --color-soft:        #5a6580;
+      --color-rule:        rgba(45,49,66,0.12);
+      --color-rule-solid:  rgba(79,93,117,0.25);
+      --color-accent:      #bf4520;
+      --color-accent-tint: rgba(191,69,32,0.08);
+      --color-link:        #2e5aa8;
+      --font-sans:   'Geist', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif;
+      --font-serif:  'Instrument Serif', 'Noto Serif', 'Noto Serif TC', 'Times New Roman', serif;
+      --font-mono:   'Geist Mono', ui-monospace, Menlo, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      min-height: 100vh;
+      padding: 3rem 2rem 4rem;
+      color: var(--color-ink);
+      line-height: 1.65;
+    }
+
+    .container { max-width: 1280px; margin: 0 auto; }
+
+    .top-nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 1.25rem;
+      margin-bottom: 2rem;
+      border-bottom: 1px solid var(--color-rule);
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--color-muted);
+    }
+
+    .top-nav a {
+      color: var(--color-link);
+      text-decoration: none;
+      font-family: var(--font-sans);
+      font-weight: 500;
+    }
+
+    .top-nav a:hover { text-decoration: underline; }
+
+    .header { margin-bottom: 2.25rem; }
+
+    .header-eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-accent);
+      margin-bottom: 0.75rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.9rem, 3vw + 1rem, 2.6rem);
+      font-weight: 400;
+      letter-spacing: -0.01em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 0.65rem;
+    }
+
+    .subtitle {
+      font-size: 1rem;
+      color: var(--color-muted);
+      max-width: 68ch;
+    }
+
+    .diagram-container {
+      background: transparent;
+      border: none;
+      padding: 0;
+      overflow-x: auto;
+      margin-bottom: 2.25rem;
+    }
+
+    svg { width: 100%; min-width: 1280px; display: block; }
+
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+      body { padding: 1.5rem; }
+    }
+
+    .section-title {
+      font-family: var(--font-serif);
+      font-size: 1.5rem;
+      font-weight: 400;
+      color: var(--color-ink);
+      margin: 2.25rem 0 1rem;
+      padding-bottom: 0.5rem;
+      border-bottom: 1px solid var(--color-rule);
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: 1.1fr 1fr 0.95fr;
+      gap: 1rem;
+      margin-top: 1.25rem;
+    }
+
+    .cards-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+      margin-top: 1rem;
+    }
+
+    @media (max-width: 960px) {
+      .cards, .cards-2 { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: #ffffff;
+      border-radius: 6px;
+      border: 1px solid var(--color-rule);
+      padding: 1.25rem;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      margin-bottom: 0.85rem;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid rgba(45,49,66,0.08);
+    }
+
+    .card-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      background: var(--color-ink);
+    }
+
+    .card-dot.accent { background: var(--color-accent); }
+    .card-dot.link { background: var(--color-link); }
+
+    .card-title {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--color-ink);
+    }
+
+    .card p, .card li {
+      font-size: 0.9rem;
+      color: var(--color-muted);
+      line-height: 1.65;
+    }
+
+    .card ul, .card ol {
+      padding-left: 1.2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.82em;
+      background: var(--color-paper-2);
+      padding: 0.12rem 0.35rem;
+      border-radius: 4px;
+      color: var(--color-ink);
+    }
+
+    pre {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      background: var(--color-paper-2);
+      border: 1px solid var(--color-rule);
+      border-radius: 6px;
+      padding: 0.85rem 1rem;
+      overflow-x: auto;
+      color: var(--color-ink);
+      margin-top: 0.75rem;
+      line-height: 1.5;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #ffffff;
+      border: 1px solid var(--color-rule);
+      border-radius: 6px;
+      overflow: hidden;
+      margin-top: 0.75rem;
+      font-size: 0.88rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 0.75rem 1rem;
+      border-bottom: 1px solid var(--color-rule);
+      vertical-align: top;
+    }
+
+    th {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--color-soft);
+      background: rgba(45,49,66,0.03);
+    }
+
+    tr:last-child td { border-bottom: none; }
+
+    .callout {
+      margin-top: 1.5rem;
+      padding: 1rem 1.25rem;
+      border-left: 3px solid var(--color-accent);
+      background: var(--color-accent-tint);
+      border-radius: 0 6px 6px 0;
+      font-size: 0.92rem;
+      color: var(--color-ink);
+    }
+
+    .callout em {
+      font-family: var(--font-serif);
+      font-style: italic;
+      font-size: 1.05rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <nav class="top-nav">
+      <span>TECH EXPLAINER STUDIO · USER GUIDE</span>
+      <span>文件導覽：<a href="design.html">← 返回《系統設計與架構》</a></span>
+    </nav>
+
+    <header class="header">
+      <div class="header-eyebrow">WORKFLOW · 5-STEP PRODUCTION PLAYBOOK</div>
+      <h1>Tech Explainer Studio 操作與使用手冊</h1>
+      <p class="subtitle">
+        從雙擊啟動製片工作台、掛載 5 大來源素材、切換 52 種動態視覺積木與表單秒存，到設定離線／內網 AI 與語音並匯出 1080p MP4 的完整操作指南。
+      </p>
+    </header>
+
+    <!-- Steps Diagram (1280x480, 4px grid, 5 stages, 1 focal stage) -->
+    <div class="diagram-container">
+      <svg viewBox="0 0 1280 480" role="img" aria-labelledby="usage-steps-title usage-steps-desc">
+        <title id="usage-steps-title">Tech Explainer Studio 五步驟製片流程</title>
+        <desc id="usage-steps-desc">依序展示啟動工作台、設定 AI 與語音引擎、匯入素材來源、挑選與精修 52 種視覺積木、以及匯出成品 MP4 的操作步驟。</desc>
+
+        <!-- Background -->
+        <rect width="1280" height="480" fill="#f5f5f5"/>
+
+        <!-- Stage 01: x=80..304, cx=192 -->
+        <rect x="80" y="192" width="224" height="48" fill="rgba(45,49,66,0.05)"/>
+        <text x="192" y="116" fill="#4f5d75" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">01</text>
+        <line x1="192" y1="136" x2="192" y2="172" stroke="rgba(79,93,117,0.25)" stroke-width="1"/>
+        <circle cx="192" cy="216" r="36" fill="#f5f5f5"/>
+        <circle cx="192" cy="216" r="36" fill="none" stroke="#2d3142" stroke-width="1"/>
+        <!-- Play/Terminal Icon -->
+        <g aria-hidden="true" transform="translate(180,204)" fill="none" stroke="#2d3142" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="2" y="4" width="20" height="16" rx="2"/>
+          <path d="M7 9l4 3-4 3M13 15h4"/>
+        </g>
+        <text x="192" y="304" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif" text-anchor="middle">啟動製片工作台</text>
+        <text x="192" y="332" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif" text-anchor="middle">雙擊 start-workbench</text>
+        <text x="192" y="352" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif" text-anchor="middle">自動開啟 :4320 介面</text>
+
+        <!-- Stage 02: x=304..528, cx=416 -->
+        <rect x="304" y="192" width="224" height="48" fill="rgba(45,49,66,0.09)"/>
+        <text x="416" y="116" fill="#4f5d75" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">02</text>
+        <line x1="416" y1="136" x2="416" y2="172" stroke="rgba(79,93,117,0.25)" stroke-width="1"/>
+        <circle cx="416" cy="216" r="36" fill="#f5f5f5"/>
+        <circle cx="416" cy="216" r="36" fill="none" stroke="#2d3142" stroke-width="1"/>
+        <!-- Sliders Icon -->
+        <g aria-hidden="true" transform="translate(404,204)" fill="none" stroke="#2d3142" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="4" y1="7" x2="20" y2="7"/><circle cx="9" cy="7" r="2"/>
+          <line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2"/>
+          <line x1="4" y1="17" x2="20" y2="17"/><circle cx="10" cy="17" r="2"/>
+        </g>
+        <text x="416" y="304" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif" text-anchor="middle">設定 AI 與 TTS 引擎</text>
+        <text x="416" y="332" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif" text-anchor="middle">選擇雲端或本機模型</text>
+        <text x="416" y="352" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif" text-anchor="middle">可啟用內網與離線語音</text>
+
+        <!-- Stage 03: x=528..752, cx=640 -->
+        <rect x="528" y="192" width="224" height="48" fill="rgba(45,49,66,0.05)"/>
+        <text x="640" y="116" fill="#4f5d75" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">03</text>
+        <line x1="640" y1="136" x2="640" y2="172" stroke="rgba(79,93,117,0.25)" stroke-width="1"/>
+        <circle cx="640" cy="216" r="36" fill="#f5f5f5"/>
+        <circle cx="640" cy="216" r="36" fill="none" stroke="#2d3142" stroke-width="1"/>
+        <!-- File/Link Icon -->
+        <g aria-hidden="true" transform="translate(628,204)" fill="none" stroke="#2d3142" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/>
+          <path d="M14 3v6h6M8 13h8M8 17h5"/>
+        </g>
+        <text x="640" y="304" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif" text-anchor="middle">掛載來源並生成初稿</text>
+        <text x="640" y="332" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif" text-anchor="middle">支援網址、YT、文件、截圖</text>
+        <text x="640" y="352" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif" text-anchor="middle">自動配音並鎖定不重複</text>
+
+        <!-- Stage 04 (FOCAL): x=752..976, cx=864 -->
+        <rect x="752" y="192" width="224" height="48" fill="rgba(191,69,32,0.08)"/>
+        <line x1="752" y1="192" x2="976" y2="192" stroke="#bf4520" stroke-width="1"/>
+        <line x1="752" y1="240" x2="976" y2="240" stroke="#bf4520" stroke-width="1"/>
+        <text x="864" y="116" fill="#bf4520" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">04</text>
+        <line x1="864" y1="136" x2="864" y2="172" stroke="#bf4520" stroke-width="1"/>
+        <circle cx="864" cy="216" r="36" fill="#f5f5f5"/>
+        <circle cx="864" cy="216" r="36" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.2"/>
+        <!-- Grid/Blocks Icon -->
+        <g aria-hidden="true" transform="translate(852,204)" fill="none" stroke="#bf4520" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="8" height="8" rx="1"/>
+          <rect x="13" y="3" width="8" height="8" rx="1"/>
+          <rect x="3" y="13" width="8" height="8" rx="1"/>
+          <rect x="13" y="13" width="8" height="8" rx="1"/>
+        </g>
+        <text x="864" y="304" fill="#bf4520" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif" text-anchor="middle">挑選 52 種積木與精修</text>
+        <text x="864" y="332" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif" text-anchor="middle">0 Token 換版並秒存預覽</text>
+        <text x="864" y="352" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif" text-anchor="middle">支援單幕 AI 重寫與錄音</text>
+
+        <!-- Stage 05: x=976..1200, cx=1088 -->
+        <rect x="976" y="192" width="224" height="48" fill="rgba(45,49,66,0.05)"/>
+        <text x="1088" y="116" fill="#4f5d75" font-size="8" font-weight="600" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">05</text>
+        <line x1="1088" y1="136" x2="1088" y2="172" stroke="rgba(79,93,117,0.25)" stroke-width="1"/>
+        <circle cx="1088" cy="216" r="36" fill="#f5f5f5"/>
+        <circle cx="1088" cy="216" r="36" fill="none" stroke="#2d3142" stroke-width="1"/>
+        <!-- Film/Export Icon -->
+        <g aria-hidden="true" transform="translate(1076,204)" fill="none" stroke="#2d3142" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="4" width="18" height="16" rx="2"/>
+          <path d="M10 9l5 3-5 3V9z"/>
+        </g>
+        <text x="1088" y="304" fill="#2d3142" font-size="13" font-weight="600" font-family="'Geist', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif" text-anchor="middle">渲染匯出 MP4 與 SRT</text>
+        <text x="1088" y="332" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif" text-anchor="middle">三段壓縮畫質自由選擇</text>
+        <text x="1088" y="352" fill="#4f5d75" font-size="12" font-family="'Geist', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif" text-anchor="middle">支援標準版與乾淨無字幕版</text>
+
+        <!-- Legend -->
+        <line x1="80" y1="420" x2="1200" y2="420" stroke="rgba(45,49,66,0.12)" stroke-width="1"/>
+        <circle cx="92" cy="448" r="8" fill="#f5f5f5" stroke="#2d3142" stroke-width="1"/>
+        <text x="108" y="452" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif">一般製片階段</text>
+
+        <circle cx="236" cy="448" r="8" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1.2"/>
+        <text x="252" y="452" fill="#4f5d75" font-size="12" font-weight="500" font-family="'Geist', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif">核心互動編輯（52 種積木挑選與即時預覽）</text>
+      </svg>
+    </div>
+
+    <h2 class="section-title">1. 啟動工作台與基本操作</h2>
+    <div class="cards">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-dot link"></span>
+          <span class="card-title">方式 A：一鍵雙擊啟動（日常推薦）</span>
+        </div>
+        <p>
+          直接雙擊專案根目錄的 <code>start-workbench.bat</code>，系統會自動檢查 Node.js 與 Python <code>.venv</code>，啟動後端 <code>:4321</code> 與前端 <code>:4320</code>，並自動在瀏覽器開啟工作台。從批處理啟動可正常支援點擊「開啟 out 資料夾」直接彈出檔案總管。
+        </p>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-dot"></span>
+          <span class="card-title">方式 B：終端機 / Antigravity 側邊欄</span>
+        </div>
+        <p>在專案目錄執行指令啟動，或從 Antigravity 右側面板開啟 <code>explainer-workbench</code> 側邊欄面板：</p>
+        <pre>cd d:\Git\tech-explainer-studio
+npm run workbench</pre>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-dot accent"></span>
+          <span class="card-title">匯入 5 大來源建立新單集</span>
+        </div>
+        <ol>
+          <li>在左側點「<strong>+ 新建解說影片</strong>」，可拖放 <code>.pdf/.docx/.md/.txt</code>、貼入網址、YouTube 連結或直接 <code>Ctrl+V</code> 貼上截圖。</li>
+          <li>選擇目標片長、受眾口吻與「<strong>視覺積木傾向</strong>」（全自動混搭／偏重數據與看板／偏重系統與程式碼）。</li>
+          <li>送出後約 1–2 分鐘即完成分鏡劇本與配音時間軸。</li>
+        </ol>
+      </div>
+    </div>
+
+    <h2 class="section-title">2. 單集精修工作區操作指南</h2>
+    <div class="cards-2">
+      <div class="card">
+        <div class="card-header">
+          <span class="card-dot accent"></span>
+          <span class="card-title">更換 52 種 UI 積木與表單秒存（0 Token）</span>
+        </div>
+        <ul>
+          <li><strong>挑選動態積木</strong>：點擊任一幕標題列的橘色積木膠囊（如 <code>星軌開場破題 (hero-orbit)</code>），即可開啟包含 8 大分類與即時 16:9 縮圖的挑選器；已用於其他幕的積木會標示 <code>本集已用於 #X</code> 防止重複。</li>
+          <li><strong>無損換版</strong>：點選新積木後，系統會自動把原本的標題與重點文字搬移過去，右側播放器立即同步更新。</li>
+          <li><strong>表單 / JSON 編輯</strong>：展開「🎨 編輯畫面文字與圖表資料」，修改欄位或切換 <code>&lt;/&gt; JSON 原始碼</code>，停筆 <strong>1 秒自動存檔</strong>，不重跑語音、不花任何 Token。</li>
+          <li><strong>單幕 AI 重寫</strong>：若希望 AI 依該幕口播台詞重新構思欄位內容，點擊膠囊旁的「<strong>✨ AI 重寫畫面</strong>」即可只針對該幕重寫。</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <span class="card-dot"></span>
+          <span class="card-title">配音微調、真人錄音與 MP4 匯出</span>
+        </div>
+        <ul>
+          <li><strong>修改台詞／語音／語速</strong>：修改口播文字或上方聲線與語速下拉選單後，點擊右上角「<strong>儲存並重算語音 *</strong>」即可重新對齊時間軸。</li>
+          <li><strong>真人錄音替換</strong>：點擊每一幕底部的「<strong>🎙️ 錄音</strong>」或「<strong>上傳音檔</strong>」，系統會自動改用你的真人音軌並精準重算該幕影格；點「還原 TTS」可隨時切回 AI 配音。</li>
+          <li><strong>三段畫質匯出</strong>：渲染前可選「💎 高畫質 (1080p)」、「⚖️ 均衡瘦身 (~省50%)」或「🪶 極小檔 (720p·通訊傳檔)」，並提供「標準完整版」與「乾淨無字幕版（供剪映／PR 後製）」。</li>
+        </ul>
+      </div>
+    </div>
+
+    <h2 class="section-title">3. 離線／內網電腦設定（無外網環境）</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 24%;">設定項目</th>
+          <th style="width: 38%;">設定路徑（左下角 ⚙ 引擎設定）</th>
+          <th style="width: 38%;">建議參數範例</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>文字生成（LLM）</strong></td>
+          <td>切換為「<code>local</code> 本機模型」或「<code>openai_compat</code> 自訂／內網 API」</td>
+          <td>Ollama 預設 <code>http://127.0.0.1:11434/v1</code>；或填入公司內網 API Endpoint 與 Model ID。</td>
+        </tr>
+        <tr>
+          <td><strong>內網語音（TTS）</strong></td>
+          <td>切換「語音合成引擎」頁籤 ➔ 選「<strong>內網 TTS API</strong>」</td>
+          <td>填入 <code>http://&lt;內網IP&gt;/v1/audio/speech</code>、模型（如 <code>kokoro</code>）與聲線名稱。</td>
+        </tr>
+        <tr>
+          <td><strong>本機離線語音備援</strong></td>
+          <td>選「<strong>Windows 內建 SAPI5</strong>」或勾選「失敗時自動降級至離線 SAPI5」</td>
+          <td>免網路直接使用 <code>Microsoft Hanhan Desktop (zh-TW)</code> 等系統語音。</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2 class="section-title">4. 常用 CLI 指令速查</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 38%;">指令</th>
+          <th style="width: 62%;">用途說明</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>npm run workbench</code></td>
+          <td>啟動製片工作台（前端 <code>:4320</code> ＋ 後端 <code>:4321</code>）。</td>
+        </tr>
+        <tr>
+          <td><code>npm run studio</code></td>
+          <td>開啟 Remotion Studio 專業時間軸預覽介面。</td>
+        </tr>
+        <tr>
+          <td><code>.\.venv\Scripts\python.exe scripts/build_audio.py --script src/episodes/&lt;id&gt;-script.json</code></td>
+          <td>手動針對指定單集重新合成配音、計算精確影格與匯出 <code>.srt</code>。</td>
+        </tr>
+        <tr>
+          <td><code>npx remotion render src/index.ts &lt;CompositionId&gt; out/&lt;id&gt;.mp4</code></td>
+          <td>純本機指令列渲染 1080p MP4 成品（消耗 0 Token）。</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="callout">
+      <em>渲染小提醒：</em>輸出 MP4 影片完全在本機執行，<strong>不會消耗任何 AI Token</strong>。若需要了解雙軌存檔、聲音先行時間軸或 52 種積木防呆原理，請參閱 <a href="design.html" style="color: var(--color-link); font-weight: 600;">系統設計與架構文件（design.html）</a>。
+    </div>
+  </div>
+</body>
+</html>

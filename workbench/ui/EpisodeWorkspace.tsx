@@ -1,12 +1,14 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Player, PlayerRef } from '@remotion/player';
 import {
   Check,
+  ChevronDown,
   Download,
   Film,
   FolderOpen,
   Loader2,
   Mic,
+  Palette,
   Play,
   RotateCcw,
   Save,
@@ -14,12 +16,22 @@ import {
   Sparkles,
   Square,
   Upload,
+  Wand2,
 } from 'lucide-react';
 import { EpisodePlayer } from '../../src/components/EpisodePlayer';
-import { EpisodeScriptInput, ScriptBeatInput } from '../../src/types/episode';
+import {
+  CompiledEpisodeTimeline,
+  EpisodeScriptInput,
+  ScriptBeatInput,
+  VisualBlockSpec,
+  VisualBlockType,
+} from '../../src/types/episode';
 import { ThemeName } from '../../src/theme/tokens';
-import { EpisodeDetailResponse } from './types';
+import { EpisodeDetailResponse, RenderQualityPreset } from './types';
 import { ActiveWavRecorder, startWavRecording } from './wavRecorder';
+import { CATALOG_BY_TYPE, convertVisualBlock } from './visualCatalog';
+import { VisualBlockPickerModal } from './VisualBlockPickerModal';
+import { VisualBlockEditor } from './VisualBlockEditor';
 
 interface EpisodeWorkspaceProps {
   detail: EpisodeDetailResponse;
@@ -36,8 +48,14 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
 }) => {
   const playerRef = useRef<PlayerRef | null>(null);
   const [draftScript, setDraftScript] = useState<EpisodeScriptInput | null>(detail.script);
-  const [isDirty, setIsDirty] = useState(false);
+  const [isAudioDirty, setIsAudioDirty] = useState(false);
+  const [isVisualDirty, setIsVisualDirty] = useState(false);
+  const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [savingScript, setSavingScript] = useState(false);
+
+  // 視覺積木挑選器彈窗與單幕 AI 重寫狀態
+  const [pickerBeatIndex, setPickerBeatIndex] = useState<number | null>(null);
+  const [regeneratingBeatId, setRegeneratingBeatId] = useState<string | null>(null);
 
   // 播放器即時預覽外觀控制
   const [themeName, setThemeName] = useState<ThemeName>(
@@ -62,23 +80,78 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   const recorderRef = useRef<ActiveWavRecorder | null>(null);
   const [uploadingAudioBeatId, setUploadingAudioBeatId] = useState<string | null>(null);
 
-  // 渲染請求狀態
+  // 渲染請求狀態與畫質壓縮預設
+  const [qualityPreset, setQualityPreset] = useState<RenderQualityPreset>('high');
   const [startingRender, setStartingRender] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState('');
 
-  // 當切換不同單集，或非髒狀態下後端更新了劇本（例如 AI 修改完成），自動同步草稿
+  // 僅在切換單集，或後端回傳的 detail.script 本身真正更新時（如背景 AI 改稿完成）才同步至草稿，
+  // 杜絕自動秒存將 isVisualDirty 設回 false 的瞬間被尚未刷新的舊 detail.script 覆蓋還原
+  const prevDetailScriptSigRef = useRef<string>(
+    detail.script ? JSON.stringify(detail.script) : ''
+  );
+  const visualEditSeqRef = useRef<number>(0);
+  const dirtyStateRef = useRef({ isAudioDirty: false, isVisualDirty: false });
+  dirtyStateRef.current = { isAudioDirty, isVisualDirty };
+
   useEffect(() => {
     setDraftScript(detail.script);
-    setIsDirty(false);
+    prevDetailScriptSigRef.current = detail.script ? JSON.stringify(detail.script) : '';
+    visualEditSeqRef.current = 0;
+    setIsAudioDirty(false);
+    setIsVisualDirty(false);
+    setAutoSaveStatus('idle');
     if (detail.job?.themeName) setThemeName(detail.job.themeName);
     if (detail.job?.channelName) setChannelName(detail.job.channelName);
   }, [detail.episodeId, detail.audioVersion]);
 
   useEffect(() => {
-    if (!isDirty && detail.script) {
+    if (!detail.script) return;
+    const incomingSig = JSON.stringify(detail.script);
+    if (incomingSig === prevDetailScriptSigRef.current) return;
+    prevDetailScriptSigRef.current = incomingSig;
+
+    if (!dirtyStateRef.current.isAudioDirty && !dirtyStateRef.current.isVisualDirty) {
       setDraftScript(detail.script);
     }
-  }, [detail.script, isDirty]);
+  }, [detail.script]);
+
+  // 停筆 0.9 秒自動秒存純畫面／字幕／高亮修改（不觸發耗時的語音重算）
+  const flushVisualSave = useCallback(
+    async (scriptToSave: EpisodeScriptInput, seqAtStart?: number) => {
+      const targetSeq = seqAtStart ?? visualEditSeqRef.current;
+      setAutoSaveStatus('saving');
+      try {
+        const resp = await fetch(`/api/episodes/${detail.episodeId}/visuals`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: scriptToSave.title,
+            beats: scriptToSave.beats,
+          }),
+        });
+        if (resp.ok) {
+          await onRefresh();
+          if (visualEditSeqRef.current === targetSeq) {
+            setIsVisualDirty(false);
+            setAutoSaveStatus('saved');
+          }
+        }
+      } catch {
+        // ignore transient network error
+      }
+    },
+    [detail.episodeId, onRefresh]
+  );
+
+  useEffect(() => {
+    if (!isVisualDirty || isAudioDirty || !draftScript) return;
+    const seqSnapshot = visualEditSeqRef.current;
+    const timer = setTimeout(() => {
+      flushVisualSave(draftScript, seqSnapshot);
+    }, 900);
+    return () => clearTimeout(timer);
+  }, [isVisualDirty, isAudioDirty, draftScript, flushVisualSave]);
 
   // 錄音讀秒計時
   useEffect(() => {
@@ -95,16 +168,75 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
     setTimeout(() => setToastMsg(''), 3200);
   };
 
-  const updateBeat = (index: number, patch: Partial<ScriptBeatInput>) => {
+  const updateBeatAudioField = (index: number, patch: Partial<ScriptBeatInput>) => {
     if (!draftScript) return;
     const nextBeats = [...draftScript.beats];
     nextBeats[index] = { ...nextBeats[index], ...patch };
     setDraftScript({ ...draftScript, beats: nextBeats });
-    setIsDirty(true);
+    setIsAudioDirty(true);
+  };
+
+  const updateBeatVisualField = (index: number, patch: Partial<ScriptBeatInput>) => {
+    if (!draftScript) return;
+    visualEditSeqRef.current += 1;
+    const nextBeats = [...draftScript.beats];
+    nextBeats[index] = { ...nextBeats[index], ...patch };
+    setDraftScript({ ...draftScript, beats: nextBeats });
+    setIsVisualDirty(true);
+  };
+
+  const handleSelectVisualType = (beatIdx: number, newType: VisualBlockType) => {
+    if (!draftScript) return;
+    const targetBeat = draftScript.beats[beatIdx];
+    const converted = convertVisualBlock(targetBeat.visual, newType, targetBeat.narration);
+    updateBeatVisualField(beatIdx, { visual: converted });
+    const compiled = detail.timeline?.beats.find((b) => b.id === targetBeat.id);
+    if (compiled && playerRef.current) {
+      playerRef.current.seekTo(compiled.startFrame + 35);
+    }
+    showToast(`🎨 已切換為「${CATALOG_BY_TYPE[newType]?.label || newType}」並自動帶入內容！`);
+  };
+
+  const handleAiRewriteBeatVisual = async (beatIdx: number) => {
+    if (!draftScript) return;
+    const targetBeat = draftScript.beats[beatIdx];
+    setRegeneratingBeatId(targetBeat.id);
+    try {
+      const resp = await fetch(
+        `/api/episodes/${detail.episodeId}/beats/${targetBeat.id}/regenerate-visual`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            targetType: targetBeat.visual.type,
+            narration: targetBeat.narration,
+            episodeTitle: draftScript.title,
+          }),
+        }
+      );
+      if (!resp.ok) {
+        const errJson = await resp.json().catch(() => null);
+        throw new Error(errJson?.detail || `HTTP ${resp.status}`);
+      }
+      const data = await resp.json();
+      if (data?.visual) {
+        updateBeatVisualField(beatIdx, { visual: data.visual as VisualBlockSpec });
+        const compiled = detail.timeline?.beats.find((b) => b.id === targetBeat.id);
+        if (compiled && playerRef.current) {
+          playerRef.current.seekTo(compiled.startFrame + 35);
+        }
+        showToast(`✨ AI 已根據台詞重新設計 ${targetBeat.id} 的畫面內容！`);
+      }
+    } catch (err: any) {
+      alert(`單幕 AI 畫面重寫失敗：${err?.message || err}`);
+    } finally {
+      setRegeneratingBeatId(null);
+    }
   };
 
   const handleSaveAndRebuild = async () => {
     if (!draftScript) return;
+    playerRef.current?.pause();
     setSavingScript(true);
     try {
       const resp = await fetch(`/api/episodes/${detail.episodeId}/script`, {
@@ -112,9 +244,14 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ script: draftScript, forceAllVoices: false }),
       });
-      if (!resp.ok) throw new Error(await resp.text());
-      setIsDirty(false);
+      if (!resp.ok) {
+        const errJson = await resp.json().catch(() => null);
+        throw new Error(errJson?.detail || (await resp.text()) || `HTTP ${resp.status}`);
+      }
       await onRefresh();
+      setIsAudioDirty(false);
+      setIsVisualDirty(false);
+      setAutoSaveStatus('saved');
       showToast('✅ 已重算語音與精準時間軸！');
     } catch (err: any) {
       alert(`儲存失敗：${err?.message || err}`);
@@ -218,11 +355,17 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   const handleTriggerRender = async (variant: 'full' | 'clean') => {
     setStartingRender(variant);
     try {
+      if (isAudioDirty && draftScript) {
+        await handleSaveAndRebuild();
+      } else if (isVisualDirty && draftScript) {
+        await flushVisualSave(draftScript);
+      }
       const resp = await fetch(`/api/episodes/${detail.episodeId}/render`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           variant,
+          qualityPreset,
           themeName,
           channelName,
           enableVoiceover,
@@ -240,11 +383,26 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   };
 
   const handleOpenFolder = async (target: string) => {
-    await fetch('/api/open-path', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ target }),
-    });
+    try {
+      const resp = await fetch('/api/open-path', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target }),
+      });
+      const data = await resp.json();
+      if (data?.opened) {
+        navigator.clipboard?.writeText(data.opened).catch(() => {});
+        if (data.inAgentSandbox) {
+          showToast(
+            `⚠️ 目前伺服器由 AI 沙盒啟動無法彈出視窗（已複製路徑：${data.opened}，改用 start-workbench.bat 啟動即可直接彈出）`
+          );
+        } else {
+          showToast(`📂 已在檔案總管開啟（若未置頂請看工作列圖示）：${data.opened}`);
+        }
+      }
+    } catch (err: any) {
+      alert(`開啟資料夾失敗：${err?.message || err}`);
+    }
   };
 
   const isAgentRunning = detail.job?.runState === 'RUN_STATE_RUNNING';
@@ -253,8 +411,72 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
     (detail.timeline?.beats || []).map((b) => [b.id, b])
   );
 
-  // 若劇本與時間軸尚在由 Antigravity 初次產製中
+  // 統計本集每個積木已被哪幾幕使用，供挑選器顯示「已用於 #X」防重複提醒
+  const usedVisualMap = useMemo(() => {
+    const map: Record<string, number[]> = {};
+    (draftScript?.beats || []).forEach((b, i) => {
+      const t = b.visual.type;
+      if (!map[t]) map[t] = [];
+      map[t].push(i + 1);
+    });
+    return map;
+  }, [draftScript]);
+
+  // 0 延遲即時預覽時間軸：將草稿中的最新 visual / chapter / 字幕高亮直接疊合至播放器
+  const liveTimeline: CompiledEpisodeTimeline | null = useMemo(() => {
+    if (!detail.timeline) return null;
+    if (!draftScript) return detail.timeline;
+    const draftMap = new Map(draftScript.beats.map((b) => [b.id, b]));
+    const fps = detail.timeline.fps || 30;
+
+    return {
+      ...detail.timeline,
+      title: draftScript.title || detail.timeline.title,
+      beats: detail.timeline.beats.map((tb) => {
+        const db = draftMap.get(tb.id);
+        if (!db) return tb;
+        const lines =
+          db.subtitleLines && db.subtitleLines.length > 0
+            ? db.subtitleLines
+            : [db.narration];
+        const totalChars = Math.max(
+          1,
+          lines.reduce((acc, l) => acc + Math.max(1, l.trim().length), 0)
+        );
+        let cursor = tb.startFrame;
+        const newSubs = lines.map((line, idx) => {
+          const weight = Math.max(1, line.trim().length) / totalChars;
+          const endFrame =
+            idx === lines.length - 1
+              ? tb.startFrame + tb.audioDurationFrames + Math.round(0.12 * fps)
+              : cursor + Math.max(12, Math.round(tb.audioDurationFrames * weight));
+          const cue = {
+            id: `${tb.id}-sub-${idx + 1}`,
+            text: line,
+            highlights: db.highlights || [],
+            startFrame: cursor,
+            endFrame,
+          };
+          cursor = endFrame;
+          return cue;
+        });
+
+        return {
+          ...tb,
+          chapter: db.chapter,
+          visual: db.visual,
+          sfx: db.sfx,
+          subtitleLines: db.subtitleLines,
+          highlights: db.highlights,
+          subtitles: newSubs,
+        };
+      }),
+    };
+  }, [detail.timeline, draftScript]);
+
+  // 若劇本與時間軸尚在初次產製中（或直連模型回報錯誤）
   if (!detail.timeline || !draftScript) {
+    const isFailed = detail.job?.runState === 'RUN_STATE_FAILED';
     return (
       <div style={{ maxWidth: 820, margin: '64px auto', padding: '0 24px' }}>
         <div
@@ -266,27 +488,35 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
             flexDirection: 'column',
             alignItems: 'center',
             gap: 16,
-            borderColor: 'var(--border-accent)',
+            borderColor: isFailed ? 'var(--danger)' : 'var(--border-accent)',
           }}
         >
-          <Loader2 size={42} className="spin" style={{ color: 'var(--accent-bright)' }} />
-          <h2 style={{ margin: 0, fontSize: 22 }}>
-            Antigravity 正在為 `{detail.episodeId}` 撰寫分鏡劇本與合成台灣繁中語音...
+          {!isFailed && (
+            <Loader2 size={42} className="spin" style={{ color: 'var(--accent-bright)' }} />
+          )}
+          <h2 style={{ margin: 0, fontSize: 22, color: isFailed ? '#ff8da1' : 'inherit' }}>
+            {isFailed
+              ? `❌ 單集 ${detail.episodeId} 劇本生成失敗`
+              : `AI 引擎 (${detail.job?.runner || 'antigravity'}) 正在為 ${detail.episodeId} 撰寫劇本與合成語音...`}
           </h2>
           <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 14, maxWidth: 560, lineHeight: 1.6 }}>
-            代理正自動消化你掛載的來源素材、規劃 2D 動態圖解積木，並執行 <code>build_audio.py</code> 對齊毫秒時間軸。完成瞬間此畫面將自動切換為 16:9 即時預覽工作台！
+            {isFailed
+              ? '請檢查左下角「⚙️ AI 引擎設定」中的本機 Ollama / API Key 狀態是否正常，修正後可重新建立任務。'
+              : '系統正自動消化來源素材、規劃 2D 動態圖解積木，並執行 build_audio.py 對齊毫秒時間軸。完成瞬間此畫面將自動切換為 16:9 即時預覽工作台！'}
           </p>
           {detail.job?.summary && (
             <div
               style={{
                 padding: '8px 14px',
-                borderRadius: 999,
-                background: 'var(--accent-soft)',
-                color: 'var(--accent-bright)',
+                borderRadius: 12,
+                background: isFailed ? 'var(--danger-soft)' : 'var(--accent-soft)',
+                color: isFailed ? '#ff8da1' : 'var(--accent-bright)',
                 fontSize: 13,
+                maxWidth: '100%',
+                wordBreak: 'break-word',
               }}
             >
-              目前進度摘要：{detail.job.summary}
+              {detail.job.summary}
             </div>
           )}
           {detail.briefMarkdown && (
@@ -343,19 +573,24 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
               className="wb-input"
               value={draftScript.title}
               onChange={(e) => {
+                visualEditSeqRef.current += 1;
                 setDraftScript({ ...draftScript, title: e.target.value });
-                setIsDirty(true);
+                setIsVisualDirty(true);
               }}
               style={{ fontWeight: 700, fontSize: 15, flex: 1 }}
             />
             <button
-              className={`wb-btn ${isDirty ? 'wb-btn-primary' : ''}`}
+              className={`wb-btn ${isAudioDirty ? 'wb-btn-primary' : ''}`}
               onClick={handleSaveAndRebuild}
               disabled={savingScript}
               style={{ whiteSpace: 'nowrap' }}
             >
               {savingScript ? <Loader2 size={15} className="spin" /> : <Save size={15} />}
-              {savingScript ? '合成時間軸中...' : isDirty ? '儲存並重算語音 *' : '重算時間軸'}
+              {savingScript
+                ? '合成時間軸中...'
+                : isAudioDirty
+                  ? '儲存並重算語音 *'
+                  : '重算語音時間軸'}
             </button>
           </div>
 
@@ -366,7 +601,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
               value={draftScript.voice || 'zh-TW-HsiaoChenNeural'}
               onChange={(e) => {
                 setDraftScript({ ...draftScript, voice: e.target.value });
-                setIsDirty(true);
+                setIsAudioDirty(true);
               }}
             >
               <option value="zh-TW-HsiaoChenNeural">語音：曉臻 HsiaoChen</option>
@@ -379,7 +614,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
               value={draftScript.rate || '+10%'}
               onChange={(e) => {
                 setDraftScript({ ...draftScript, rate: e.target.value });
-                setIsDirty(true);
+                setIsAudioDirty(true);
               }}
             >
               <option value="+0%">語速 +0%</option>
@@ -388,6 +623,17 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
               <option value="+12%">語速 +12%</option>
               <option value="+15%">語速 +15%</option>
             </select>
+
+            {!isAudioDirty && autoSaveStatus !== 'idle' && (
+              <span
+                style={{
+                  fontSize: 11.5,
+                  color: autoSaveStatus === 'saving' ? 'var(--accent-bright)' : 'var(--success)',
+                }}
+              >
+                {autoSaveStatus === 'saving' ? '⏳ 儲存畫面中...' : '✓ 畫面已自動儲存'}
+              </span>
+            )}
 
             <span style={{ color: 'var(--text-muted)', marginLeft: 'auto' }}>
               共 {draftScript.beats.length} 幕 • 總長 {detail.timeline.totalSeconds} 秒
@@ -460,7 +706,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                   gap: 9,
                 }}
               >
-                {/* 分鏡標頭：點擊直接跳轉右側播放器影格 */}
+                {/* 分鏡標頭：點擊編號跳轉播放器，點擊積木膠囊打開 27 種縮圖選單 */}
                 <div
                   style={{
                     display: 'flex',
@@ -471,22 +717,21 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                   }}
                 >
                   <div
-                    onClick={() => {
-                      if (compiled && playerRef.current) {
-                        playerRef.current.seekTo(compiled.startFrame);
-                      }
-                    }}
                     style={{
                       display: 'flex',
                       alignItems: 'center',
                       gap: 7,
-                      cursor: 'pointer',
+                      flexWrap: 'wrap',
                     }}
-                    title="點擊跳轉播放器至此幕"
                   >
                     <span
+                      onClick={() => {
+                        if (compiled && playerRef.current) {
+                          playerRef.current.seekTo(compiled.startFrame);
+                        }
+                      }}
                       style={{
-                        padding: '2px 8px',
+                        padding: '3px 8px',
                         borderRadius: 6,
                         background: 'var(--accent-soft)',
                         color: 'var(--accent-bright)',
@@ -495,24 +740,62 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: 4,
+                        cursor: 'pointer',
                       }}
+                      title="點擊跳轉播放器至此幕"
                     >
                       <Play size={10} />
                       #{idx + 1} {beat.id}
                     </span>
 
-                    <span
-                      style={{
-                        padding: '2px 8px',
-                        borderRadius: 6,
-                        background: 'rgba(255,255,255,0.06)',
-                        color: 'var(--text-secondary)',
-                        fontFamily: 'var(--font-mono)',
-                        fontSize: 11.5,
+                    {/* 可點擊的 UI 視覺積木選擇膠囊 */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (compiled && playerRef.current) {
+                          playerRef.current.seekTo(compiled.startFrame + 35);
+                        }
+                        setPickerBeatIndex(idx);
                       }}
+                      style={{
+                        padding: '3px 9px',
+                        borderRadius: 6,
+                        background: 'rgba(255, 152, 0, 0.12)',
+                        border: '1px solid var(--border-accent)',
+                        color: 'var(--text-primary)',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        cursor: 'pointer',
+                      }}
+                      title="點擊更換此幕的 2D 動態 UI 積木（共 52 種）"
                     >
-                      {beat.visual.type}
-                    </span>
+                      <Palette size={12} style={{ color: 'var(--accent-bright)' }} />
+                      <span>{CATALOG_BY_TYPE[beat.visual.type]?.label || beat.visual.type}</span>
+                      <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10.5, color: 'var(--text-muted)' }}>
+                        ({beat.visual.type})
+                      </span>
+                      <ChevronDown size={12} style={{ color: 'var(--accent-bright)' }} />
+                    </button>
+
+                    {/* 單幕 AI 畫面重寫按鈕 */}
+                    <button
+                      type="button"
+                      className="wb-btn"
+                      style={{ padding: '2px 8px', fontSize: 11.5 }}
+                      onClick={() => handleAiRewriteBeatVisual(idx)}
+                      disabled={regeneratingBeatId === beat.id}
+                      title="請 AI 依此幕口播台詞重新設計填寫當前積木欄位"
+                    >
+                      {regeneratingBeatId === beat.id ? (
+                        <Loader2 size={11} className="spin" />
+                      ) : (
+                        <Wand2 size={11} style={{ color: 'var(--accent-bright)' }} />
+                      )}
+                      {regeneratingBeatId === beat.id ? '重寫中...' : 'AI 重寫畫面'}
+                    </button>
 
                     {beat.chapter && (
                       <span
@@ -539,9 +822,27 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                   className="wb-textarea"
                   rows={2}
                   value={beat.narration}
-                  onChange={(e) => updateBeat(idx, { narration: e.target.value })}
+                  onChange={(e) => updateBeatAudioField(idx, { narration: e.target.value })}
                   style={{ fontSize: 13.5, lineHeight: 1.55, padding: '8px 10px' }}
                 />
+
+                {/* 編輯畫面文字與結構（表單為主 ＋ JSON 進階） */}
+                <details>
+                  <summary
+                    onClick={() => {
+                      if (compiled && playerRef.current) {
+                        playerRef.current.seekTo(compiled.startFrame + 35);
+                      }
+                    }}
+                    style={{ fontSize: 12, color: 'var(--accent-bright)', cursor: 'pointer', fontWeight: 600 }}
+                  >
+                    🎨 編輯畫面文字與圖表資料（{CATALOG_BY_TYPE[beat.visual.type]?.label || beat.visual.type}）
+                  </summary>
+                  <VisualBlockEditor
+                    visual={beat.visual}
+                    onChange={(nextVis) => updateBeatVisualField(idx, { visual: nextVis })}
+                  />
+                </details>
 
                 {/* 字幕分行與高亮關鍵字微調 */}
                 <details>
@@ -555,7 +856,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                       placeholder="每行對應一幕動態字幕（建議 2 行內，每行不超過 24 字）"
                       value={(beat.subtitleLines || []).join('\n')}
                       onChange={(e) =>
-                        updateBeat(idx, {
+                        updateBeatVisualField(idx, {
                           subtitleLines: e.target.value
                             .split('\n')
                             .map((s) => s.trim())
@@ -569,7 +870,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                       placeholder="高亮關鍵字（以頓號或逗號分隔）"
                       value={(beat.highlights || []).join('、')}
                       onChange={(e) =>
-                        updateBeat(idx, {
+                        updateBeatVisualField(idx, {
                           highlights: e.target.value
                             .split(/[、,，]+/)
                             .map((s) => s.trim())
@@ -735,7 +1036,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
               ref={playerRef}
               component={EpisodePlayer}
               inputProps={{
-                timeline: detail.timeline,
+                timeline: liveTimeline || detail.timeline,
                 themeName,
                 channelName,
                 showSubtitles,
@@ -743,6 +1044,10 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                 enableVoiceover,
                 enableSfx,
               }}
+              initialFrame={Math.min(
+                Math.max(0, detail.timeline.totalFrames - 1),
+                (detail.timeline.beats[0]?.startFrame ?? 0) + 32
+              )}
               durationInFrames={Math.max(1, detail.timeline.totalFrames)}
               fps={detail.timeline.fps || 30}
               compositionWidth={1920}
@@ -806,7 +1111,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
         {/* 渲染與成品輸出面板 */}
         <div className="wb-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontWeight: 700, fontSize: 14.5 }}>🎬 1080p MP4 渲染與字幕匯出</span>
+            <span style={{ fontWeight: 700, fontSize: 14.5 }}>🎬 MP4 渲染與字幕匯出</span>
             <button
               className="wb-btn"
               style={{ padding: '6px 11px', fontSize: 12.5 }}
@@ -815,6 +1120,27 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
               <FolderOpen size={14} />
               開啟 out 資料夾
             </button>
+          </div>
+
+          {/* 畫質與檔案大小壓縮快速切換 */}
+          <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', alignItems: 'center' }}>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)', marginRight: 2 }}>輸出畫質：</span>
+            {(
+              [
+                ['high', '💎 高畫質 (YouTube · 1080p)'],
+                ['balanced', '⚖️ 均衡瘦身 (~省50% · 1080p)'],
+                ['compact', '🪶 極小檔 (720p · 通訊傳檔)'],
+              ] as const
+            ).map(([presetKey, label]) => (
+              <button
+                key={presetKey}
+                type="button"
+                className={`wb-pill ${qualityPreset === presetKey ? 'selected' : ''}`}
+                onClick={() => setQualityPreset(presetKey)}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
@@ -854,7 +1180,13 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
                     <span style={{ fontWeight: 700 }}>
-                      {r.variant === 'clean' ? '乾淨無字幕版' : '標準完整版'} ({r.outRel})
+                      {r.variant === 'clean' ? '乾淨無字幕版' : '標準完整版'}
+                      {r.qualityPreset === 'balanced'
+                        ? ' · 均衡瘦身'
+                        : r.qualityPreset === 'compact'
+                          ? ' · 720p 極小檔'
+                          : ' · 高畫質'}{' '}
+                      ({r.outRel})
                     </span>
                     <span
                       style={{
@@ -921,12 +1253,14 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
               >
                 <Check size={14} />
                 下載完整版 MP4
+                {detail.outputs.fullMp4SizeMb ? ` (${detail.outputs.fullMp4SizeMb} MB)` : ''}
               </a>
             )}
             {detail.outputs.cleanMp4 && (
               <a href={detail.outputs.cleanMp4} download className="wb-btn">
                 <Download size={14} />
                 下載乾淨無字幕 MP4
+                {detail.outputs.cleanMp4SizeMb ? ` (${detail.outputs.cleanMp4SizeMb} MB)` : ''}
               </a>
             )}
             {detail.outputs.srt && (
@@ -938,6 +1272,18 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
           </div>
         </div>
       </div>
+
+      {/* 27 種動態視覺積木縮圖挑選視窗 */}
+      {pickerBeatIndex !== null && draftScript.beats[pickerBeatIndex] && (
+        <VisualBlockPickerModal
+          currentType={draftScript.beats[pickerBeatIndex].visual.type}
+          beatNumber={pickerBeatIndex + 1}
+          usedMap={usedVisualMap}
+          themeName={themeName}
+          onSelect={(newType) => handleSelectVisualType(pickerBeatIndex, newType)}
+          onClose={() => setPickerBeatIndex(null)}
+        />
+      )}
     </div>
   );
 };

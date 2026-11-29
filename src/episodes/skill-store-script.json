@@ -1,8 +1,8 @@
 {
   "episodeId": "skill-store",
   "title": "Skill_Store 新手入門與架構全攻略：從一鍵部署到動態加密白名單",
-  "voice": "zh-TW-HsiaoChenNeural",
-  "rate": "+10%",
+  "voice": "zh-TW-HsiaoYuNeural",
+  "rate": "+0%",
   "fps": 30,
   "beats": [
     {
@@ -12,16 +12,29 @@
         "靠群組傳檔分享 AI 技能，總是版本混亂又怕外流？",
         "企業級一站式商店 Skill_Store 徹底終結痛點"
       ],
-      "highlights": ["群組傳檔", "版本混亂", "Skill_Store"],
+      "highlights": [
+        "群組傳檔",
+        "版本混亂",
+        "Skill_Store"
+      ],
       "sfx": "whoosh",
       "visual": {
         "type": "hero-orbit",
         "headline": "企業級 AI 技能庫：Skill_Store 全攻略",
         "subheadline": "一站搜尋、一鍵部署、智慧維護與動態加密防護",
         "badges": [
-          { "text": "diagram-design 自動繪圖", "icon": "image" },
-          { "text": "generate-innolux-ppt 簡報", "icon": "file" },
-          { "text": "動態加密 · 外流即失效", "icon": "shield" }
+          {
+            "text": "diagram-design 自動繪圖",
+            "icon": "image"
+          },
+          {
+            "text": "generate-innolux-ppt 簡報",
+            "icon": "file"
+          },
+          {
+            "text": "動態加密 · 外流即失效",
+            "icon": "shield"
+          }
         ]
       }
     },
@@ -36,7 +49,12 @@
         "過去手動解壓貼入本機目錄，結構一錯就載入失敗",
         "現在免環境設定，單一執行檔一鍵部署立即生效"
       ],
-      "highlights": ["手動解壓", "載入失敗", "單一執行檔", "一鍵部署"],
+      "highlights": [
+        "手動解壓",
+        "載入失敗",
+        "單一執行檔",
+        "一鍵部署"
+      ],
       "sfx": "pop",
       "visual": {
         "type": "comparison-split",
@@ -65,7 +83,12 @@
         "架構採 Client/Server 分離，本機執行檔免裝環境",
         "透過 API 串接內網 FastAPI、SQLite 與 AD 驗證"
       ],
-      "highlights": ["Client/Server", "FastAPI", "SQLite", "AD 驗證"],
+      "highlights": [
+        "Client/Server",
+        "FastAPI",
+        "SQLite",
+        "AD 驗證"
+      ],
       "sfx": "whoosh",
       "visual": {
         "type": "topology-flow",
@@ -111,7 +134,12 @@
         "雙擊啟動並登入 AD，憑證經 DPAPI 加密綁定不落地",
         "搜尋熱門技能後一鍵安裝，自動寫入 .agents/skills"
       ],
-      "highlights": ["DPAPI", "AD", "一鍵安裝", ".agents/skills"],
+      "highlights": [
+        "DPAPI",
+        "AD",
+        "一鍵安裝",
+        ".agents/skills"
+      ],
       "sfx": "pop",
       "visual": {
         "type": "step-pipeline",
@@ -149,7 +177,12 @@
         "自動比對版號與 SHA-256 雜湊，精準標示運作狀態",
         "更新與卸載皆自動保留 config.json，重裝直接還原"
       ],
-      "highlights": ["SHA-256", "運作狀態", "config.json", "自動保留"],
+      "highlights": [
+        "SHA-256",
+        "運作狀態",
+        "config.json",
+        "自動保留"
+      ],
       "sfx": "click",
       "visual": {
         "type": "system-prompt",
@@ -163,9 +196,18 @@
           "✓ Guard: 本機開發版高於 Server 不降級"
         ],
         "pills": [
-          { "label": "SHA-256 精準偵測更新", "allowed": true },
-          { "label": "更新自動保留個人設定", "allowed": true },
-          { "label": "卸載後重裝自動還原", "allowed": true }
+          {
+            "label": "SHA-256 精準偵測更新",
+            "allowed": true
+          },
+          {
+            "label": "更新自動保留個人設定",
+            "allowed": true
+          },
+          {
+            "label": "卸載後重裝自動還原",
+            "allowed": true
+          }
         ]
       }
     },
@@ -176,7 +218,12 @@
         "定義 configSchema 即可自動渲染圖形化參數設定表單",
         "支援深淺色主題切換與 Server 位址調整，離線也容錯"
       ],
-      "highlights": ["configSchema", "圖形化參數", "深淺色主題", "離線"],
+      "highlights": [
+        "configSchema",
+        "圖形化參數",
+        "深淺色主題",
+        "離線"
+      ],
       "sfx": "pop",
       "visual": {
         "type": "mode-toggle",
@@ -199,7 +246,12 @@
         "百 MB 壓縮檔拖放上傳，自動檢查 SKILL.md 元資料",
         "缺漏欄位線上補齊寫回，一鍵上架並綁定 AD 維護權限"
       ],
-      "highlights": ["拖放上傳", "SKILL.md", "線上補齊", "AD 維護權限"],
+      "highlights": [
+        "拖放上傳",
+        "SKILL.md",
+        "線上補齊",
+        "AD 維護權限"
+      ],
       "sfx": "whoosh",
       "visual": {
         "type": "step-pipeline",
@@ -239,7 +291,12 @@
         "同名技能限原 AD 帳號進版，異動可由管理員驗證移交",
         "每次更新須遞增語意化版號，系統將重新推導專屬金鑰"
       ],
-      "highlights": ["AD 帳號", "進版", "語意化版號", "重新推導"],
+      "highlights": [
+        "AD 帳號",
+        "進版",
+        "語意化版號",
+        "重新推導"
+      ],
       "sfx": "pop",
       "visual": {
         "type": "prompt-template",
@@ -275,7 +332,12 @@
         "將信任邊界從下載瞬間延伸至每次執行期，落實零明文",
         "離線或脫離內網即無法取鑰解密，徹底做到外流即失效"
       ],
-      "highlights": ["信任邊界", "執行期", "零明文", "外流即失效"],
+      "highlights": [
+        "信任邊界",
+        "執行期",
+        "零明文",
+        "外流即失效"
+      ],
       "sfx": "whoosh",
       "visual": {
         "type": "sandbox-diagram",
@@ -292,7 +354,12 @@
         "scripts 與 assets 轉為薄殼與 .enc 密文，明文不落地",
         "Python 透明攔截 open 與 import，RAM 解密零改碼"
       ],
-      "highlights": [".enc 密文", "薄殼", "透明攔截", "RAM 解密"],
+      "highlights": [
+        ".enc 密文",
+        "薄殼",
+        "透明攔截",
+        "RAM 解密"
+      ],
       "sfx": "pop",
       "visual": {
         "type": "topology-flow",
@@ -334,7 +401,12 @@
         "allowed_departments 即時核對 AD 部門，未授權傳 403",
         "所有取鑰與攔截紀錄全數寫入 decrypt_audit_logs 稽核"
       ],
-      "highlights": ["allowed_departments", "403", "decrypt_audit_logs", "稽核"],
+      "highlights": [
+        "allowed_departments",
+        "403",
+        "decrypt_audit_logs",
+        "稽核"
+      ],
       "sfx": "click",
       "visual": {
         "type": "system-prompt",
@@ -348,9 +420,18 @@
           "[AUDIT] decrypt_audit_logs event saved"
         ],
         "pills": [
-          { "label": "授權部門 RAM 動態解密", "allowed": true },
-          { "label": "白名單異動即時生效", "allowed": true },
-          { "label": "未授權部門嘗試取鑰", "allowed": false }
+          {
+            "label": "授權部門 RAM 動態解密",
+            "allowed": true
+          },
+          {
+            "label": "白名單異動即時生效",
+            "allowed": true
+          },
+          {
+            "label": "未授權部門嘗試取鑰",
+            "allowed": false
+          }
         ]
       }
     },
@@ -365,7 +446,12 @@
         "短暫斷線可憑十分鐘記憶體快取維持離線容錯運作",
         "若 Server 已下架該工具，薄殼因無法取鑰將立即失效"
       ],
-      "highlights": ["十分鐘", "記憶體快取", "離線容錯", "無法取鑰"],
+      "highlights": [
+        "十分鐘",
+        "記憶體快取",
+        "離線容錯",
+        "無法取鑰"
+      ],
       "sfx": "pop",
       "visual": {
         "type": "comparison-split",
@@ -394,7 +480,11 @@
         "一般同仁無感順暢執行，對話視窗絕不暴露帳密",
         "開發者一行碼都不用改，管理者可即時審查與控管"
       ],
-      "highlights": ["無感順暢", "一行碼都不用改", "即時審查"],
+      "highlights": [
+        "無感順暢",
+        "一行碼都不用改",
+        "即時審查"
+      ],
       "sfx": "whoosh",
       "visual": {
         "type": "hex-swarm",
@@ -418,7 +508,12 @@
         "掌握啟動登入、一鍵部署、設定保留與拖放上架流程",
         "落實 .enc 動態加密與白名單防護，立即解鎖企業 AI 工具庫！"
       ],
-      "highlights": ["一鍵部署", "設定保留", ".enc 動態加密", "企業 AI 工具庫"],
+      "highlights": [
+        "一鍵部署",
+        "設定保留",
+        ".enc 動態加密",
+        "企業 AI 工具庫"
+      ],
       "sfx": "chime",
       "visual": {
         "type": "checklist-table",

@@ -4,7 +4,9 @@
   "description": "程式化 2D 向量 UI 動態圖解科技解說影片工作室（Remotion + Edge TTS）",
   "private": true,
   "scripts": {
+    "predev": "node scripts/sync_registry.mjs",
     "dev": "remotion studio",
+    "prestudio": "node scripts/sync_registry.mjs",
     "studio": "remotion studio",
     "tts": "powershell -ExecutionPolicy Bypass -Command \".\\.venv\\Scripts\\python.exe scripts/build_audio.py\"",
     "sfx": "powershell -ExecutionPolicy Bypass -Command \".\\.venv\\Scripts\\python.exe scripts/generate_sfx.py\"",
@@ -12,10 +14,12 @@
     "render:clean": "remotion render src/index.ts SlidesRescueEpisode out/slides-rescue-clean.mp4 --props=\"{\\\"showSubtitles\\\":false,\\\"showBranding\\\":false}\"",
     "render:demo": "remotion render src/index.ts DemoEpisode out/demo-episode.mp4",
     "workbench": "node scripts/start_workbench.mjs",
+    "preworkbench:build": "node scripts/sync_registry.mjs",
     "workbench:build": "vite build",
     "sync-episodes": "node scripts/sync_registry.mjs",
+    "pretypecheck": "node scripts/sync_registry.mjs",
     "typecheck": "tsc --noEmit",
-    "postinstall": "node scripts/patch_studio.mjs"
+    "postinstall": "node scripts/patch_studio.mjs && node scripts/sync_registry.mjs"
   },
   "dependencies": {
     "@remotion/cli": "4.0.547",

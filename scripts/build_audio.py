@@ -18,9 +18,13 @@ import math
 import os
 import re
 import shutil
+import subprocess
+import tempfile
+import time
 from typing import Any
 
 import edge_tts
+import httpx
 from mutagen import File as MutagenFile
 
 
@@ -92,8 +96,130 @@ def format_srt_time(seconds: float) -> str:
     return f"{hrs:02d}:{mins:02d}:{secs:02d},{ms:03d}"
 
 
-async def synthesize_beat(text: str, voice: str, rate: str, out_mp3: str) -> None:
-    tmp_mp3 = f"{out_mp3}.tmp"
+def _safe_commit_mp3(tmp_mp3: str, out_mp3: str) -> str:
+    """
+    將合成好的暫存音檔寫入目標路徑；
+    若 Windows 因瀏覽器 <audio> 或靜態伺服器串流鎖住原檔導致 [WinError 5 / 32] 存取被拒，
+    自動改寫入新版本檔名（如 beat-01_v123456.mp3），完全避開檔案鎖並同時強制刷新前端音訊快取。
+    回傳最終實際採用的檔名（basename）。
+    """
+    audio_dir = os.path.dirname(out_mp3)
+    base_name = os.path.basename(out_mp3)
+    stem, ext = os.path.splitext(base_name)
+
+    def _cleanup_old_variants(keep_name: str) -> None:
+        prefix = f"{stem}_v"
+        try:
+            for fn in os.listdir(audio_dir):
+                if fn != keep_name and fn.startswith(prefix) and fn.endswith(ext):
+                    try:
+                        os.remove(os.path.join(audio_dir, fn))
+                    except OSError:
+                        pass
+        except OSError:
+            pass
+
+    # 1. 優先嘗試原子替換標準檔名 beat-XX.mp3
+    try:
+        os.replace(tmp_mp3, out_mp3)
+        _cleanup_old_variants(base_name)
+        return base_name
+    except OSError:
+        pass
+
+    # 2. 若目標檔案無 DELETE 共享權限但允許覆寫內容，嘗試原地寫入
+    try:
+        shutil.copyfile(tmp_mp3, out_mp3)
+        try:
+            os.remove(tmp_mp3)
+        except OSError:
+            pass
+        _cleanup_old_variants(base_name)
+        return base_name
+    except OSError:
+        pass
+
+    # 3. 目標檔案正被瀏覽器音軌獨佔鎖定：自動落地為帶版本號的新檔名
+    alt_name = f"{stem}_v{int(time.time() * 1000) % 1_000_000}{ext}"
+    alt_path = os.path.join(audio_dir, alt_name)
+    os.replace(tmp_mp3, alt_path)
+    _cleanup_old_variants(alt_name)
+    return alt_name
+
+
+def _load_tts_settings(project_root: str) -> dict[str, str]:
+    cfg_path = os.path.join(project_root, "workbench", ".ai_config.json")
+    defaults = {
+        "ttsProvider": "edge",
+        "ttsBaseUrl": "http://127.0.0.1:8880/v1",
+        "ttsApiKey": "",
+        "ttsModel": "kokoro",
+        "ttsVoice": "zf_xiaoxiao",
+        "ttsOfflineVoice": "",
+        "ttsFallbackOffline": "true",
+    }
+    if os.path.exists(cfg_path):
+        try:
+            with open(cfg_path, "r", encoding="utf-8") as f:
+                saved = json.load(f)
+                if isinstance(saved, dict):
+                    for k in defaults:
+                        if k in saved and saved[k] is not None:
+                            defaults[k] = str(saved[k])
+        except Exception:
+            pass
+    return defaults
+
+
+def _rate_to_speed_float(rate: str) -> float:
+    m = re.match(r"^\s*([+-]?\d+)\s*%?\s*$", rate or "")
+    if not m:
+        return 1.0
+    pct = int(m.group(1))
+    return max(0.5, min(2.0, round(1.0 + pct / 100.0, 2)))
+
+
+def _rate_to_sapi_int(rate: str) -> int:
+    m = re.match(r"^\s*([+-]?\d+)\s*%?\s*$", rate or "")
+    if not m:
+        return 1
+    pct = int(m.group(1))
+    # SAPI5 語速範圍為 -10 到 +10，+10% 大約對應 +1~2
+    return max(-10, min(10, int(round(pct / 7.0))))
+
+
+def list_windows_sapi_voices() -> list[dict[str, str]]:
+    if os.name != "nt":
+        return []
+    ps_script = (
+        "Add-Type -AssemblyName System.Speech; "
+        "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+        "$s.GetInstalledVoices() | ForEach-Object { "
+        "$v = $_.VoiceInfo; "
+        "[PSCustomObject]@{ name = $v.Name; culture = $v.Culture.Name; gender = $v.Gender.ToString() } "
+        "} | ConvertTo-Json -Compress"
+    )
+    try:
+        proc = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", ps_script],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=8,
+        )
+        raw = (proc.stdout or "").strip()
+        if not raw:
+            return []
+        parsed = json.loads(raw)
+        if isinstance(parsed, dict):
+            return [parsed]
+        return parsed if isinstance(parsed, list) else []
+    except Exception:
+        return []
+
+
+async def _synthesize_edge(text: str, voice: str, rate: str, tmp_mp3: str) -> None:
     last_err: Exception | None = None
     candidate_voices = [voice]
     if voice != "zh-TW-HsiaoChenNeural":
@@ -107,37 +233,219 @@ async def synthesize_beat(text: str, voice: str, rate: str, out_mp3: str) -> Non
                 )
                 await communicate.save(tmp_mp3)
                 if os.path.exists(tmp_mp3) and os.path.getsize(tmp_mp3) > 512:
-                    os.replace(tmp_mp3, out_mp3)
                     return
             except Exception as exc:
                 last_err = exc
                 if os.path.exists(tmp_mp3):
-                    os.remove(tmp_mp3)
+                    try:
+                        os.remove(tmp_mp3)
+                    except OSError:
+                        pass
                 await asyncio.sleep(0.5 * attempt)
-    raise RuntimeError(f"語音合成失敗 ({out_mp3}): {last_err}")
+    raise RuntimeError(f"Edge TTS 連線失敗: {last_err}")
+
+
+async def _synthesize_openai_tts(
+    text: str,
+    base_url: str,
+    api_key: str,
+    model: str,
+    voice: str,
+    rate: str,
+    tmp_mp3: str,
+) -> None:
+    base = base_url.rstrip("/")
+    if not base:
+        raise RuntimeError("尚未設定內網 TTS Base URL")
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    payload = {
+        "model": model or "kokoro",
+        "input": text,
+        "voice": voice or "zf_xiaoxiao",
+        "response_format": "mp3",
+        "speed": _rate_to_speed_float(rate),
+    }
+
+    async with httpx.AsyncClient(timeout=45.0) as client:
+        resp = await client.post(f"{base}/audio/speech", headers=headers, json=payload)
+        if resp.status_code >= 400:
+            raise RuntimeError(f"內網 TTS API 錯誤 ({resp.status_code}): {resp.text[:220]}")
+        if len(resp.content) <= 256:
+            raise RuntimeError("內網 TTS API 回傳音檔過小或為空")
+        with open(tmp_mp3, "wb") as f:
+            f.write(resp.content)
+
+
+async def _synthesize_windows_sapi(
+    text: str,
+    preferred_voice: str,
+    rate: str,
+    tmp_wav: str,
+) -> None:
+    if os.name != "nt":
+        raise RuntimeError("Windows SAPI5 離線語音僅支援 Windows 作業系統")
+
+    sapi_rate = _rate_to_sapi_int(rate)
+
+    def _run_sapi() -> None:
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", suffix=".txt", delete=False
+        ) as tf:
+            tf.write(text)
+            txt_path = tf.name
+
+        try:
+            voice_escaped = (preferred_voice or "").replace("'", "''")
+            wav_escaped = tmp_wav.replace("'", "''")
+            txt_escaped = txt_path.replace("'", "''")
+            ps_script = f"""
+Add-Type -AssemblyName System.Speech
+$synth = New-Object System.Speech.Synthesis.SpeechSynthesizer
+$synth.Rate = {sapi_rate}
+$pref = '{voice_escaped}'
+if ($pref) {{
+  try {{ $synth.SelectVoice($pref) }} catch {{}}
+}} else {{
+  $zhVoice = $synth.GetInstalledVoices() | Where-Object {{ $_.VoiceInfo.Culture.Name -like 'zh-*' }} | Select-Object -First 1
+  if ($zhVoice) {{ $synth.SelectVoice($zhVoice.VoiceInfo.Name) }}
+}}
+$synth.SetOutputToWaveFile('{wav_escaped}')
+$content = [System.IO.File]::ReadAllText('{txt_escaped}', [System.Text.Encoding]::UTF8)
+$synth.Speak($content)
+$synth.Dispose()
+"""
+            proc = subprocess.run(
+                ["powershell", "-NoProfile", "-Command", ps_script],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=60,
+            )
+            if proc.returncode != 0 or not os.path.exists(tmp_wav) or os.path.getsize(tmp_wav) <= 512:
+                raise RuntimeError(proc.stderr.strip() or "SAPI5 語音輸出失敗")
+        finally:
+            try:
+                os.remove(txt_path)
+            except OSError:
+                pass
+
+    await asyncio.to_thread(_run_sapi)
+
+
+async def synthesize_beat(
+    text: str,
+    voice: str,
+    rate: str,
+    out_base_path: str,
+    tts_settings: dict[str, str] | None = None,
+) -> str:
+    cfg = tts_settings or {"ttsProvider": "edge", "ttsFallbackOffline": "true"}
+    provider = cfg.get("ttsProvider", "edge")
+    allow_fallback = cfg.get("ttsFallbackOffline", "true").lower() == "true"
+
+    stem, _ = os.path.splitext(out_base_path)
+    out_mp3 = f"{stem}.mp3"
+    out_wav = f"{stem}.wav"
+    uid = f"{os.getpid()}.{int(time.time() * 1000) % 100000}"
+
+    if provider == "windows_sapi":
+        tmp_wav = f"{out_wav}.{uid}.tmp"
+        await _synthesize_windows_sapi(
+            text, cfg.get("ttsOfflineVoice", ""), rate, tmp_wav
+        )
+        return _safe_commit_mp3(tmp_wav, out_wav)
+
+    if provider == "openai_tts":
+        tmp_mp3 = f"{out_mp3}.{uid}.tmp"
+        try:
+            await _synthesize_openai_tts(
+                text=text,
+                base_url=cfg.get("ttsBaseUrl", ""),
+                api_key=cfg.get("ttsApiKey", ""),
+                model=cfg.get("ttsModel", "kokoro"),
+                voice=cfg.get("ttsVoice", "zf_xiaoxiao"),
+                rate=rate,
+                tmp_mp3=tmp_mp3,
+            )
+            return _safe_commit_mp3(tmp_mp3, out_mp3)
+        except Exception as exc:
+            if os.path.exists(tmp_mp3):
+                try:
+                    os.remove(tmp_mp3)
+                except OSError:
+                    pass
+            if allow_fallback and os.name == "nt":
+                print(f"   ⚠️ 內網 TTS 失敗 ({exc})，自動降級為 Windows 離線語音備援...")
+                tmp_wav = f"{out_wav}.{uid}.tmp"
+                await _synthesize_windows_sapi(
+                    text, cfg.get("ttsOfflineVoice", ""), rate, tmp_wav
+                )
+                return _safe_commit_mp3(tmp_wav, out_wav)
+            raise RuntimeError(f"內網 TTS 合成失敗 ({out_mp3}): {exc}") from exc
+
+    # 預設 Edge TTS（斷網時若開啟備援則自動降級 Windows 離線語音）
+    tmp_mp3 = f"{out_mp3}.{uid}.tmp"
+    try:
+        await _synthesize_edge(text, voice, rate, tmp_mp3)
+        return _safe_commit_mp3(tmp_mp3, out_mp3)
+    except Exception as exc:
+        if os.path.exists(tmp_mp3):
+            try:
+                os.remove(tmp_mp3)
+            except OSError:
+                pass
+        if allow_fallback and os.name == "nt":
+            print(f"   ⚠️ Edge TTS 無法連線 ({exc})，自動降級為 Windows 離線語音備援...")
+            tmp_wav = f"{out_wav}.{uid}.tmp"
+            await _synthesize_windows_sapi(
+                text, cfg.get("ttsOfflineVoice", ""), rate, tmp_wav
+            )
+            return _safe_commit_mp3(tmp_wav, out_wav)
+        raise RuntimeError(f"語音合成失敗 ({out_mp3}): {exc}") from exc
 
 
 async def build_episode(
     script_path: str,
     force_regen: bool = False,
     only_beats: set[str] | None = None,
+    dedup_visuals: bool = False,
 ) -> None:
     project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     with open(script_path, "r", encoding="utf-8") as f:
         script: dict[str, Any] = json.load(f)
+
+    if dedup_visuals:
+        import sys
+        if project_root not in sys.path:
+            sys.path.insert(0, project_root)
+        from workbench.server.llm_runner import deduplicate_script_visuals
+        script = deduplicate_script_visuals(script)
+        with open(script_path, "w", encoding="utf-8") as wf:
+            json.dump(script, wf, ensure_ascii=False, indent=2)
 
     episode_id: str = script["episodeId"]
     fps: int = int(script.get("fps", 30))
     voice: str = script.get("voice", "zh-TW-HsiaoChenNeural")
     rate: str = script.get("rate", "+10%")
     beats: list[dict[str, Any]] = script["beats"]
+    tts_settings = _load_tts_settings(project_root)
+    tts_provider = tts_settings.get("ttsProvider", "edge")
+    tts_sig_prefix = (
+        f"edge|{voice}"
+        if tts_provider == "edge"
+        else f"{tts_provider}|{tts_settings.get('ttsModel', '')}|{tts_settings.get('ttsVoice', '')}|{tts_settings.get('ttsOfflineVoice', '')}"
+    )
 
     audio_dir = os.path.join(project_root, "public", "audio", episode_id)
     os.makedirs(audio_dir, exist_ok=True)
 
     # 讀取前次台詞雜湊快取，若某個 beat 的台詞、語音或語速改變則自動重新合成
     meta_cache_path = os.path.join(audio_dir, "_tts_meta.json")
-    tts_meta: dict[str, str] = {}
+    tts_meta: dict[str, Any] = {}
     if os.path.exists(meta_cache_path):
         try:
             with open(meta_cache_path, "r", encoding="utf-8") as mf:
@@ -145,33 +453,52 @@ async def build_episode(
         except Exception:
             tts_meta = {}
 
+    file_map: dict[str, str] = (
+        dict(tts_meta.get("_files", {}))
+        if isinstance(tts_meta.get("_files"), dict)
+        else {}
+    )
+
     # 依序合成語音（避免並發過高遭 Edge TTS 限流，並確保無損壞空檔）
-    custom_ext_map: dict[str, str] = {}
+    active_audio_map: dict[str, str] = {}
     for beat in beats:
         beat_id = beat["id"]
         custom_mp3 = os.path.join(audio_dir, f"custom_{beat_id}.mp3")
         custom_wav = os.path.join(audio_dir, f"custom_{beat_id}.wav")
         target_mp3 = os.path.join(audio_dir, f"{beat_id}.mp3")
-        sig = f"{voice}|{rate}|{beat['narration'].strip()}"
+        prev_fname = file_map.get(beat_id, f"{beat_id}.mp3")
+        prev_path = os.path.join(audio_dir, prev_fname)
+        sig = f"{tts_sig_prefix}|{rate}|{beat['narration'].strip()}"
 
         if os.path.exists(custom_wav) and os.path.getsize(custom_wav) > 512:
-            custom_ext_map[beat_id] = f"custom_{beat_id}.wav"
+            active_audio_map[beat_id] = f"custom_{beat_id}.wav"
             print(f"[{beat_id}] 使用自備錄音檔: custom_{beat_id}.wav")
         elif os.path.exists(custom_mp3) and os.path.getsize(custom_mp3) > 512:
-            shutil.copyfile(custom_mp3, target_mp3)
+            active_audio_map[beat_id] = f"custom_{beat_id}.mp3"
             print(f"[{beat_id}] 使用自備錄音檔: custom_{beat_id}.mp3")
         else:
             force_this = force_regen or (only_beats is not None and beat_id in only_beats)
             sig_changed = (beat_id in tts_meta and tts_meta[beat_id] != sig)
-            missing_mp3 = (not os.path.exists(target_mp3) or os.path.getsize(target_mp3) <= 512)
+            missing_mp3 = (not os.path.exists(prev_path) or os.path.getsize(prev_path) <= 512)
 
             if force_this or sig_changed or missing_mp3:
-                print(f"[{beat_id}] 正在透過 Edge TTS ({voice}) 合成語音...")
-                await synthesize_beat(beat["narration"], voice, rate, target_mp3)
+                print(f"[{beat_id}] 正在透過 {tts_provider} 合成語音...")
+                saved_fname = await synthesize_beat(
+                    beat["narration"],
+                    voice,
+                    rate,
+                    target_mp3,
+                    tts_settings=tts_settings,
+                )
                 tts_meta[beat_id] = sig
-            elif beat_id not in tts_meta:
-                tts_meta[beat_id] = sig
+                file_map[beat_id] = saved_fname
+                active_audio_map[beat_id] = saved_fname
+            else:
+                if beat_id not in tts_meta:
+                    tts_meta[beat_id] = sig
+                active_audio_map[beat_id] = prev_fname
 
+    tts_meta["_files"] = file_map
     with open(meta_cache_path, "w", encoding="utf-8") as mf:
         json.dump(tts_meta, mf, ensure_ascii=False, indent=2)
 
@@ -187,7 +514,7 @@ async def build_episode(
 
     for beat in beats:
         beat_id = beat["id"]
-        rel_audio_name = custom_ext_map.get(beat_id, f"{beat_id}.mp3")
+        rel_audio_name = active_audio_map.get(beat_id, f"{beat_id}.mp3")
         audio_path = os.path.join(audio_dir, rel_audio_name)
         audio_info = MutagenFile(audio_path)
         if audio_info is None or audio_info.info is None:
@@ -287,6 +614,11 @@ def main() -> None:
         default="",
         help="僅強制重新合成指定的 beat ID（以逗號分隔）",
     )
+    parser.add_argument(
+        "--dedup-visuals",
+        action="store_true",
+        help="自動檢查並消除 27 幕內重複的視覺積木類型",
+    )
     args = parser.parse_args()
     only_beats = (
         {b.strip() for b in args.beats.split(",") if b.strip()}
@@ -294,7 +626,12 @@ def main() -> None:
         else None
     )
     asyncio.run(
-        build_episode(args.script, force_regen=args.force, only_beats=only_beats)
+        build_episode(
+            args.script,
+            force_regen=args.force,
+            only_beats=only_beats,
+            dedup_visuals=args.dedup_visuals,
+        )
     )
 
 

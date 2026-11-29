@@ -84,6 +84,7 @@
           "title": "對話與靈感助手",
           "subtitle": "適合日常問答、翻譯摘要、單張生圖",
           "icon": "globe",
+          "highlight": false,
           "statusType": "neutral"
         },
         "right": {
@@ -264,12 +265,7 @@
         "windowTitle": "Agent Workspace Terminal",
         "roleTitle": "工程代理模式",
         "guardLabel": "專案區完整授權",
-        "terminalLines": [
-          "$ npm run typecheck && npm test",
-          "✓ 32 tests passed (1.4s)",
-          "$ remotion render DemoEpisode out/video.mp4",
-          "✓ Rendered 1080p MP4 successfully!"
-        ],
+        "guardIcon": "shield",
         "pills": [
           {
             "label": "批次編輯專案源碼",
@@ -283,6 +279,12 @@
             "label": "根據錯誤自動修復",
             "allowed": true
           }
+        ],
+        "terminalLines": [
+          "$ npm run typecheck && npm test",
+          "✓ 32 tests passed (1.4s)",
+          "$ remotion render DemoEpisode out/video.mp4",
+          "✓ Rendered 1080p MP4 successfully!"
         ]
       },
       "audioFile": "audio/demo-agent/beat-05.mp3",

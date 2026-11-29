@@ -1,10 +1,12 @@
 # =========================================================
-# 1. 機密資訊與本機執行期憑證（絕對不可上傳）
+# 1. 機密資訊與本機 AI / TTS / Bridge 設定憑證（絕對不可上傳）
 # =========================================================
 .env
 .env.*
 !.env.example
 workbench/.runtime_bridge.json
+workbench/.ai_config.json
+workbench/.state/
 
 # =========================================================
 # 2. Node.js / Vite / Remotion 套件與編譯快取
@@ -12,6 +14,7 @@ workbench/.runtime_bridge.json
 node_modules/
 **/node_modules/
 workbench/ui/dist/
+workbench/mcp_app_src/dist/
 .vite/
 .remotion/
 *.tsbuildinfo
@@ -35,29 +38,54 @@ __pycache__/
 .mypy_cache/
 
 # =========================================================
-# 4. 影片渲染輸出與語音合成暫存檔
+# 4. 方案 A：個人產出影片、配音音檔、劇本與自動註冊表（僅保留內建範例）
 # =========================================================
 out/
+*.mp4
+*.srt
+
+# 預設忽略所有新增單集的語音資料夾，僅保留內建範例音檔
+public/audio/*
+!public/audio/demo-agent/
+!public/audio/skill-store/
+!public/audio/slides-rescue/
+
+# 忽略真人自錄音檔、Windows 防鎖定版本音檔與 TTS 快取中繼檔
+public/audio/**/custom_*
+public/audio/**/*_v*.mp3
 public/audio/*/_tts_meta.json
 public/audio/**/*.tmp
 
-# （選用）若你只想將專案當作「純程式碼框架」開源，不想把產出的配音 MP3 放上 Git，
-# 可取消下方這行的註解（注意：clone 後需先執行 npm run tts 才能預覽聲音）：
-# public/audio/
+# 預設忽略工作台產出的所有個人單集劇本與時間軸，僅保留內建範例單集
+src/episodes/*-script.json
+src/episodes/*-timeline.json
+!src/episodes/demo-agent-script.json
+!src/episodes/demo-agent-timeline.json
+!src/episodes/skill-store-script.json
+!src/episodes/skill-store-timeline.json
+!src/episodes/slides-rescue-script.json
+!src/episodes/slides-rescue-timeline.json
+
+# 自動依本機現有單集同步產生的註冊檔（npm install / 啟動時會自動重建）
+src/episodes/registry.ts
 
 # =========================================================
-# 5. 工作台本機任務紀錄與上傳的私人來源素材（PDF / 截圖 / 暫存）
+# 5. 工作台本機任務紀錄、私人上傳素材（PDF / 截圖）與外部本地技能包
 # =========================================================
 briefs/
+.agents/
+skills-lock.json
 
 # =========================================================
-# 6. 作業系統與編輯器個人暫存檔
+# 6. 作業系統、編輯器與暫存備份檔
 # =========================================================
 .DS_Store
 Thumbs.db
 Desktop.ini
 *.log
 *.swp
+*.bak
+*.tmp
 .idea/
 .vscode/*
 !.vscode/settings.json

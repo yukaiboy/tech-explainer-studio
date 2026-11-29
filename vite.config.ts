@@ -20,6 +20,7 @@ export default defineConfig({
     },
   ],
   resolve: {
+    dedupe: ['react', 'react-dom', 'remotion', '@remotion/player'],
     alias: {
       '@studio': path.resolve(__dirname, 'src'),
     },

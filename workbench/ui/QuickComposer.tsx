@@ -552,6 +552,30 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
               {showStylePanel ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
             </button>
           </div>
+
+          {/* 第三排：27 種視覺積木風格傾向（嚴格單集不重複） */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)', marginRight: 2 }}>
+              畫面積木傾向（27 種不重複）：
+            </span>
+            {(
+              [
+                ['mixed', '🎨 全自動豐富混搭'],
+                ['data', '📊 偏重數據與看板'],
+                ['arch', '🏗️ 偏重系統與程式碼'],
+                ['mockup', '💬 偏重對話與介面模擬'],
+              ] as const
+            ).map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                className={`wb-pill ${(prefs.visualStylePreset || 'mixed') === val ? 'selected' : ''}`}
+                onClick={() => onChangePrefs({ ...prefs, visualStylePreset: val })}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* 可收合的外觀與語音設定 */}

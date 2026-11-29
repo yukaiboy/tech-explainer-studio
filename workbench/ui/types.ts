@@ -45,10 +45,13 @@ export interface JobRecord {
   createdAt: number;
 }
 
+export type RenderQualityPreset = 'high' | 'balanced' | 'compact';
+
 export interface RenderTask {
   renderId: string;
   episodeId: string;
   variant: 'full' | 'clean';
+  qualityPreset?: RenderQualityPreset;
   outRel: string;
   outUrl: string;
   status: 'running' | 'done' | 'failed';
@@ -62,8 +65,10 @@ export interface RenderTask {
 export interface EpisodeOutputs {
   fullMp4: string | null;
   fullMp4Rel: string | null;
+  fullMp4SizeMb?: number | null;
   cleanMp4: string | null;
   cleanMp4Rel: string | null;
+  cleanMp4SizeMb?: number | null;
   srt: string | null;
   srtRel: string | null;
 }
@@ -95,10 +100,35 @@ export interface EpisodeDetailResponse {
   renders: RenderTask[];
 }
 
+export type AiProviderType = 'antigravity' | 'local' | 'gemini' | 'openai_compat';
+export type TtsProviderType = 'edge' | 'openai_tts' | 'windows_sapi';
+
+export interface AiEngineConfig {
+  provider: AiProviderType;
+  localBaseUrl: string;
+  localModel: string;
+  localApiKey: string;
+  geminiApiKey: string;
+  geminiModel: string;
+  openaiBaseUrl: string;
+  openaiApiKey: string;
+  openaiModel: string;
+  ttsProvider: TtsProviderType;
+  ttsBaseUrl: string;
+  ttsApiKey: string;
+  ttsModel: string;
+  ttsVoice: string;
+  ttsOfflineVoice: string;
+  ttsFallbackOffline: string;
+}
+
+export type VisualStylePreset = 'mixed' | 'data' | 'arch' | 'mockup';
+
 export interface WorkbenchPreferences {
   sourceMode: 'rewrite' | 'verbatim';
   durationPreset: 'auto' | 'short' | 'standard' | 'deep';
   tonePreset: 'popular' | 'hardcore' | 'tutorial';
+  visualStylePreset?: VisualStylePreset;
   model: 'flash' | 'pro';
   themeName: ThemeName;
   voice: string;

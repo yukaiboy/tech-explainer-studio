@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Film, Loader2, Plus, UploadCloud, Video } from 'lucide-react';
+import { CheckCircle2, Film, Loader2, Plus, Settings, UploadCloud, Video } from 'lucide-react';
 import {
+  AiEngineConfig,
   EpisodeDetailResponse,
   EpisodeSummaryItem,
   StagedSource,
@@ -8,6 +9,7 @@ import {
 } from './types';
 import { QuickComposer } from './QuickComposer';
 import { EpisodeWorkspace } from './EpisodeWorkspace';
+import { AiSettingsModal } from './AiSettingsModal';
 
 const PREFS_STORAGE_KEY = 'tech_explainer_workbench_prefs_v1';
 
@@ -15,6 +17,7 @@ const DEFAULT_PREFS: WorkbenchPreferences = {
   sourceMode: 'rewrite',
   durationPreset: 'auto',
   tonePreset: 'popular',
+  visualStylePreset: 'mixed',
   model: 'flash',
   themeName: 'amber',
   voice: 'zh-TW-HsiaoChenNeural',
@@ -41,6 +44,8 @@ export const App: React.FC = () => {
   const [activeDetail, setActiveDetail] = useState<EpisodeDetailResponse | null>(null);
   const [agyConnected, setAgyConnected] = useState<boolean | null>(null);
   const [agyMessage, setAgyMessage] = useState('');
+  const [aiConfig, setAiConfig] = useState<AiEngineConfig | null>(null);
+  const [showAiModal, setShowAiModal] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
 
   const handlePrefsChange = (next: WorkbenchPreferences) => {
@@ -54,11 +59,18 @@ export const App: React.FC = () => {
 
   const fetchHealth = useCallback(async () => {
     try {
-      const r = await fetch('/api/health');
-      if (r.ok) {
-        const data = await r.json();
+      const [rHealth, rAi] = await Promise.all([
+        fetch('/api/health'),
+        fetch('/api/ai-config'),
+      ]);
+      if (rHealth.ok) {
+        const data = await rHealth.json();
         setAgyConnected(Boolean(data.antigravity?.connected));
         setAgyMessage(data.antigravity?.message || '');
+      }
+      if (rAi.ok) {
+        const aiData = await rAi.json();
+        if (aiData.config) setAiConfig(aiData.config);
       }
     } catch {
       setAgyConnected(false);
@@ -73,12 +85,18 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  const fetchEpisodes = useCallback(async () => {
-    const r = await fetch('/api/episodes');
-    if (r.ok) {
-      const data = await r.json();
-      setEpisodes(data.episodes || []);
+  const fetchEpisodes = useCallback(async (): Promise<boolean> => {
+    try {
+      const r = await fetch('/api/episodes');
+      if (r.ok) {
+        const data = await r.json();
+        setEpisodes(data.episodes || []);
+        return true;
+      }
+    } catch {
+      // 後端剛啟動尚未就緒時允許靜默重試
     }
+    return false;
   }, []);
 
   const fetchActiveDetail = useCallback(async (epId: string) => {
@@ -90,9 +108,25 @@ export const App: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    fetchHealth();
-    fetchSources();
-    fetchEpisodes();
+    let cancelled = false;
+    const initLoad = async () => {
+      fetchHealth();
+      fetchSources();
+      const ok = await fetchEpisodes();
+      if (!ok && !cancelled) {
+        for (const delay of [800, 1600, 3000]) {
+          await new Promise((r) => setTimeout(r, delay));
+          if (cancelled) break;
+          fetchHealth();
+          fetchSources();
+          if (await fetchEpisodes()) break;
+        }
+      }
+    };
+    initLoad();
+    return () => {
+      cancelled = true;
+    };
   }, [fetchHealth, fetchSources, fetchEpisodes]);
 
   // 切換單集時載入完整明細
@@ -210,6 +244,7 @@ export const App: React.FC = () => {
         sourceMode: prefs.sourceMode,
         durationPreset: prefs.durationPreset,
         tonePreset: prefs.tonePreset,
+        visualStylePreset: prefs.visualStylePreset || 'mixed',
         model: prefs.model,
         themeName: prefs.themeName,
         voice: prefs.voice,
@@ -341,35 +376,61 @@ export const App: React.FC = () => {
           })}
         </div>
 
-        {/* 底部 Antigravity 橋接狀態燈號 */}
-        <div
-          title={agyMessage}
+        {/* 底部 AI 引擎狀態與設定按鈕 */}
+        <button
+          type="button"
+          onClick={() => setShowAiModal(true)}
+          title="點擊切換本機 Ollama / Gemini API / OpenAI 相容端點 / Antigravity"
           style={{
+            width: '100%',
             padding: '9px 11px',
             borderRadius: 10,
-            background: 'rgba(255,255,255,0.03)',
+            background: 'rgba(255,255,255,0.035)',
             border: '1px solid var(--border-subtle)',
             fontSize: 11.5,
             color: 'var(--text-secondary)',
             display: 'flex',
             alignItems: 'center',
             gap: 8,
+            cursor: 'pointer',
+            textAlign: 'left',
           }}
         >
           <span
-            className={agyConnected ? '' : 'wb-pulse'}
+            className={
+              aiConfig?.provider === 'antigravity' && !agyConnected ? 'wb-pulse' : ''
+            }
             style={{
               width: 8,
               height: 8,
               borderRadius: '50%',
               flexShrink: 0,
-              background: agyConnected ? 'var(--success)' : 'var(--warning)',
+              background:
+                aiConfig?.provider === 'antigravity'
+                  ? agyConnected
+                    ? 'var(--success)'
+                    : 'var(--warning)'
+                  : 'var(--accent-bright)',
             }}
           />
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {agyConnected ? 'Antigravity 對話引擎已連線' : '本機 CLI 備援待命'}
+          <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {!aiConfig || aiConfig.provider === 'antigravity'
+              ? agyConnected
+                ? '引擎：Antigravity'
+                : '引擎：本機 CLI 備援'
+              : aiConfig.provider === 'local'
+                ? `本機 AI：${aiConfig.localModel}`
+                : aiConfig.provider === 'gemini'
+                  ? `Gemini：${aiConfig.geminiModel}`
+                  : `自訂 API：${aiConfig.openaiModel}`}
+            {aiConfig?.ttsProvider === 'openai_tts'
+              ? ' · 內網TTS'
+              : aiConfig?.ttsProvider === 'windows_sapi'
+                ? ' · 離線TTS'
+                : ''}
           </span>
-        </div>
+          <Settings size={14} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
+        </button>
       </aside>
 
       {/* 主畫面：新任務輸入台 vs 單集快編預覽台 */}
@@ -403,6 +464,15 @@ export const App: React.FC = () => {
           </div>
         )}
       </main>
+
+      {showAiModal && aiConfig && (
+        <AiSettingsModal
+          initialConfig={aiConfig}
+          agyConnected={agyConnected}
+          onClose={() => setShowAiModal(false)}
+          onSaved={(next) => setAiConfig(next)}
+        />
+      )}
     </div>
   );
 };
