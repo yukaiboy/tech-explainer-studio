@@ -17,6 +17,7 @@ import {
   Square,
   Upload,
   Wand2,
+  X,
 } from 'lucide-react';
 import { EpisodePlayer } from '../../src/components/EpisodePlayer';
 import {
@@ -56,6 +57,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   // 視覺積木挑選器彈窗與單幕 AI 重寫狀態
   const [pickerBeatIndex, setPickerBeatIndex] = useState<number | null>(null);
   const [regeneratingBeatId, setRegeneratingBeatId] = useState<string | null>(null);
+  const [dismissedRenderIds, setDismissedRenderIds] = useState<string[]>([]);
 
   // 播放器即時預覽外觀控制
   const [themeName, setThemeName] = useState<ThemeName>(
@@ -90,6 +92,26 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   const [qualityPreset, setQualityPreset] = useState<RenderQualityPreset>('high');
   const [startingRender, setStartingRender] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState('');
+
+  // 渲染完成 5 秒後自動隱藏進度提示卡片（失敗卡片保留至手動關閉）
+  useEffect(() => {
+    const timers: number[] = [];
+    for (const r of detail.renders) {
+      if (r.status === 'done' && !dismissedRenderIds.includes(r.renderId)) {
+        const elapsed = r.finishedAt ? Date.now() - r.finishedAt : 0;
+        const waitMs = Math.max(250, 5000 - elapsed);
+        const t = window.setTimeout(() => {
+          setDismissedRenderIds((prev) =>
+            prev.includes(r.renderId) ? prev : [...prev, r.renderId]
+          );
+        }, waitMs);
+        timers.push(t);
+      }
+    }
+    return () => {
+      for (const t of timers) window.clearTimeout(t);
+    };
+  }, [detail.renders, dismissedRenderIds]);
 
   // 僅在切換單集，或後端回傳的 detail.script 本身真正更新時（如背景 AI 改稿完成）才同步至草稿，
   // 杜絕自動秒存將 isVisualDirty 設回 false 的瞬間被尚未刷新的舊 detail.script 覆蓋還原
@@ -1225,25 +1247,49 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
             </button>
           </div>
 
-          {/* 畫質與檔案大小壓縮快速切換 */}
-          <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', alignItems: 'center' }}>
-            <span style={{ fontSize: 12, color: 'var(--text-muted)', marginRight: 2 }}>輸出畫質：</span>
-            {(
-              [
-                ['high', '💎 高畫質 (YouTube · 1080p)'],
-                ['balanced', '⚖️ 均衡瘦身 (~省50% · 1080p)'],
-                ['compact', '🪶 極小檔 (720p · 通訊傳檔)'],
-              ] as const
-            ).map(([presetKey, label]) => (
-              <button
-                key={presetKey}
-                type="button"
-                className={`wb-pill ${qualityPreset === presetKey ? 'selected' : ''}`}
-                onClick={() => setQualityPreset(presetKey)}
-              >
-                {label}
-              </button>
-            ))}
+          {/* 畫質與檔案大小壓縮 2x2 整齊格線 */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>輸出畫質預設（檔名自動標註畫質與時間）</span>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              {(
+                [
+                  ['high', '💎 高畫質', '1080p · YouTube 標準'],
+                  ['balanced', '⚖️ 均衡瘦身', '1080p · 省約 50%'],
+                  ['compact', '🪶 極小檔', '720p · 群組傳檔'],
+                  ['h265', '🚀 H.265 高效', '1080p · 省約 40%'],
+                ] as const
+              ).map(([presetKey, title, desc]) => {
+                const selected = qualityPreset === presetKey;
+                return (
+                  <button
+                    key={presetKey}
+                    type="button"
+                    onClick={() => setQualityPreset(presetKey)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      padding: '8px 11px',
+                      borderRadius: 10,
+                      border: selected
+                        ? '1px solid rgba(255, 160, 51, 0.7)'
+                        : '1px solid var(--border-subtle)',
+                      background: selected
+                        ? 'rgba(255, 152, 0, 0.14)'
+                        : 'rgba(255, 255, 255, 0.025)',
+                      color: selected ? 'var(--accent-bright)' : 'var(--text-main)',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      transition: 'all 0.15s ease',
+                    }}
+                  >
+                    <span style={{ fontSize: 12.5, fontWeight: 700, whiteSpace: 'nowrap' }}>{title}</span>
+                    <span style={{ fontSize: 11, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>{desc}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
@@ -1261,120 +1307,182 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
               disabled={!!startingRender || runningRenders.some((r) => r.variant === 'clean')}
             >
               <Film size={16} />
-              渲染乾淨無字幕版（供剪映／PR）
+              渲染乾淨無字幕版（剪映／PR）
             </button>
           </div>
 
-          {/* 進行中或近期渲染進度條 */}
-          {detail.renders.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {detail.renders.slice(-2).map((r) => (
-                <div
-                  key={r.renderId}
-                  style={{
-                    padding: '10px 12px',
-                    borderRadius: 10,
-                    background: 'rgba(0,0,0,0.32)',
-                    border: '1px solid var(--border-subtle)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 6,
-                  }}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5 }}>
-                    <span style={{ fontWeight: 700 }}>
-                      {r.variant === 'clean' ? '乾淨無字幕版' : '標準完整版'}
-                      {r.qualityPreset === 'balanced'
-                        ? ' · 均衡瘦身'
-                        : r.qualityPreset === 'compact'
-                          ? ' · 720p 極小檔'
-                          : ' · 高畫質'}{' '}
-                      ({r.outRel})
-                    </span>
-                    <span
+          {/* 進行中或近期渲染進度條（完成後 5 秒自動收合，亦可手動關閉） */}
+          {(() => {
+            const visibleRenders = detail.renders
+              .filter((r) => !dismissedRenderIds.includes(r.renderId))
+              .slice(-2);
+            if (visibleRenders.length === 0) return null;
+            return (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {visibleRenders.map((r) => {
+                  const fileName = r.outRel.split(/[\\/]/).pop() || r.outRel;
+                  const presetLabel =
+                    r.qualityPreset === 'balanced'
+                      ? '均衡瘦身'
+                      : r.qualityPreset === 'compact'
+                        ? '720p 極小檔'
+                        : r.qualityPreset === 'h265'
+                          ? 'H.265 高效'
+                          : '1080p 高畫質';
+                  return (
+                    <div
+                      key={r.renderId}
                       style={{
-                        color:
+                        padding: '10px 12px',
+                        borderRadius: 10,
+                        background: 'rgba(0,0,0,0.32)',
+                        border:
                           r.status === 'done'
-                            ? 'var(--success)'
+                            ? '1px solid rgba(74, 222, 128, 0.35)'
                             : r.status === 'failed'
-                              ? 'var(--danger)'
-                              : 'var(--accent-bright)',
+                              ? '1px solid rgba(248, 113, 113, 0.4)'
+                              : '1px solid var(--border-subtle)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 6,
                       }}
                     >
-                      {r.status === 'done'
-                        ? '✅ 渲染完成'
-                        : r.status === 'failed'
-                          ? '❌ 渲染失敗'
-                          : `${r.progress}%`}
-                    </span>
-                  </div>
-                  <div
-                    style={{
-                      height: 6,
-                      borderRadius: 999,
-                      background: 'rgba(255,255,255,0.08)',
-                      overflow: 'hidden',
-                    }}
-                  >
-                    <div
-                      style={{
-                        width: `${r.progress}%`,
-                        height: '100%',
-                        background:
-                          r.status === 'failed'
-                            ? 'var(--danger)'
-                            : 'linear-gradient(90deg, #ff9800, #ffb74d)',
-                        transition: 'width 0.3s ease',
-                      }}
-                    />
-                  </div>
-                  <div
-                    style={{
-                      fontSize: 11.5,
-                      color: r.status === 'failed' ? '#fca5a5' : 'var(--text-muted)',
-                      fontFamily: 'var(--font-mono)',
-                      overflow: r.status === 'failed' ? 'auto' : 'hidden',
-                      textOverflow: r.status === 'failed' ? 'clip' : 'ellipsis',
-                      whiteSpace: r.status === 'failed' ? 'pre-wrap' : 'nowrap',
-                      maxHeight: r.status === 'failed' ? 110 : undefined,
-                      lineHeight: 1.45,
-                    }}
-                  >
-                    {r.error || r.lastLine}
-                  </div>
-                </div>
-              ))}
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 12.5 }}>
+                        <span style={{ fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {r.variant === 'clean' ? '無字幕版' : '完整版'} · {presetLabel}
+                          <span style={{ fontWeight: 400, color: 'var(--text-muted)', marginLeft: 6 }}>
+                            ({fileName})
+                          </span>
+                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                          <span
+                            style={{
+                              color:
+                                r.status === 'done'
+                                  ? 'var(--success)'
+                                  : r.status === 'failed'
+                                    ? 'var(--danger)'
+                                    : 'var(--accent-bright)',
+                              fontWeight: 600,
+                            }}
+                          >
+                            {r.status === 'done'
+                              ? '✅ 已完成（稍後自動收合）'
+                              : r.status === 'failed'
+                                ? '❌ 渲染失敗'
+                                : `${r.progress}%`}
+                          </span>
+                          {r.status !== 'running' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDismissedRenderIds((prev) =>
+                                  prev.includes(r.renderId) ? prev : [...prev, r.renderId]
+                                )
+                              }
+                              title="關閉此訊息"
+                              style={{
+                                background: 'transparent',
+                                border: 'none',
+                                color: 'var(--text-muted)',
+                                cursor: 'pointer',
+                                padding: 2,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                              }}
+                            >
+                              <X size={14} />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                      <div
+                        style={{
+                          height: 5,
+                          borderRadius: 999,
+                          background: 'rgba(255,255,255,0.08)',
+                          overflow: 'hidden',
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: `${r.progress}%`,
+                            height: '100%',
+                            background:
+                              r.status === 'failed'
+                                ? 'var(--danger)'
+                                : r.status === 'done'
+                                  ? 'var(--success)'
+                                  : 'linear-gradient(90deg, #ff9800, #ffb74d)',
+                            transition: 'width 0.3s ease',
+                          }}
+                        />
+                      </div>
+                      {(r.status === 'failed' || r.status === 'running') && (
+                        <div
+                          style={{
+                            fontSize: 11.5,
+                            color: r.status === 'failed' ? '#fca5a5' : 'var(--text-muted)',
+                            fontFamily: 'var(--font-mono)',
+                            overflow: r.status === 'failed' ? 'auto' : 'hidden',
+                            textOverflow: r.status === 'failed' ? 'clip' : 'ellipsis',
+                            whiteSpace: r.status === 'failed' ? 'pre-wrap' : 'nowrap',
+                            maxHeight: r.status === 'failed' ? 110 : undefined,
+                            lineHeight: 1.45,
+                          }}
+                        >
+                          {r.error || r.lastLine}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            );
+          })()}
+
+          {/* 已產出的最新成品下載捷徑 */}
+          {(detail.outputs.fullMp4 || detail.outputs.cleanMp4 || detail.outputs.srt) && (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 2 }}>
+              {detail.outputs.fullMp4 && (
+                <a
+                  href={detail.outputs.fullMp4}
+                  download
+                  className="wb-btn"
+                  style={{ borderColor: 'rgba(74, 222, 128, 0.35)', color: 'var(--success)', fontSize: 12.5, padding: '6px 11px' }}
+                  title={detail.outputs.fullMp4.split('/').pop()}
+                >
+                  <Check size={14} />
+                  下載最新完整版
+                  {detail.outputs.fullMp4SizeMb ? ` (${detail.outputs.fullMp4SizeMb} MB)` : ''}
+                </a>
+              )}
+              {detail.outputs.cleanMp4 && (
+                <a
+                  href={detail.outputs.cleanMp4}
+                  download
+                  className="wb-btn"
+                  style={{ fontSize: 12.5, padding: '6px 11px' }}
+                  title={detail.outputs.cleanMp4.split('/').pop()}
+                >
+                  <Download size={14} />
+                  下載最新無字幕版
+                  {detail.outputs.cleanMp4SizeMb ? ` (${detail.outputs.cleanMp4SizeMb} MB)` : ''}
+                </a>
+              )}
+              {detail.outputs.srt && (
+                <a
+                  href={detail.outputs.srt}
+                  download
+                  className="wb-btn"
+                  style={{ fontSize: 12.5, padding: '6px 11px' }}
+                >
+                  <Download size={14} />
+                  下載 .SRT 字幕
+                </a>
+              )}
             </div>
           )}
-
-          {/* 已產出的成品下載捷徑 */}
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', paddingTop: 4 }}>
-            {detail.outputs.fullMp4 && (
-              <a
-                href={detail.outputs.fullMp4}
-                download
-                className="wb-btn"
-                style={{ borderColor: 'rgba(74, 222, 128, 0.4)', color: 'var(--success)' }}
-              >
-                <Check size={14} />
-                下載完整版 MP4
-                {detail.outputs.fullMp4SizeMb ? ` (${detail.outputs.fullMp4SizeMb} MB)` : ''}
-              </a>
-            )}
-            {detail.outputs.cleanMp4 && (
-              <a href={detail.outputs.cleanMp4} download className="wb-btn">
-                <Download size={14} />
-                下載乾淨無字幕 MP4
-                {detail.outputs.cleanMp4SizeMb ? ` (${detail.outputs.cleanMp4SizeMb} MB)` : ''}
-              </a>
-            )}
-            {detail.outputs.srt && (
-              <a href={detail.outputs.srt} download className="wb-btn">
-                <Download size={14} />
-                下載 .SRT 時間軸字幕
-              </a>
-            )}
-          </div>
         </div>
       </div>
 

@@ -26,7 +26,11 @@
    - **三層 TTS 語音合成**：支援免費免 Key 的 `Microsoft Edge TTS`（預設台灣繁中 `zh-TW-HsiaoChenNeural`）、`內網 OpenAI 相容 TTS API`（`/v1/audio/speech`），以及無外網環境自動降級的 `Windows 離線 SAPI5` 語音。
 4. **三種主題換膚與純本地 0 Token 出片**
    - 內建 `amber`（暗黑暖橘網格）、`cyber`（極客電光藍）、`emerald`（翡翠駭客綠）三套主題。
-   - 渲染 MP4 完全於本機 Chromium 執行，**不消耗任何 AI Token**，提供「高畫質 1080p / 均衡瘦身 / 極小檔 720p」三段壓縮預設，並同步匯出乾淨無字幕版與 `.srt` 字幕檔。
+   - 渲染 MP4 完全於本機 Chromium 執行，**不消耗任何 AI Token**，提供「高畫質 1080p / 均衡瘦身 / 極小檔 720p / 🚀 H.265 高效壓縮」四段壓縮預設，並同步匯出乾淨無字幕版與 `.srt` 字幕檔。
+     - `高畫質`：H.264 CRF 18，1080p，檔案最大、相容性最佳。
+     - `均衡瘦身`：H.264 CRF 24，1080p，預設推薦。
+     - `極小檔`：H.264 CRF 26，降採樣至 720p，適合上傳限檔場合。
+     - `🚀 H.265 高效壓縮`：H.265（`--codec=h265`）CRF 22，維持 1080p，同視覺品質下約再省 40% 容量；舊版播放器與剪映對 HEVC 支援較差，需要後製請改用前三段。
 
 ### 🚀 快速開始
 
@@ -40,7 +44,12 @@ git clone https://github.com/yukaiboy/tech-explainer-studio.git
 cd tech-explainer-studio
 npm install
 ```
-若尚未建立 Python 虛擬環境，請建立 `.venv` 並安裝後端相依套件（`fastapi`, `uvicorn`, `edge-tts`, `httpx`, `mutagen`, `pymupdf`, `python-docx`, `youtube-transcript-api`, `python-multipart`）。
+若尚未建立 Python 虛擬環境，請建立 `.venv` 後安裝後端相依套件：
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\pip install -r requirements.txt
+```
 
 #### 3. 啟動製片工作台
 - **Windows 一鍵啟動**：直接雙擊專案根目錄的 `start-workbench.bat`
@@ -90,7 +99,11 @@ npx remotion render src/index.ts DemoEpisode out/demo-clean.mp4 --props="{\"show
    - **3-Tier TTS Pipeline**: Supports `Microsoft Edge TTS` (keyless), `Intranet OpenAI-compatible TTS API` (`/v1/audio/speech`), and automatic fallback to offline `Windows SAPI5` voices for air-gapped environments.
 4. **3 Built-in Themes & Zero-Token Local Rendering**
    - Includes `amber`, `cyber`, and `emerald` themes with dynamic chapter badges, highlighted kinetic subtitles, and UI sound effects.
-   - Exports standard MP4s (`high` / `balanced` / `compact` quality presets), clean subtitle-free MP4s for external NLEs, and `.srt` subtitle files—all rendered locally via Remotion + Chromium.
+   - Exports standard MP4s (`high` / `balanced` / `compact` / `h265` quality presets), clean subtitle-free MP4s for external NLEs, and `.srt` subtitle files—all rendered locally via Remotion + Chromium.
+     - `high`: H.264 CRF 18 at 1080p — largest files, best player compatibility.
+     - `balanced`: H.264 CRF 24 at 1080p — recommended default.
+     - `compact`: H.264 CRF 26 downscaled to 720p — smallest files for upload caps.
+     - `h265`: H.265 (`--codec=h265`) CRF 22 at 1080p — roughly 40% smaller at similar visual quality; older players and NLEs (e.g. CapCut) handle HEVC poorly, so pick one of the first three for post-production.
 
 ### 🚀 Quick Start
 
@@ -104,7 +117,13 @@ git clone https://github.com/yukaiboy/tech-explainer-studio.git
 cd tech-explainer-studio
 npm install
 ```
-Create a Python `.venv` and install backend dependencies (`fastapi`, `uvicorn`, `edge-tts`, `httpx`, `mutagen`, `pymupdf`, `python-docx`, `youtube-transcript-api`, `python-multipart`).
+Create a Python `.venv` and install the backend dependencies:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
 
 #### 3. Launch the Workbench
 - **Windows**: Double-click `start-workbench.bat`

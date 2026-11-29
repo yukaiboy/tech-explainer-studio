@@ -241,7 +241,7 @@ class ReviseEpisodeBody(BaseModel):
 
 class RenderEpisodeBody(BaseModel):
     variant: str = "full"  # "full" | "clean"
-    qualityPreset: str = "high"  # "high" | "balanced" | "compact"
+    qualityPreset: str = "high"  # "high" | "balanced" | "compact" | "h265"
     themeName: str = "amber"
     channelName: str = "YuKai AI影片"
     enableVoiceover: bool = True
@@ -871,15 +871,31 @@ def _find_output_file(fname: str) -> str:
     return os.path.join(get_active_out_dir(), fname)
 
 
-def _inspect_outputs(episode_id: str) -> dict[str, Any]:
-    full_mp4 = _find_output_file(f"{episode_id}.mp4")
-    # 向下相容舊檔名 demo-episode.mp4
-    if episode_id == "demo-agent" and not os.path.exists(full_mp4):
-        alt = _find_output_file("demo-episode.mp4")
-        if os.path.exists(alt):
-            full_mp4 = alt
+def _find_latest_output(episode_id: str, is_clean: bool) -> str:
+    """永遠以使用者目前設定的輸出目錄為準，優先回傳最新渲染的含畫質/時間戳檔名，並向下相容舊檔名"""
+    active_dir = get_active_out_dir()
+    prefix = f"{episode_id}-clean_" if is_clean else f"{episode_id}_"
+    legacy_name = f"{episode_id}-clean.mp4" if is_clean else f"{episode_id}.mp4"
 
-    clean_mp4 = _find_output_file(f"{episode_id}-clean.mp4")
+    candidates: list[str] = []
+    if os.path.isdir(active_dir):
+        for name in os.listdir(active_dir):
+            if not name.lower().endswith(".mp4"):
+                continue
+            if name.startswith(prefix) or name == legacy_name:
+                candidates.append(os.path.join(active_dir, name))
+            elif not is_clean and episode_id == "demo-agent" and name == "demo-episode.mp4":
+                candidates.append(os.path.join(active_dir, name))
+
+    if candidates:
+        candidates.sort(key=lambda p: os.path.getmtime(p), reverse=True)
+        return candidates[0]
+    return os.path.join(active_dir, legacy_name)
+
+
+def _inspect_outputs(episode_id: str) -> dict[str, Any]:
+    full_mp4 = _find_latest_output(episode_id, is_clean=False)
+    clean_mp4 = _find_latest_output(episode_id, is_clean=True)
     srt_file = _find_output_file(f"{episode_id}.srt")
 
     return {
@@ -1461,7 +1477,20 @@ async def api_render_episode(
     sync_episode_registry(PROJECT_ROOT)
     comp_id = to_composition_id(episode_id)
     is_clean = body.variant == "clean"
-    out_name = f"{episode_id}-clean.mp4" if is_clean else f"{episode_id}.mp4"
+    preset = body.qualityPreset if body.qualityPreset in ("high", "balanced", "compact", "h265") else "high"
+    quality_tag_map = {
+        "high": "1080p",
+        "balanced": "1080p-lite",
+        "compact": "720p",
+        "h265": "h265",
+    }
+    quality_tag = quality_tag_map[preset]
+    ts = time.strftime("%Y%m%d-%H%M%S")
+    out_name = (
+        f"{episode_id}-clean_{quality_tag}_{ts}.mp4"
+        if is_clean
+        else f"{episode_id}_{quality_tag}_{ts}.mp4"
+    )
     active_out = get_active_out_dir()
     os.makedirs(active_out, exist_ok=True)
     out_abs = os.path.join(active_out, out_name)
@@ -1486,14 +1515,15 @@ async def api_render_episode(
         f"--props={json.dumps(props, ensure_ascii=False)}",
     ]
 
-    # 依畫質／壓縮預設附加 H.264 CRF、JPEG 品質與解析度縮放參數
+    # 依畫質／壓縮預設附加 H.264/H.265 CRF、JPEG 品質與解析度縮放參數
     # 注意：1920x1080 縮放至 1280x720 必須傳入 IEEE-754 雙精度 2/3 (0.6666666666666666)，
     # 否則 0.6666667 * 1080 = 720.0000359999999 會觸發 Remotion stitchFramesToVideo 非整數高度錯誤
-    preset = body.qualityPreset if body.qualityPreset in ("high", "balanced", "compact") else "high"
     if preset == "balanced":
         cmd.extend(["--crf=24", "--jpeg-quality=85"])
     elif preset == "compact":
         cmd.extend(["--crf=26", "--jpeg-quality=80", "--scale=0.6666666666666666"])
+    elif preset == "h265":
+        cmd.extend(["--codec=h265", "--crf=22", "--jpeg-quality=85"])
     else:
         cmd.extend(["--crf=18"])
 

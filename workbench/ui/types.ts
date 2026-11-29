@@ -45,7 +45,7 @@ export interface JobRecord {
   createdAt: number;
 }
 
-export type RenderQualityPreset = 'high' | 'balanced' | 'compact';
+export type RenderQualityPreset = 'high' | 'balanced' | 'compact' | 'h265';
 
 export interface RenderTask {
   renderId: string;
