@@ -20,11 +20,15 @@ import subprocess
 import sys
 import time
 import uuid
+import warnings
 from typing import Any
+
+# 略過未安裝 PySocks 時 urllib3 的例行提示警告，保持啟動終端機畫面乾淨
+warnings.filterwarnings("ignore", message=".*SOCKS support in urllib3.*")
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -1585,6 +1589,17 @@ async def api_open_path(body: OpenPathBody) -> dict[str, Any]:
         "opened": abs_target,
         "inAgentSandbox": in_agent_sandbox,
     }
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+async def api_favicon() -> Response:
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+        '<rect width="64" height="64" rx="14" fill="#ff9800"/>'
+        '<polygon points="25,18 49,32 25,46" fill="#111111"/>'
+        '</svg>'
+    )
+    return Response(content=svg, media_type="image/svg+xml")
 
 
 # 若已執行 npm run workbench:build，直接由 Port 4321 提供完整單頁 Web 工作台靜態資源
