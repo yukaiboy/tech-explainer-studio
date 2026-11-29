@@ -23,6 +23,8 @@ function toIdentifier(episodeId, index) {
   return `${clean || `ep${index}`}TimelineJson`;
 }
 
+fs.mkdirSync(episodesDir, { recursive: true });
+
 const files = fs
   .readdirSync(episodesDir)
   .filter((f) => f.endsWith('-timeline.json'))

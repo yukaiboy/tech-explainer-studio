@@ -4,6 +4,7 @@ import {
   Cpu,
   Eye,
   EyeOff,
+  FolderOpen,
   Loader2,
   RefreshCw,
   Volume2,
@@ -32,8 +33,14 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
   onClose,
   onSaved,
 }) => {
-  const [activeTab, setActiveTab] = useState<'llm' | 'tts'>('llm');
-  const [cfg, setCfg] = useState<AiEngineConfig>({ ...initialConfig });
+  const [activeTab, setActiveTab] = useState<'llm' | 'tts' | 'output'>('llm');
+  const [cfg, setCfg] = useState<AiEngineConfig>({
+    defaultChannelName: 'YuKai AI影片',
+    outputDir: 'out',
+    ...initialConfig,
+  });
+  const [resolvedOutPath, setResolvedOutPath] = useState('');
+  const [pickingFolder, setPickingFolder] = useState(false);
   const [showKey, setShowKey] = useState(false);
   const [localModels, setLocalModels] = useState<string[]>([]);
   const [sapiVoices, setSapiVoices] = useState<SapiVoiceInfo[]>([]);
@@ -49,7 +56,50 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
         if (data?.voices) setSapiVoices(data.voices);
       })
       .catch(() => {});
+
+    fetch('/api/ai-config')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.resolvedOutputDir) setResolvedOutPath(data.resolvedOutputDir);
+      })
+      .catch(() => {});
   }, []);
+
+  const handlePickFolder = async () => {
+    setPickingFolder(true);
+    setStatusMsg(null);
+    try {
+      const r = await fetch('/api/pick-folder', { method: 'POST' });
+      const data = await r.json();
+      if (data?.ok && data.path) {
+        setCfg((prev) => ({ ...prev, outputDir: data.path }));
+        setResolvedOutPath(data.path);
+        setStatusMsg({ ok: true, text: `📂 已選取輸出路徑：${data.path}` });
+      } else if (data?.message) {
+        setStatusMsg({ ok: false, text: `⚠️ ${data.message}` });
+      }
+    } catch (err: any) {
+      setStatusMsg({ ok: false, text: `❌ 開啟資料夾選擇器失敗：${err?.message || err}` });
+    } finally {
+      setPickingFolder(false);
+    }
+  };
+
+  const handleOpenCurrentOutputFolder = async () => {
+    try {
+      const r = await fetch('/api/open-path', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ target: 'out' }),
+      });
+      const data = await r.json();
+      if (data?.opened) {
+        setStatusMsg({ ok: true, text: `📂 已在檔案總管開啟：${data.opened}` });
+      }
+    } catch (err: any) {
+      setStatusMsg({ ok: false, text: `❌ 開啟資料夾失敗：${err?.message || err}` });
+    }
+  };
 
   const setProvider = (p: AiProviderType) => {
     setCfg((prev) => ({ ...prev, provider: p }));
@@ -145,7 +195,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
 
   return (
     <div className="wb-modal-backdrop" onClick={onClose}>
-      <div className="wb-modal" style={{ width: 'min(700px, 94vw)' }} onClick={(e) => e.stopPropagation()}>
+      <div className="wb-modal" style={{ width: 'min(740px, 95vw)' }} onClick={(e) => e.stopPropagation()}>
         <div
           style={{
             padding: '14px 20px',
@@ -157,18 +207,19 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
           }}
         >
           <div style={{ fontWeight: 800, fontSize: 16 }}>
-            ⚙️ AI 劇本與語音引擎設定（支援純內網／離線）
+            ⚙️ 工作台全域設定（AI / 語音 / 品牌角標與輸出路徑）
           </div>
           <button className="wb-btn" onClick={onClose}>
             <X size={16} />
           </button>
         </div>
 
-        {/* 雙頁籤切換：LLM 劇本引擎 vs TTS 語音引擎 */}
+        {/* 三頁籤切換：LLM 劇本引擎 / TTS 語音引擎 / 品牌角標與輸出路徑 */}
         <div
           style={{
             display: 'flex',
-            gap: 8,
+            gap: 6,
+            flexWrap: 'wrap',
             padding: '12px 20px 0',
             borderBottom: '1px solid var(--border-subtle)',
           }}
@@ -180,7 +231,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
               setStatusMsg(null);
             }}
             style={{
-              padding: '8px 14px',
+              padding: '8px 13px',
               border: 'none',
               borderBottom: activeTab === 'llm' ? '2px solid var(--accent)' : '2px solid transparent',
               background: 'transparent',
@@ -199,7 +250,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
               setStatusMsg(null);
             }}
             style={{
-              padding: '8px 14px',
+              padding: '8px 13px',
               border: 'none',
               borderBottom: activeTab === 'tts' ? '2px solid var(--accent)' : '2px solid transparent',
               background: 'transparent',
@@ -209,7 +260,26 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
               cursor: 'pointer',
             }}
           >
-            🎙️ 語音合成引擎 (TTS · 內網 / 離線備援)
+            🎙️ 語音合成引擎 (TTS)
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('output');
+              setStatusMsg(null);
+            }}
+            style={{
+              padding: '8px 13px',
+              border: 'none',
+              borderBottom: activeTab === 'output' ? '2px solid var(--accent)' : '2px solid transparent',
+              background: 'transparent',
+              color: activeTab === 'output' ? 'var(--accent-bright)' : 'var(--text-muted)',
+              fontWeight: 700,
+              fontSize: 13.5,
+              cursor: 'pointer',
+            }}
+          >
+            🎬 影片角標與輸出路徑
           </button>
         </div>
 
@@ -501,7 +571,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                 </div>
               )}
             </>
-          ) : (
+          ) : activeTab === 'tts' ? (
             /* TTS 語音合成引擎頁籤 */
             <>
               <div style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.55 }}>
@@ -708,6 +778,124 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                 )}
               </div>
             </>
+          ) : (
+            /* 第三頁籤：影片右上角品牌角標與產出檔案路徑 */
+            <>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.55 }}>
+                設定全域預設的「影片右上角品牌／頻道名稱」與「MP4／SRT 產出儲存資料夾」，儲存後將自動套用至所有新建與匯出任務。
+              </div>
+
+              {/* 1. 影片右上角預設品牌／頻道角標名稱 */}
+              <div
+                style={{
+                  padding: 15,
+                  borderRadius: 12,
+                  background: 'rgba(0,0,0,0.28)',
+                  border: '1px solid var(--border-subtle)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 11,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <label style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text-primary)' }}>
+                    🏷️ 影片右上角預設品牌／頻道名稱
+                  </label>
+
+                  {/* 即時膠囊外觀預覽 */}
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '4px 12px',
+                      borderRadius: 999,
+                      background: 'linear-gradient(135deg, #ff9800, #f57c00)',
+                      color: '#140c05',
+                      fontSize: 12,
+                      fontWeight: 800,
+                      boxShadow: '0 2px 12px rgba(255,152,0,0.32)',
+                    }}
+                  >
+                    ✦ {(cfg.defaultChannelName ?? '').trim() || '（未填寫）'}
+                  </span>
+                </div>
+
+                <input
+                  className="wb-input"
+                  value={cfg.defaultChannelName ?? ''}
+                  onChange={(e) => setCfg({ ...cfg, defaultChannelName: e.target.value })}
+                  placeholder="例如：YuKai AI影片、智慧產線戰情室、技術研發中心..."
+                />
+                <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                  此名稱會顯示於 16:9 影片畫面右上角的膠囊浮水印中（單一影片內仍可個別開關或覆寫）。
+                </div>
+              </div>
+
+              {/* 2. MP4 與 SRT 產出檔案儲存路徑 */}
+              <div
+                style={{
+                  padding: 15,
+                  borderRadius: 12,
+                  background: 'rgba(0,0,0,0.28)',
+                  border: '1px solid var(--border-subtle)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 11,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <label style={{ fontSize: 13.5, fontWeight: 800, color: 'var(--text-primary)' }}>
+                    📂 產出影片 (MP4) 與字幕 (SRT) 儲存路徑
+                  </label>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <button
+                      type="button"
+                      className="wb-pill"
+                      onClick={() => setCfg({ ...cfg, outputDir: 'out' })}
+                    >
+                      重設預設 (out)
+                    </button>
+                    <button
+                      type="button"
+                      className="wb-pill"
+                      onClick={handleOpenCurrentOutputFolder}
+                    >
+                      <FolderOpen size={12} /> 開啟目前資料夾
+                    </button>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input
+                    className="wb-input"
+                    style={{ fontFamily: 'var(--font-mono)', fontSize: 13 }}
+                    value={cfg.outputDir ?? 'out'}
+                    onChange={(e) => setCfg({ ...cfg, outputDir: e.target.value })}
+                    placeholder="例如：out 或 D:\Videos\TechExplainer"
+                  />
+                  <button
+                    type="button"
+                    className="wb-btn"
+                    style={{ whiteSpace: 'nowrap' }}
+                    onClick={handlePickFolder}
+                    disabled={pickingFolder}
+                  >
+                    {pickingFolder ? <Loader2 size={15} className="spin" /> : <FolderOpen size={15} />}
+                    瀏覽選擇...
+                  </button>
+                </div>
+
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                  支援專案相對路徑（預設 <code>out</code>）或電腦任意磁碟絕對路徑（如 <code>D:\Videos</code>）；若資料夾不存在，儲存時會自動建立。
+                  {resolvedOutPath && (
+                    <div style={{ marginTop: 4, color: 'var(--accent-bright)', fontFamily: 'var(--font-mono)', fontSize: 11.5 }}>
+                      目前實際路徑：{resolvedOutPath}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </>
           )}
 
           {statusMsg && (
@@ -740,7 +928,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
               {testing ? <Loader2 size={15} className="spin" /> : <Volume2 size={15} />}
               {testing ? '正在合成試聽...' : '試聽語音合成'}
             </button>
-          ) : cfg.provider !== 'antigravity' ? (
+          ) : activeTab === 'llm' && cfg.provider !== 'antigravity' ? (
             <button className="wb-btn" onClick={handleTest} disabled={testing}>
               {testing ? <Loader2 size={15} className="spin" /> : <Wifi size={15} />}
               {testing ? '測試連線中...' : '測試模型連線'}

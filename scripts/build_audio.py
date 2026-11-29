@@ -582,7 +582,12 @@ async def build_episode(
     with open(timeline_out, "w", encoding="utf-8") as f:
         json.dump(timeline, f, ensure_ascii=False, indent=2)
 
-    out_dir = os.path.join(project_root, "out")
+    raw_out_dir = str(tts_settings.get("outputDir") or "out").strip() or "out"
+    out_dir = (
+        os.path.normpath(raw_out_dir)
+        if os.path.isabs(raw_out_dir)
+        else os.path.normpath(os.path.join(project_root, raw_out_dir))
+    )
     os.makedirs(out_dir, exist_ok=True)
     srt_out = os.path.join(out_dir, f"{episode_id}.srt")
     with open(srt_out, "w", encoding="utf-8") as f:

@@ -64,6 +64,12 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   const [channelName, setChannelName] = useState<string>(
     detail.job?.channelName || defaultChannelName || 'YuKai AI影片'
   );
+
+  useEffect(() => {
+    if (typeof defaultChannelName === 'string' && !detail.job?.channelName) {
+      setChannelName(defaultChannelName);
+    }
+  }, [defaultChannelName, detail.job?.channelName]);
   const [showSubtitles, setShowSubtitles] = useState(true);
   const [showBranding, setShowBranding] = useState(true);
   const [enableVoiceover, setEnableVoiceover] = useState(true);
@@ -145,13 +151,13 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   );
 
   useEffect(() => {
-    if (!isVisualDirty || isAudioDirty || !draftScript) return;
+    if (!isVisualDirty || !draftScript) return;
     const seqSnapshot = visualEditSeqRef.current;
     const timer = setTimeout(() => {
       flushVisualSave(draftScript, seqSnapshot);
     }, 900);
     return () => clearTimeout(timer);
-  }, [isVisualDirty, isAudioDirty, draftScript, flushVisualSave]);
+  }, [isVisualDirty, draftScript, flushVisualSave]);
 
   // 錄音讀秒計時
   useEffect(() => {
@@ -183,6 +189,77 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
     nextBeats[index] = { ...nextBeats[index], ...patch };
     setDraftScript({ ...draftScript, beats: nextBeats });
     setIsVisualDirty(true);
+
+    // 編輯任一幕的投影片或字幕時，自動將右側預覽跳轉至該幕展開處，確保立即看見修改結果
+    const beatId = nextBeats[index]?.id;
+    const compiled = detail.timeline?.beats.find((b) => b.id === beatId);
+    if (compiled && playerRef.current) {
+      const curFrame = playerRef.current.getCurrentFrame?.() ?? -1;
+      const inRange =
+        curFrame >= compiled.startFrame + 12 &&
+        curFrame <= compiled.startFrame + Math.max(15, compiled.durationInFrames - 10);
+      if (!inRange) {
+        playerRef.current.seekTo(
+          compiled.startFrame + Math.min(40, Math.max(12, Math.floor(compiled.durationInFrames * 0.45)))
+        );
+      }
+    }
+  };
+
+  /** 0 Token 一鍵將該幕最新「口播台詞」同步拆分至雙行字幕，並更新投影片主文字欄位 */
+  const handleSyncNarrationToSlide = (beatIdx: number) => {
+    if (!draftScript) return;
+    const beat = draftScript.beats[beatIdx];
+    const clean = (beat.narration || '').trim();
+    if (!clean) return;
+
+    const clauses = clean
+      .split(/[，。！？；：]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    let nextSubs: string[];
+    if (clean.length <= 22) {
+      nextSubs = [clean];
+    } else if (clauses.length >= 2) {
+      const mid = Math.ceil(clauses.length / 2);
+      nextSubs = [clauses.slice(0, mid).join('，'), clauses.slice(mid).join('，')];
+    } else {
+      const half = Math.ceil(clean.length / 2);
+      nextSubs = [clean.slice(0, half), clean.slice(half)];
+    }
+
+    const mainHeadline = clauses[0] || clean.slice(0, 22);
+    const subText = clauses.slice(1).join('，') || '';
+    const anyVis = { ...(beat.visual as Record<string, any>) };
+
+    if ('quote' in anyVis) {
+      anyVis.quote = clean;
+      if ('author' in anyVis && subText) anyVis.author = subText.slice(0, 24);
+    } else if ('headline' in anyVis) {
+      anyVis.headline = mainHeadline;
+      if ('subheadline' in anyVis) anyVis.subheadline = subText;
+    } else if ('heading' in anyVis) {
+      anyVis.heading = mainHeadline;
+    } else if ('title' in anyVis) {
+      anyVis.title = mainHeadline;
+      if ('subtitle' in anyVis) anyVis.subtitle = subText;
+    } else if ('pageTitle' in anyVis) {
+      anyVis.pageTitle = mainHeadline;
+    } else if ('appTitle' in anyVis) {
+      anyVis.appTitle = mainHeadline;
+    } else if ('centerTitle' in anyVis) {
+      anyVis.centerTitle = mainHeadline;
+    } else if ('rootTitle' in anyVis) {
+      anyVis.rootTitle = mainHeadline;
+    } else if ('effectTitle' in anyVis) {
+      anyVis.effectTitle = mainHeadline;
+    }
+
+    updateBeatVisualField(beatIdx, {
+      visual: anyVis as VisualBlockSpec,
+      subtitleLines: nextSubs,
+    });
+    showToast('🔄 已將台詞同步帶入此幕「投影片標題／金句」與「底部雙行字幕」！');
   };
 
   const handleSelectVisualType = (beatIdx: number, newType: VisualBlockType) => {
@@ -817,26 +894,51 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                   </span>
                 </div>
 
-                {/* 口播旁白編輯框 */}
-                <textarea
-                  className="wb-textarea"
-                  rows={2}
-                  value={beat.narration}
-                  onChange={(e) => updateBeatAudioField(idx, { narration: e.target.value })}
-                  style={{ fontSize: 13.5, lineHeight: 1.55, padding: '8px 10px' }}
-                />
+                {/* 口播旁白編輯框（清楚標示用途並提供一鍵同步至投影片＆字幕） */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <span style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 600 }}>
+                      🎙️ 口播旁白台詞（決定配音念法，改完請點上方「儲存並重算語音」）
+                    </span>
+                    <button
+                      type="button"
+                      className="wb-pill"
+                      style={{ padding: '2px 9px', fontSize: 11 }}
+                      onClick={() => handleSyncNarrationToSlide(idx)}
+                      title="將上方旁白文字一鍵帶入下方的投影片畫面與底部字幕（0 Token）"
+                    >
+                      ⤵ 同步台詞至投影片與字幕
+                    </button>
+                  </div>
+                  <textarea
+                    className="wb-textarea"
+                    rows={2}
+                    value={beat.narration}
+                    onChange={(e) => updateBeatAudioField(idx, { narration: e.target.value })}
+                    style={{ fontSize: 13.5, lineHeight: 1.55, padding: '8px 10px' }}
+                  />
+                </div>
 
-                {/* 編輯畫面文字與結構（表單為主 ＋ JSON 進階） */}
-                <details>
+                {/* 編輯畫面文字與結構（表單為主 ＋ JSON 進階，第 1 幕預設展開避免找不到） */}
+                <details open={idx === 0}>
                   <summary
                     onClick={() => {
                       if (compiled && playerRef.current) {
                         playerRef.current.seekTo(compiled.startFrame + 35);
                       }
                     }}
-                    style={{ fontSize: 12, color: 'var(--accent-bright)', cursor: 'pointer', fontWeight: 600 }}
+                    style={{
+                      fontSize: 12.5,
+                      color: 'var(--accent-bright)',
+                      cursor: 'pointer',
+                      fontWeight: 700,
+                      padding: '6px 10px',
+                      borderRadius: 8,
+                      background: 'rgba(255, 152, 0, 0.08)',
+                      border: '1px solid rgba(255, 167, 38, 0.22)',
+                    }}
                   >
-                    🎨 編輯畫面文字與圖表資料（{CATALOG_BY_TYPE[beat.visual.type]?.label || beat.visual.type}）
+                    🎨 編輯投影片畫面文字與圖表資料（{CATALOG_BY_TYPE[beat.visual.type]?.label || beat.visual.type}）
                   </summary>
                   <VisualBlockEditor
                     visual={beat.visual}
@@ -1115,10 +1217,11 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
             <button
               className="wb-btn"
               style={{ padding: '6px 11px', fontSize: 12.5 }}
-              onClick={() => handleOpenFolder(detail.outputs.fullMp4Rel || 'out')}
+              onClick={() => handleOpenFolder('out')}
+              title="在檔案總管開啟設定的產出儲存資料夾"
             >
               <FolderOpen size={14} />
-              開啟 out 資料夾
+              開啟輸出資料夾
             </button>
           </div>
 
@@ -1228,11 +1331,13 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                   <div
                     style={{
                       fontSize: 11.5,
-                      color: 'var(--text-muted)',
+                      color: r.status === 'failed' ? '#fca5a5' : 'var(--text-muted)',
                       fontFamily: 'var(--font-mono)',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                      whiteSpace: 'nowrap',
+                      overflow: r.status === 'failed' ? 'auto' : 'hidden',
+                      textOverflow: r.status === 'failed' ? 'clip' : 'ellipsis',
+                      whiteSpace: r.status === 'failed' ? 'pre-wrap' : 'nowrap',
+                      maxHeight: r.status === 'failed' ? 110 : undefined,
+                      lineHeight: 1.45,
                     }}
                   >
                     {r.error || r.lastLine}

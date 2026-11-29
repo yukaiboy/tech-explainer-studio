@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Film, Loader2, Plus, Settings, UploadCloud, Video } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Film, Loader2, Plus, Settings, Trash2, UploadCloud, Video } from 'lucide-react';
 import {
   AiEngineConfig,
   EpisodeDetailResponse,
@@ -36,6 +36,8 @@ function loadInitialPrefs(): WorkbenchPreferences {
   return DEFAULT_PREFS;
 }
 
+const BUILTIN_DEMO_IDS = new Set(['demo-agent', 'skill-store', 'slides-rescue']);
+
 export const App: React.FC = () => {
   const [prefs, setPrefs] = useState<WorkbenchPreferences>(loadInitialPrefs);
   const [sources, setSources] = useState<StagedSource[]>([]);
@@ -47,6 +49,9 @@ export const App: React.FC = () => {
   const [aiConfig, setAiConfig] = useState<AiEngineConfig | null>(null);
   const [showAiModal, setShowAiModal] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
+  const [confirmDeleteEp, setConfirmDeleteEp] = useState<EpisodeSummaryItem | null>(null);
+  const [deletingEpId, setDeletingEpId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState('');
 
   const handlePrefsChange = (next: WorkbenchPreferences) => {
     setPrefs(next);
@@ -70,7 +75,12 @@ export const App: React.FC = () => {
       }
       if (rAi.ok) {
         const aiData = await rAi.json();
-        if (aiData.config) setAiConfig(aiData.config);
+        if (aiData.config) {
+          setAiConfig(aiData.config);
+          if (aiData.config.defaultChannelName) {
+            setPrefs((prev) => ({ ...prev, channelName: aiData.config.defaultChannelName }));
+          }
+        }
       }
     } catch {
       setAgyConnected(false);
@@ -232,6 +242,30 @@ export const App: React.FC = () => {
     if (r.ok) setSources([]);
   };
 
+  const handleConfirmDeleteEpisode = async () => {
+    if (!confirmDeleteEp) return;
+    const targetId = confirmDeleteEp.episodeId;
+    setDeletingEpId(targetId);
+    setDeleteError('');
+    try {
+      const r = await fetch(`/api/episodes/${targetId}`, { method: 'DELETE' });
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}));
+        throw new Error(err.detail || '刪除單集失敗');
+      }
+      const data = await r.json();
+      setEpisodes(data.episodes || []);
+      if (activeEpisodeId === targetId) {
+        setActiveEpisodeId(null);
+      }
+      setConfirmDeleteEp(null);
+    } catch (err: any) {
+      setDeleteError(err?.message || '刪除單集失敗');
+    } finally {
+      setDeletingEpId(null);
+    }
+  };
+
   const handleSubmitJob = async (prompt: string, customEpisodeId: string) => {
     const enabledIds = sources.filter((s) => s.enabled).map((s) => s.id);
     const r = await fetch('/api/jobs', {
@@ -322,14 +356,23 @@ export const App: React.FC = () => {
             const isRunning = ep.job?.runState === 'RUN_STATE_RUNNING';
             const isRendering = ep.activeRenders && ep.activeRenders.length > 0;
             const selected = activeEpisodeId === ep.episodeId;
+            const isDemo = BUILTIN_DEMO_IDS.has(ep.episodeId);
 
             return (
-              <button
+              <div
                 key={ep.episodeId}
+                role="button"
+                tabIndex={0}
                 className={`wb-ep-item ${selected ? 'active' : ''}`}
                 onClick={() => setActiveEpisodeId(ep.episodeId)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setActiveEpisodeId(ep.episodeId);
+                  }
+                }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 4 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 5 }}>
                   {isRunning || isRendering ? (
                     <Loader2 size={13} className="spin" style={{ color: 'var(--accent-bright)', flexShrink: 0 }} />
                   ) : ep.outputs.fullMp4 ? (
@@ -350,17 +393,45 @@ export const App: React.FC = () => {
                   >
                     {ep.title}
                   </span>
+                  <button
+                    type="button"
+                    className="wb-ep-del-btn"
+                    title={`刪除單集 ${ep.episodeId}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setDeleteError('');
+                      setConfirmDeleteEp(ep);
+                    }}
+                  >
+                    <Trash2 size={13} />
+                  </button>
                 </div>
 
                 <div
                   style={{
                     display: 'flex',
                     justifyContent: 'space-between',
+                    alignItems: 'center',
                     fontSize: 11.5,
                     color: 'var(--text-muted)',
                   }}
                 >
-                  <span>{ep.episodeId}</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                    <span>{ep.episodeId}</span>
+                    {isDemo && (
+                      <span
+                        style={{
+                          fontSize: 10,
+                          padding: '0px 5px',
+                          borderRadius: 4,
+                          background: 'rgba(255,255,255,0.06)',
+                          color: 'var(--text-muted)',
+                        }}
+                      >
+                        範例
+                      </span>
+                    )}
+                  </span>
                   <span>
                     {isRunning
                       ? 'AI 製片中...'
@@ -371,7 +442,7 @@ export const App: React.FC = () => {
                           : '待編譯'}
                   </span>
                 </div>
-              </button>
+              </div>
             );
           })}
         </div>
@@ -470,8 +541,117 @@ export const App: React.FC = () => {
           initialConfig={aiConfig}
           agyConnected={agyConnected}
           onClose={() => setShowAiModal(false)}
-          onSaved={(next) => setAiConfig(next)}
+          onSaved={(next) => {
+            setAiConfig(next);
+            if (typeof next.defaultChannelName === 'string') {
+              handlePrefsChange({ ...prefs, channelName: next.defaultChannelName });
+            }
+            fetchEpisodes();
+            if (activeEpisodeId) {
+              fetchActiveDetail(activeEpisodeId);
+            }
+          }}
         />
+      )}
+
+      {/* 單集刪除確認視窗 */}
+      {confirmDeleteEp && (
+        <div
+          className="wb-modal-backdrop"
+          onClick={() => !deletingEpId && setConfirmDeleteEp(null)}
+        >
+          <div
+            className="wb-modal"
+            style={{ width: 'min(460px, 92vw)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                padding: '18px 22px 14px',
+                borderBottom: '1px solid var(--border-subtle)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                fontWeight: 800,
+                fontSize: 16,
+                color: '#ff8da1',
+              }}
+            >
+              <AlertTriangle size={18} style={{ color: 'var(--danger)' }} />
+              確定要刪除此單集作品嗎？
+            </div>
+
+            <div style={{ padding: '18px 22px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div
+                style={{
+                  padding: '11px 14px',
+                  borderRadius: 10,
+                  background: 'rgba(255,255,255,0.035)',
+                  border: '1px solid var(--border-subtle)',
+                }}
+              >
+                <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--text-primary)' }}>
+                  {confirmDeleteEp.title}
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4, fontFamily: 'var(--font-mono)' }}>
+                  ID: {confirmDeleteEp.episodeId}
+                </div>
+              </div>
+
+              <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+                將一併移除此單集的劇本 JSON、時間軸、配音音檔（<code>public/audio/{confirmDeleteEp.episodeId}</code>）與已匯出的 MP4／SRT 檔案，刪除後無法復原。
+              </div>
+
+              {deleteError && (
+                <div
+                  style={{
+                    padding: '8px 12px',
+                    borderRadius: 8,
+                    background: 'var(--danger-soft)',
+                    color: '#ff8da1',
+                    fontSize: 12.5,
+                  }}
+                >
+                  {deleteError}
+                </div>
+              )}
+            </div>
+
+            <div
+              style={{
+                padding: '14px 22px',
+                borderTop: '1px solid var(--border-subtle)',
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: 10,
+              }}
+            >
+              <button
+                type="button"
+                className="wb-btn"
+                disabled={!!deletingEpId}
+                onClick={() => setConfirmDeleteEp(null)}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                className="wb-btn"
+                disabled={!!deletingEpId}
+                onClick={handleConfirmDeleteEpisode}
+                style={{
+                  background: 'var(--danger)',
+                  borderColor: 'var(--danger)',
+                  color: '#180609',
+                  fontWeight: 800,
+                }}
+              >
+                {deletingEpId ? <Loader2 size={15} className="spin" /> : <Trash2 size={15} />}
+                {deletingEpId ? '刪除清理中...' : '確認永久刪除'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -128,6 +128,7 @@ body {
 }
 
 .wb-ep-item {
+  position: relative;
   padding: 10px 12px;
   border-radius: 10px;
   border: 1px solid transparent;
@@ -136,6 +137,7 @@ body {
   transition: all 0.15s ease;
   text-align: left;
   color: inherit;
+  width: 100%;
 }
 .wb-ep-item:hover {
   background: var(--bg-card-hover);
@@ -144,6 +146,101 @@ body {
 .wb-ep-item.active {
   background: var(--accent-soft);
   border-color: var(--border-accent);
+}
+
+.wb-ep-del-btn {
+  opacity: 0;
+  padding: 4px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: all 0.14s ease;
+}
+.wb-ep-item:hover .wb-ep-del-btn,
+.wb-ep-item.active .wb-ep-del-btn {
+  opacity: 0.72;
+}
+.wb-ep-del-btn:hover {
+  opacity: 1 !important;
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: rgba(255, 92, 119, 0.35);
+}
+
+/* 新建頁面分段選擇器與規格小卡 */
+.wb-spec-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 840px) {
+  .wb-spec-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.wb-spec-card {
+  background: rgba(255, 255, 255, 0.022);
+  border: 1px solid rgba(255, 180, 90, 0.12);
+  border-radius: 13px;
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wb-spec-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+}
+
+.wb-seg-row {
+  display: grid;
+  gap: 6px;
+  background: rgba(8, 6, 4, 0.58);
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.wb-seg-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 7px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: all 0.14s ease;
+}
+.wb-seg-btn:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.04);
+}
+.wb-seg-btn.selected {
+  background: linear-gradient(135deg, rgba(255, 152, 0, 0.24), rgba(255, 152, 0, 0.11));
+  border-color: var(--border-accent);
+  color: var(--accent-bright);
+  font-weight: 700;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
 }
 
 .wb-main {

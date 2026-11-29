@@ -38,33 +38,24 @@ __pycache__/
 .mypy_cache/
 
 # =========================================================
-# 4. 方案 A：個人產出影片、配音音檔、劇本與自動註冊表（僅保留內建範例）
+# 4. 個人產出影片、配音音檔、單集劇本與自動註冊表（一律本機忽略）
 # =========================================================
 out/
 *.mp4
 *.srt
 
-# 預設忽略所有新增單集的語音資料夾，僅保留內建範例音檔
+# 忽略所有單集的語音資料夾與音檔（僅保留 .gitkeep 維持目錄結構）
 public/audio/*
-!public/audio/demo-agent/
-!public/audio/skill-store/
-!public/audio/slides-rescue/
-
-# 忽略真人自錄音檔、Windows 防鎖定版本音檔與 TTS 快取中繼檔
+!public/audio/.gitkeep
 public/audio/**/custom_*
 public/audio/**/*_v*.mp3
 public/audio/*/_tts_meta.json
 public/audio/**/*.tmp
 
-# 預設忽略工作台產出的所有個人單集劇本與時間軸，僅保留內建範例單集
+# 忽略工作台所有單集劇本與時間軸 JSON（僅保留 .gitkeep 維持目錄結構）
 src/episodes/*-script.json
 src/episodes/*-timeline.json
-!src/episodes/demo-agent-script.json
-!src/episodes/demo-agent-timeline.json
-!src/episodes/skill-store-script.json
-!src/episodes/skill-store-timeline.json
-!src/episodes/slides-rescue-script.json
-!src/episodes/slides-rescue-timeline.json
+!src/episodes/.gitkeep
 
 # 自動依本機現有單集同步產生的註冊檔（npm install / 啟動時會自動重建）
 src/episodes/registry.ts

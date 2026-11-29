@@ -120,6 +120,8 @@ export interface AiEngineConfig {
   ttsVoice: string;
   ttsOfflineVoice: string;
   ttsFallbackOffline: string;
+  defaultChannelName?: string;
+  outputDir?: string;
 }
 
 export type VisualStylePreset = 'mixed' | 'data' | 'arch' | 'mockup';

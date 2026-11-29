@@ -136,7 +136,19 @@ DEFAULT_AI_CONFIG: dict[str, Any] = {
     "ttsVoice": "zf_xiaoxiao",
     "ttsOfflineVoice": "",
     "ttsFallbackOffline": "true",
+    "defaultChannelName": "YuKai AI影片",
+    "outputDir": "out",
 }
+
+
+def resolve_output_dir(project_root: str, raw_dir: str | None = None) -> str:
+    """將設定中的 outputDir 解析為規範化絕對路徑（支援相對路徑如 out 或任意磁碟絕對路徑）"""
+    target = (raw_dir if raw_dir is not None else load_ai_config(project_root).get("outputDir", "out")).strip()
+    if not target:
+        target = "out"
+    if os.path.isabs(target):
+        return os.path.normpath(target)
+    return os.path.normpath(os.path.join(project_root, target))
 
 VISUAL_SPECS_CATALOG = """【52 種可用的 `visual` 積木規格（52 幕以內嚴格禁止重複使用同一種 type！）】
 1. `hero-orbit`（開場星軌）: { "type": "hero-orbit", "headline": "主標", "subheadline": "副標", "badges": [{ "text": "標籤", "icon": "zap" }, { "text": "標籤2", "icon": "wand" }] }

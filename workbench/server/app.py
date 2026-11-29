@@ -56,6 +56,7 @@ from workbench.server.llm_runner import (
     list_local_models,
     load_ai_config,
     regenerate_single_beat_visual,
+    resolve_output_dir,
     revise_script_direct,
     save_ai_config,
     test_ai_connection,
@@ -84,13 +85,34 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# 掛載成品與公開音檔目錄方便瀏覽器直接預覽下載（含 Remotion staticFile 相容路徑 /audio 與 /sfx）
-app.mount("/out", StaticFiles(directory=OUT_DIR), name="out")
+def get_active_out_dir() -> str:
+    """動態取得目前設定的影片與字幕輸出資料夾（支援專案相對路徑或磁碟任意絕對路徑）"""
+    d = resolve_output_dir(PROJECT_ROOT)
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+# 掛載公開音檔目錄方便瀏覽器直接預覽（/out 改由下方動態路由解析，以即時支援切換自訂輸出資料夾）
 app.mount("/public", StaticFiles(directory=PUBLIC_DIR), name="public")
 if os.path.isdir(os.path.join(PUBLIC_DIR, "audio")):
     app.mount("/audio", StaticFiles(directory=os.path.join(PUBLIC_DIR, "audio")), name="audio")
 if os.path.isdir(os.path.join(PUBLIC_DIR, "sfx")):
     app.mount("/sfx", StaticFiles(directory=os.path.join(PUBLIC_DIR, "sfx")), name="sfx")
+
+
+@app.get("/out/{filename}")
+async def api_serve_output_file(filename: str) -> FileResponse:
+    if os.path.basename(filename) != filename or ".." in filename:
+        raise HTTPException(status_code=400, detail="無效的檔案名稱")
+    active_out = get_active_out_dir()
+    candidate = os.path.join(active_out, filename)
+    if not os.path.isfile(candidate):
+        fallback = os.path.join(OUT_DIR, filename)
+        if os.path.isfile(fallback):
+            candidate = fallback
+        else:
+            raise HTTPException(status_code=404, detail=f"找不到輸出檔案：{filename}")
+    return FileResponse(candidate)
 
 bridge = AntigravityBridge(PROJECT_ROOT)
 
@@ -247,6 +269,8 @@ class AiConfigBody(BaseModel):
     ttsVoice: str = "zf_xiaoxiao"
     ttsOfflineVoice: str = ""
     ttsFallbackOffline: str = "true"
+    defaultChannelName: str = "YuKai AI影片"
+    outputDir: str = "out"
 
 
 # ============================================================================
@@ -274,8 +298,10 @@ async def api_bridge_register(body: BridgeRegisterBody) -> dict[str, Any]:
 
 @app.get("/api/ai-config")
 async def api_get_ai_config() -> dict[str, Any]:
+    cfg = load_ai_config(PROJECT_ROOT)
     return {
-        "config": load_ai_config(PROJECT_ROOT),
+        "config": cfg,
+        "resolvedOutputDir": resolve_output_dir(PROJECT_ROOT, cfg.get("outputDir")),
         "antigravity": await bridge.check_status(),
     }
 
@@ -283,7 +309,48 @@ async def api_get_ai_config() -> dict[str, Any]:
 @app.put("/api/ai-config")
 async def api_put_ai_config(body: AiConfigBody) -> dict[str, Any]:
     saved = save_ai_config(PROJECT_ROOT, body.model_dump())
-    return {"ok": True, "config": saved}
+    resolved = resolve_output_dir(PROJECT_ROOT, saved.get("outputDir"))
+    try:
+        os.makedirs(resolved, exist_ok=True)
+    except OSError as exc:
+        raise HTTPException(status_code=400, detail=f"無法建立指定的輸出資料夾（{resolved}）：{exc}") from exc
+    return {"ok": True, "config": saved, "resolvedOutputDir": resolved}
+
+
+@app.post("/api/pick-folder")
+async def api_pick_folder() -> dict[str, Any]:
+    """在 Windows 桌面環境開啟原生資料夾選擇對話框"""
+    if os.environ.get("ANTIGRAVITY_AGENT"):
+        return {
+            "ok": False,
+            "inAgentSandbox": True,
+            "message": "目前伺服器由 AI 沙盒啟動無法彈出視窗，請直接在輸入框貼上路徑，或改用 start-workbench.bat 啟動",
+        }
+    if os.name != "nt":
+        return {"ok": False, "message": "僅 Windows 支援原生資料夾挑選對話框，請直接輸入路徑"}
+
+    def _open_dialog() -> str:
+        ps_script = (
+            "Add-Type -AssemblyName System.Windows.Forms; "
+            "$dlg = New-Object System.Windows.Forms.FolderBrowserDialog; "
+            "$dlg.Description = '選擇 MP4 與 SRT 產出檔案儲存資料夾'; "
+            "$dlg.ShowNewFolderButton = $true; "
+            "if ($dlg.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { "
+            "[Console]::Out.Write($dlg.SelectedPath) }"
+        )
+        res = subprocess.run(
+            ["powershell", "-NoProfile", "-STA", "-Command", ps_script],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        return (res.stdout or "").strip()
+
+    chosen = await asyncio.to_thread(_open_dialog)
+    if not chosen:
+        return {"ok": False, "cancelled": True}
+    return {"ok": True, "path": chosen}
 
 
 @app.post("/api/ai-config/test")
@@ -562,8 +629,9 @@ def _build_brief_and_prompt(
         bf.write("\n".join(lines) + "\n")
 
     # 組裝發送給 Antigravity ConversationService 的精準執行提示詞
+    out_mp4_path = os.path.join(get_active_out_dir(), f"{episode_id}.mp4")
     render_step = (
-        f"4. 執行完整 MP4 渲染：`npx remotion render src/index.ts {comp_id} out/{episode_id}.mp4 "
+        f'4. 執行完整 MP4 渲染：`npx remotion render src/index.ts {comp_id} "{out_mp4_path}" '
         f'--props="{{\\"themeName\\":\\"{body.themeName}\\",\\"channelName\\":\\"{body.channelName}\\",\\"showSubtitles\\":true,\\"showBranding\\":true,\\"enableVoiceover\\":true,\\"enableSfx\\":true}}"`'
         if body.autoRenderMp4
         else "4. 本次為「先產出劇本＋語音預覽」模式：只要確認 `<episodeId>-timeline.json` 已產生且 `npm run typecheck` 通過即可結束任務，無須執行耗時的 MP4 渲染。"
@@ -586,7 +654,7 @@ def _build_brief_and_prompt(
 2. 本集完整需求與已解析來源素材包：`{brief_path}`
 {mm_notice}{url_notice}
 接著請嚴格依序完成（全程使用繁體中文台灣用語，無須詢問問題，直接自主完成）：
-1. 根據需求書撰寫高品質分鏡劇本並寫入 `d:\\Git\\tech-explainer-studio\\src\\episodes\\{episode_id}-script.json`（voice 設為 `{body.voice}`，rate 設為 `{body.rate}`；請從技能規範內建的 **27 種視覺積木** 中挑選，**同一集 27 幕內嚴格禁止重複使用任何一種 `visual.type`**！）。
+1. 根據需求書撰寫高品質分鏡劇本並寫入 `d:\\Git\\tech-explainer-studio\\src\\episodes\\{episode_id}-script.json`（voice 設為 `{body.voice}`，rate 設為 `{body.rate}`；請從技能規範內建的 **52 種視覺積木** 中挑選，**同一集 52 幕內嚴格禁止重複使用任何一種 `visual.type`**！）。
 2. 在 `d:\\Git\\tech-explainer-studio` 執行：`.\\.venv\\Scripts\\python.exe scripts/build_audio.py --script src/episodes/{episode_id}-script.json --dedup-visuals` 合成台灣繁中語音、自動檢查視覺去重並產出 `{episode_id}-timeline.json` 與 `out/{episode_id}.srt`（腳本會自動同步 `src/episodes/registry.ts`）。
 3. 執行 `npm run typecheck` 確認所有型別零錯誤（若有錯誤請立即修正）。
 {render_step}
@@ -798,24 +866,27 @@ async def api_create_job(body: CreateJobBody) -> dict[str, Any]:
 # ============================================================================
 
 
+def _find_output_file(fname: str) -> str:
+    """永遠以使用者目前設定的輸出目錄為準，避免切換目錄後誤抓舊 out 資料夾內的歷史檔案"""
+    return os.path.join(get_active_out_dir(), fname)
+
+
 def _inspect_outputs(episode_id: str) -> dict[str, Any]:
-    full_mp4 = os.path.join(OUT_DIR, f"{episode_id}.mp4")
+    full_mp4 = _find_output_file(f"{episode_id}.mp4")
     # 向下相容舊檔名 demo-episode.mp4
     if episode_id == "demo-agent" and not os.path.exists(full_mp4):
-        alt = os.path.join(OUT_DIR, "demo-episode.mp4")
+        alt = _find_output_file("demo-episode.mp4")
         if os.path.exists(alt):
             full_mp4 = alt
 
-    clean_mp4 = os.path.join(OUT_DIR, f"{episode_id}-clean.mp4")
-    srt_file = os.path.join(OUT_DIR, f"{episode_id}.srt")
+    clean_mp4 = _find_output_file(f"{episode_id}-clean.mp4")
+    srt_file = _find_output_file(f"{episode_id}.srt")
 
     return {
         "fullMp4": (
             f"/out/{os.path.basename(full_mp4)}" if os.path.exists(full_mp4) else None
         ),
-        "fullMp4Rel": (
-            f"out/{os.path.basename(full_mp4)}" if os.path.exists(full_mp4) else None
-        ),
+        "fullMp4Rel": full_mp4 if os.path.exists(full_mp4) else None,
         "fullMp4SizeMb": (
             round(os.path.getsize(full_mp4) / (1024 * 1024), 2)
             if os.path.exists(full_mp4)
@@ -824,18 +895,14 @@ def _inspect_outputs(episode_id: str) -> dict[str, Any]:
         "cleanMp4": (
             f"/out/{os.path.basename(clean_mp4)}" if os.path.exists(clean_mp4) else None
         ),
-        "cleanMp4Rel": (
-            f"out/{os.path.basename(clean_mp4)}" if os.path.exists(clean_mp4) else None
-        ),
+        "cleanMp4Rel": clean_mp4 if os.path.exists(clean_mp4) else None,
         "cleanMp4SizeMb": (
             round(os.path.getsize(clean_mp4) / (1024 * 1024), 2)
             if os.path.exists(clean_mp4)
             else None
         ),
         "srt": f"/out/{os.path.basename(srt_file)}" if os.path.exists(srt_file) else None,
-        "srtRel": (
-            f"out/{os.path.basename(srt_file)}" if os.path.exists(srt_file) else None
-        ),
+        "srtRel": srt_file if os.path.exists(srt_file) else None,
     }
 
 
@@ -1007,6 +1074,65 @@ async def api_get_episode(episode_id: str) -> dict[str, Any]:
     }
 
 
+@app.delete("/api/episodes/{episode_id}")
+async def api_delete_episode(episode_id: str) -> dict[str, Any]:
+    """完整刪除單集：移除劇本、時間軸、配音資料夾、任務紀錄、briefs 與已匯出的 MP4 / SRT，並重整註冊表"""
+    if not re.match(r"^[A-Za-z0-9_-]{1,64}$", episode_id):
+        raise HTTPException(status_code=400, detail="無效的單集代號格式")
+
+    running_render = any(
+        r["episodeId"] == episode_id and r["status"] == "running"
+        for r in RENDER_TASKS.values()
+    )
+    if running_render:
+        raise HTTPException(status_code=409, detail="此單集正在渲染 MP4 中，請待完成後再刪除")
+
+    removed_paths: list[str] = []
+
+    active_out = get_active_out_dir()
+    candidate_files = [
+        os.path.join(EPISODES_DIR, f"{episode_id}-script.json"),
+        os.path.join(EPISODES_DIR, f"{episode_id}-timeline.json"),
+    ]
+    for d in {active_out, OUT_DIR}:
+        candidate_files.extend([
+            os.path.join(d, f"{episode_id}.mp4"),
+            os.path.join(d, f"{episode_id}-clean.mp4"),
+            os.path.join(d, f"{episode_id}.srt"),
+        ])
+
+    for fpath in candidate_files:
+        if os.path.isfile(fpath):
+            try:
+                os.remove(fpath)
+                removed_paths.append(fpath)
+            except OSError:
+                pass
+
+    for dpath in [
+        os.path.join(PUBLIC_DIR, "audio", episode_id),
+        os.path.join(BRIEFS_DIR, episode_id),
+    ]:
+        if os.path.isdir(dpath):
+            shutil.rmtree(dpath, ignore_errors=True)
+            removed_paths.append(dpath)
+
+    jobs = load_jobs()
+    filtered_jobs = [j for j in jobs if j.get("episodeId") != episode_id]
+    if len(filtered_jobs) != len(jobs):
+        save_jobs(filtered_jobs)
+
+    stale_render_ids = [
+        rid for rid, r in RENDER_TASKS.items() if r.get("episodeId") == episode_id
+    ]
+    for rid in stale_render_ids:
+        RENDER_TASKS.pop(rid, None)
+
+    sync_episode_registry(PROJECT_ROOT)
+    latest = await api_list_episodes()
+    return {"ok": True, "deleted": episode_id, "removedCount": len(removed_paths), **latest}
+
+
 @app.put("/api/episodes/{episode_id}/script")
 async def api_update_script(episode_id: str, body: UpdateScriptBody) -> dict[str, Any]:
     import importlib
@@ -1123,7 +1249,7 @@ async def api_patch_episode_visuals(
     with open(timeline_path, "w", encoding="utf-8") as tf:
         json.dump(timeline_data, tf, ensure_ascii=False, indent=2)
 
-    srt_out = os.path.join(OUT_DIR, f"{episode_id}.srt")
+    srt_out = os.path.join(get_active_out_dir(), f"{episode_id}.srt")
     with open(srt_out, "w", encoding="utf-8") as srf:
         srf.write("\n".join(srt_entries))
 
@@ -1288,8 +1414,9 @@ async def _run_remotion_render(render_id: str, cmd: list[str]) -> None:
         )
         tail_logs: list[str] = []
         assert proc.stdout is not None
+        ansi_re = re.compile(r"\x1b\[[0-9;]*[a-zA-Z]")
         for line in proc.stdout:
-            clean = line.strip()
+            clean = ansi_re.sub("", line).strip()
             if not clean:
                 continue
             tail_logs.append(clean)
@@ -1335,7 +1462,9 @@ async def api_render_episode(
     comp_id = to_composition_id(episode_id)
     is_clean = body.variant == "clean"
     out_name = f"{episode_id}-clean.mp4" if is_clean else f"{episode_id}.mp4"
-    out_rel = f"out/{out_name}"
+    active_out = get_active_out_dir()
+    os.makedirs(active_out, exist_ok=True)
+    out_abs = os.path.join(active_out, out_name)
 
     props = {
         "themeName": body.themeName,
@@ -1353,16 +1482,18 @@ async def api_render_episode(
         "render",
         "src/index.ts",
         comp_id,
-        out_rel,
+        out_abs,
         f"--props={json.dumps(props, ensure_ascii=False)}",
     ]
 
     # 依畫質／壓縮預設附加 H.264 CRF、JPEG 品質與解析度縮放參數
+    # 注意：1920x1080 縮放至 1280x720 必須傳入 IEEE-754 雙精度 2/3 (0.6666666666666666)，
+    # 否則 0.6666667 * 1080 = 720.0000359999999 會觸發 Remotion stitchFramesToVideo 非整數高度錯誤
     preset = body.qualityPreset if body.qualityPreset in ("high", "balanced", "compact") else "high"
     if preset == "balanced":
         cmd.extend(["--crf=24", "--jpeg-quality=85"])
     elif preset == "compact":
-        cmd.extend(["--crf=26", "--jpeg-quality=80", "--scale=0.6666667"])
+        cmd.extend(["--crf=26", "--jpeg-quality=80", "--scale=0.6666666666666666"])
     else:
         cmd.extend(["--crf=18"])
 
@@ -1372,7 +1503,7 @@ async def api_render_episode(
         "episodeId": episode_id,
         "variant": body.variant,
         "qualityPreset": preset,
-        "outRel": out_rel,
+        "outRel": out_abs,
         "outUrl": f"/out/{out_name}",
         "status": "running",
         "progress": 1,
@@ -1391,12 +1522,20 @@ async def api_list_renders() -> dict[str, Any]:
 
 @app.post("/api/open-path")
 async def api_open_path(body: OpenPathBody) -> dict[str, Any]:
-    rel = body.target.strip().lstrip("/\\") or "out"
-    abs_target = os.path.normpath(os.path.abspath(os.path.join(PROJECT_ROOT, rel)))
-    proj_norm = os.path.normpath(PROJECT_ROOT)
-    # 安全檢查：僅允許開啟專案目錄內的路徑
-    if not abs_target.lower().startswith(proj_norm.lower()):
-        raise HTTPException(status_code=400, detail="不允許開啟專案以外的路徑")
+    raw_target = body.target.strip()
+    active_out = get_active_out_dir()
+
+    if not raw_target or raw_target.lstrip("/\\").lower() == "out":
+        abs_target = active_out
+    elif os.path.isabs(raw_target):
+        abs_target = os.path.normpath(raw_target)
+    else:
+        abs_target = os.path.normpath(os.path.abspath(os.path.join(PROJECT_ROOT, raw_target.lstrip("/\\"))))
+
+    proj_norm = os.path.normpath(PROJECT_ROOT).lower()
+    out_norm = os.path.normpath(active_out).lower()
+    if not (abs_target.lower().startswith(proj_norm) or abs_target.lower().startswith(out_norm)):
+        raise HTTPException(status_code=400, detail="僅允許開啟專案目錄或已設定的輸出資料夾")
 
     in_agent_sandbox = bool(os.environ.get("ANTIGRAVITY_AGENT"))
 
@@ -1420,8 +1559,7 @@ async def api_open_path(body: OpenPathBody) -> dict[str, Any]:
 
 # 若已執行 npm run workbench:build，直接由 Port 4321 提供完整單頁 Web 工作台靜態資源
 UI_DIST_DIR = os.path.join(PROJECT_ROOT, "workbench", "ui", "dist")
-if os.path.isdir(UI_DIST_DIR):
-    app.mount("/", StaticFiles(directory=UI_DIST_DIR, html=True), name="workbench_ui")
+app.mount("/", StaticFiles(directory=UI_DIST_DIR, html=True, check_dir=False), name="workbench_ui")
 
 
 if __name__ == "__main__":
