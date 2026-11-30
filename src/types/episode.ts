@@ -415,6 +415,8 @@ export interface EpisodeScriptInput {
   voice?: string;
   rate?: string;
   fps?: number;
+  /** 字幕比語音提早顯示的秒數（0～2），重算語音時間軸時套用 */
+  subtitleLeadSeconds?: number;
   beats: ScriptBeatInput[];
 }
 

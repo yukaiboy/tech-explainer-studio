@@ -219,7 +219,8 @@ def list_windows_sapi_voices() -> list[dict[str, str]]:
         return []
 
 
-async def _synthesize_edge(text: str, voice: str, rate: str, tmp_mp3: str) -> None:
+async def _synthesize_edge(text: str, voice: str, rate: str, tmp_mp3: str) -> list[tuple[float, str]]:
+    """合成 Edge TTS 並回傳逐字時間戳 [(秒, 文字), ...]，供字幕與語音逐字對齊"""
     last_err: Exception | None = None
     candidate_voices = [voice]
     if voice != "zh-TW-HsiaoChenNeural":
@@ -229,11 +230,17 @@ async def _synthesize_edge(text: str, voice: str, rate: str, tmp_mp3: str) -> No
         for attempt in range(1, 3):
             try:
                 communicate = edge_tts.Communicate(
-                    text=text, voice=active_voice, rate=rate
+                    text=text, voice=active_voice, rate=rate, boundary="WordBoundary"
                 )
-                await communicate.save(tmp_mp3)
+                words: list[tuple[float, str]] = []
+                with open(tmp_mp3, "wb") as f:
+                    async for chunk in communicate.stream():
+                        if chunk["type"] == "audio":
+                            f.write(chunk["data"])
+                        elif chunk["type"] == "WordBoundary":
+                            words.append((chunk["offset"] / 1e7, chunk["text"]))
                 if os.path.exists(tmp_mp3) and os.path.getsize(tmp_mp3) > 512:
-                    return
+                    return words
             except Exception as exc:
                 last_err = exc
                 if os.path.exists(tmp_mp3):
@@ -243,6 +250,26 @@ async def _synthesize_edge(text: str, voice: str, rate: str, tmp_mp3: str) -> No
                         pass
                 await asyncio.sleep(0.5 * attempt)
     raise RuntimeError(f"Edge TTS 連線失敗: {last_err}")
+
+
+def word_timings_path(audio_dir: str, audio_fname: str) -> str:
+    """逐字時間戳檔與音檔同名（副檔名改為 .words.json）"""
+    return os.path.join(audio_dir, f"{os.path.splitext(audio_fname)[0]}.words.json")
+
+
+def load_word_timings(audio_dir: str, audio_fname: str) -> list[tuple[float, str]] | None:
+    """讀取 Edge TTS 逐字時間戳；自備錄音或不存在時回傳 None（字幕改用字數比例估算）"""
+    if not audio_fname or audio_fname.startswith("custom_"):
+        return None
+    path = word_timings_path(audio_dir, audio_fname)
+    if not os.path.exists(path):
+        return None
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return [(float(t), str(x)) for t, x in data.get("words", [])]
+    except Exception:
+        return None
 
 
 async def _synthesize_openai_tts(
@@ -390,8 +417,11 @@ async def synthesize_beat(
     # 預設 Edge TTS（斷網時若開啟備援則自動降級 Windows 離線語音）
     tmp_mp3 = f"{out_mp3}.{uid}.tmp"
     try:
-        await _synthesize_edge(text, voice, rate, tmp_mp3)
-        return _safe_commit_mp3(tmp_mp3, out_mp3)
+        words = await _synthesize_edge(text, voice, rate, tmp_mp3)
+        saved_fname = _safe_commit_mp3(tmp_mp3, out_mp3)
+        with open(word_timings_path(os.path.dirname(out_mp3), saved_fname), "w", encoding="utf-8") as wf:
+            json.dump({"words": [[t, w] for t, w in words]}, wf, ensure_ascii=False)
+        return saved_fname
     except Exception as exc:
         if os.path.exists(tmp_mp3):
             try:
@@ -406,6 +436,152 @@ async def synthesize_beat(
             )
             return _safe_commit_mp3(tmp_wav, out_wav)
         raise RuntimeError(f"語音合成失敗 ({out_mp3}): {exc}") from exc
+
+
+# --- 字幕切行與逐字對齊（build_episode 與秒存視覺 PATCH 共用，確保兩條路徑算出的字幕完全一致）---
+DEFAULT_SUBTITLE_LEAD_SECONDS = 0.5   # 字幕比語音提早顯示的秒數，可在劇本 subtitleLeadSeconds 覆寫
+SUBTITLE_TAIL_SECONDS = 0.12          # 最後一行字幕在語音結束後多停留的秒數
+SUBTITLE_MIN_FRAMES = 12              # 單行字幕最短顯示影格
+_NON_TEXT_RE = re.compile(r"[\W_]+")
+_CLAUSE_BREAK_RE = re.compile(r"[，。！？；：、,.!?;:]")
+
+
+def resolve_subtitle_lead(script: dict[str, Any]) -> float:
+    """讀取劇本的字幕提前秒數，限制在 0～2 秒"""
+    try:
+        value = float(script.get("subtitleLeadSeconds", DEFAULT_SUBTITLE_LEAD_SECONDS))
+    except (TypeError, ValueError):
+        value = DEFAULT_SUBTITLE_LEAD_SECONDS
+    return min(2.0, max(0.0, value))
+
+
+def _text_key(text: str) -> str:
+    """只保留文字本身（去除空白與標點），用來比對字幕與旁白是否一致"""
+    return _NON_TEXT_RE.sub("", text)
+
+
+def auto_wrap_narration(narration: str, max_chars: int = 22) -> list[str]:
+    """把旁白切成兩行字幕：優先在靠近中間的標點切開，保留所有原文字與標點，不做任何截斷"""
+    text = narration.strip()
+    if len(text) <= max_chars:
+        return [text]
+    mid = len(text) // 2
+    cuts = [m.end() for m in _CLAUSE_BREAK_RE.finditer(text) if 0 < m.end() < len(text)]
+    cut = min(cuts, key=lambda c: abs(c - mid)) if cuts else mid
+    return [text[:cut].strip(), text[cut:].strip()]
+
+
+def resolve_subtitle_lines(narration: str, lines: list[str] | None) -> list[str]:
+    """字幕行必須與旁白文字一致（只允許調整換行與標點）；不一致時以旁白為準自動切行"""
+    cleaned = [line.strip() for line in (lines or []) if line and line.strip()]
+    if cleaned and _text_key("".join(cleaned)) == _text_key(narration):
+        return cleaned
+    return auto_wrap_narration(narration)
+
+
+def _char_times_from_words(narration: str, words: list[tuple[float, str]]) -> list[float] | None:
+    """把 Edge 逐字時間戳對應到旁白的每個文字（去除標點後）；對不上時回傳 None 改用比例估算"""
+    key = _text_key(narration)
+    times: list[float] = []
+    for offset, token in words:
+        for ch in _text_key(token):
+            if len(times) >= len(key) or key[len(times)] != ch:
+                return None
+            times.append(offset)
+    return times if len(times) == len(key) else None
+
+
+def _line_starts_from_words(
+    lines: list[str], char_times: list[float], start_f: int, fps: int
+) -> list[int] | None:
+    starts: list[int] = []
+    pos = 0
+    for line in lines:
+        size = len(_text_key(line))
+        if size == 0:
+            return None
+        frame = start_f + int(round(char_times[pos] * fps))
+        pos += size
+        if starts and frame <= starts[-1]:
+            frame = starts[-1] + 1
+        starts.append(frame)
+    return starts
+
+
+def _line_starts_by_weight(lines: list[str], start_f: int, audio_f: int) -> list[int]:
+    total = sum(max(1, len(line)) for line in lines)
+    starts = [start_f]
+    cursor = start_f
+    for line in lines[:-1]:
+        cursor += max(SUBTITLE_MIN_FRAMES, int(round(audio_f * max(1, len(line)) / total)))
+        starts.append(cursor)
+    return starts
+
+
+def build_timeline_subtitles(
+    beats: list[dict[str, Any]],
+    words_by_beat: list[list[tuple[float, str]] | None],
+    fps: int,
+    lead_seconds: float,
+) -> list[list[dict[str, Any]]]:
+    """
+    計算每幕的字幕影格（會就地更新 beat["subtitleLines"] 為對齊後的字幕行）。
+    有逐字時間戳時依實際發音時間對齊，否則依字數比例估算；字幕整體提前 lead_seconds 秒顯示，
+    但第一行不會早於上一幕語音結束，避免字幕重疊。
+    """
+    lead_frames = int(round(lead_seconds * fps))
+    tail_frames = int(round(SUBTITLE_TAIL_SECONDS * fps))
+    result: list[list[dict[str, Any]]] = []
+    floor_frame = 0
+    for beat, words in zip(beats, words_by_beat):
+        narration = str(beat.get("narration") or "")
+        lines = resolve_subtitle_lines(narration, beat.get("subtitleLines"))
+        beat["subtitleLines"] = lines
+        start_f = int(beat.get("startFrame") or 0)
+        audio_f = int(beat.get("audioDurationFrames") or 15)
+
+        char_times = _char_times_from_words(narration, words) if words else None
+        starts = _line_starts_from_words(lines, char_times, start_f, fps) if char_times else None
+        if starts is None:
+            starts = _line_starts_by_weight(lines, start_f, audio_f)
+
+        shown = [s - lead_frames for s in starts]
+        shown[0] = max(shown[0], floor_frame)
+        for i in range(1, len(shown)):
+            shown[i] = max(shown[i], shown[i - 1] + 1)
+        ends = shown[1:] + [start_f + audio_f + tail_frames]
+        ends[-1] = max(ends[-1], shown[-1] + SUBTITLE_MIN_FRAMES)
+
+        subs = [
+            {
+                "id": f"{beat['id']}-sub-{idx + 1}",
+                "text": line,
+                "highlights": beat.get("highlights", []),
+                "startFrame": shown[idx],
+                "endFrame": ends[idx],
+            }
+            for idx, line in enumerate(lines)
+        ]
+        # 上一幕最後一行若還沒結束，截斷到本幕第一行開始
+        if result and result[-1] and subs and result[-1][-1]["endFrame"] > subs[0]["startFrame"]:
+            result[-1][-1]["endFrame"] = subs[0]["startFrame"]
+        result.append(subs)
+        floor_frame = start_f + audio_f
+    return result
+
+
+def build_srt_text(subtitles_by_beat: list[list[dict[str, Any]]], fps: int) -> str:
+    entries: list[str] = []
+    index = 1
+    for subs in subtitles_by_beat:
+        for sub in subs:
+            start_sec = sub["startFrame"] / fps
+            end_sec = sub["endFrame"] / fps
+            entries.append(
+                f"{index}\n{format_srt_time(start_sec)} --> {format_srt_time(end_sec)}\n{sub['text']}\n"
+            )
+            index += 1
+    return "\n".join(entries)
 
 
 async def build_episode(
@@ -480,8 +656,14 @@ async def build_episode(
             force_this = force_regen or (only_beats is not None and beat_id in only_beats)
             sig_changed = (beat_id in tts_meta and tts_meta[beat_id] != sig)
             missing_mp3 = (not os.path.exists(prev_path) or os.path.getsize(prev_path) <= 512)
+            # 舊版音檔沒有逐字時間戳，Edge 來源時自動補合成一次，字幕才能逐字對齊
+            missing_words = (
+                tts_provider == "edge"
+                and prev_fname.endswith(".mp3")
+                and load_word_timings(audio_dir, prev_fname) is None
+            )
 
-            if force_this or sig_changed or missing_mp3:
+            if force_this or sig_changed or missing_mp3 or missing_words:
                 print(f"[{beat_id}] 正在透過 {tts_provider} 合成語音...")
                 saved_fname = await synthesize_beat(
                     beat["narration"],
@@ -509,8 +691,7 @@ async def build_episode(
 
     current_frame = lead_in_frames
     compiled_beats: list[dict[str, Any]] = []
-    srt_entries: list[str] = []
-    srt_index = 1
+    words_by_beat: list[list[tuple[float, str]] | None] = []
 
     for beat in beats:
         beat_id = beat["id"]
@@ -523,48 +704,28 @@ async def build_episode(
         audio_frames = max(15, int(math.ceil(audio_sec * fps)))
         beat_duration_frames = audio_frames + gap_frames
 
-        # 處理字幕分行（依每行字數比例分配顯示影格，完全貼合語速）
-        lines: list[str] = beat.get("subtitleLines") or [beat["narration"]]
-        total_chars = sum(max(1, len(line.strip())) for line in lines)
-
-        subtitles = []
-        sub_cursor = current_frame
-        for idx, line in enumerate(lines):
-            weight = max(1, len(line.strip())) / total_chars
-            if idx == len(lines) - 1:
-                sub_end = current_frame + audio_frames + int(round(0.12 * fps))
-            else:
-                sub_end = sub_cursor + max(12, int(round(audio_frames * weight)))
-
-            subtitles.append(
-                {
-                    "id": f"{beat_id}-sub-{idx + 1}",
-                    "text": line,
-                    "highlights": beat.get("highlights", []),
-                    "startFrame": sub_cursor,
-                    "endFrame": sub_end,
-                }
-            )
-
-            # 同步記錄 SRT 字幕條目
-            start_sec = sub_cursor / fps
-            end_sec = sub_end / fps
-            srt_entries.append(
-                f"{srt_index}\n{format_srt_time(start_sec)} --> {format_srt_time(end_sec)}\n{line}\n"
-            )
-            srt_index += 1
-            sub_cursor = sub_end
-
         compiled_beat = {
             **beat,
             "audioFile": f"audio/{episode_id}/{rel_audio_name}",
             "startFrame": current_frame,
             "durationInFrames": beat_duration_frames,
             "audioDurationFrames": audio_frames,
-            "subtitles": subtitles,
         }
         compiled_beats.append(compiled_beat)
+        words_by_beat.append(load_word_timings(audio_dir, rel_audio_name))
         current_frame += beat_duration_frames
+
+    # 字幕一律以旁白為準，依逐字時間戳（或字數比例）對齊，並套用劇本的字幕提前秒數
+    subtitles_by_beat = build_timeline_subtitles(
+        compiled_beats, words_by_beat, fps, resolve_subtitle_lead(script)
+    )
+    for compiled_beat, subtitles in zip(compiled_beats, subtitles_by_beat):
+        compiled_beat["subtitles"] = subtitles
+    # 把對齊後的字幕行寫回劇本，讓編輯區顯示的文字與實際字幕一致（只在明確重算時寫回，秒存不寫）
+    for beat, compiled_beat in zip(beats, compiled_beats):
+        beat["subtitleLines"] = compiled_beat["subtitleLines"]
+    with open(script_path, "w", encoding="utf-8") as sf:
+        json.dump(script, sf, ensure_ascii=False, indent=2)
 
     total_frames = current_frame + tail_frames
     timeline = {
@@ -591,7 +752,7 @@ async def build_episode(
     os.makedirs(out_dir, exist_ok=True)
     srt_out = os.path.join(out_dir, f"{episode_id}.srt")
     with open(srt_out, "w", encoding="utf-8") as f:
-        f.write("\n".join(srt_entries))
+        f.write(build_srt_text(subtitles_by_beat, fps))
 
     sync_episode_registry(project_root)
 

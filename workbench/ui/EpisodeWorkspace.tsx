@@ -28,7 +28,7 @@ import {
   VisualBlockType,
 } from '../../src/types/episode';
 import { ThemeName } from '../../src/theme/tokens';
-import { EpisodeDetailResponse, RenderQualityPreset } from './types';
+import { AiEngineConfig, EpisodeDetailResponse, RenderQualityPreset } from './types';
 import { ActiveWavRecorder, startWavRecording } from './wavRecorder';
 import { CATALOG_BY_TYPE, convertVisualBlock } from './visualCatalog';
 import { VisualBlockPickerModal } from './VisualBlockPickerModal';
@@ -38,13 +38,38 @@ interface EpisodeWorkspaceProps {
   detail: EpisodeDetailResponse;
   defaultTheme: ThemeName;
   defaultChannelName: string;
+  aiConfig: AiEngineConfig | null;
   onRefresh: () => Promise<void>;
 }
+
+/** 比對字幕與旁白時只看文字本身（去除空白與標點），與後端 build_audio 的 _text_key 一致 */
+const textKey = (s: string): string => s.replace(/[\s\p{P}\p{S}]/gu, '');
+
+/** 依實際執行的引擎（job.runner 或目前 AI 設定的 provider）顯示名稱，避免寫死成 Antigravity */
+const describeEngine = (runner: string | undefined, aiConfig: AiEngineConfig | null): string => {
+  switch (runner) {
+    case 'openai_compat':
+      return `自訂 API（${aiConfig?.openaiModel || '未設定模型'}）`;
+    case 'local':
+      return `本機 AI（${aiConfig?.localModel || '未設定模型'}）`;
+    case 'gemini':
+      return `Gemini（${aiConfig?.geminiModel || '未設定模型'}）`;
+    case 'gemini-cli':
+      return 'Gemini CLI';
+    case undefined:
+    case '':
+    case 'antigravity':
+      return 'Antigravity';
+    default:
+      return runner;
+  }
+};
 
 export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   detail,
   defaultTheme,
   defaultChannelName,
+  aiConfig,
   onRefresh,
 }) => {
   const playerRef = useRef<PlayerRef | null>(null);
@@ -119,6 +144,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
     detail.script ? JSON.stringify(detail.script) : ''
   );
   const visualEditSeqRef = useRef<number>(0);
+  const audioEditSeqRef = useRef<number>(0);
   const dirtyStateRef = useRef({ isAudioDirty: false, isVisualDirty: false });
   dirtyStateRef.current = { isAudioDirty, isVisualDirty };
 
@@ -126,12 +152,13 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
     setDraftScript(detail.script);
     prevDetailScriptSigRef.current = detail.script ? JSON.stringify(detail.script) : '';
     visualEditSeqRef.current = 0;
+    audioEditSeqRef.current = 0;
     setIsAudioDirty(false);
     setIsVisualDirty(false);
     setAutoSaveStatus('idle');
     if (detail.job?.themeName) setThemeName(detail.job.themeName);
     if (detail.job?.channelName) setChannelName(detail.job.channelName);
-  }, [detail.episodeId, detail.audioVersion]);
+  }, [detail.episodeId]);
 
   useEffect(() => {
     if (!detail.script) return;
@@ -198,6 +225,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
 
   const updateBeatAudioField = (index: number, patch: Partial<ScriptBeatInput>) => {
     if (!draftScript) return;
+    audioEditSeqRef.current += 1;
     const nextBeats = [...draftScript.beats];
     nextBeats[index] = { ...nextBeats[index], ...patch };
     setDraftScript({ ...draftScript, beats: nextBeats });
@@ -234,6 +262,15 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
     const beat = draftScript.beats[beatIdx];
     const clean = (beat.narration || '').trim();
     if (!clean) return;
+
+    // 此幕已有手動編輯的標題、副標題或字幕時，先跳出確認，避免被旁白直接蓋掉；全部空白則直接填入
+    const existingVis = beat.visual as Record<string, any>;
+    const existingTexts = [
+      ...['quote', 'author', 'headline', 'subheadline', 'heading', 'title', 'subtitle', 'pageTitle', 'appTitle', 'centerTitle', 'rootTitle', 'effectTitle'].map((k) => existingVis[k]),
+      ...(beat.subtitleLines || []),
+    ];
+    const hasExistingText = existingTexts.some((v) => typeof v === 'string' && v.trim());
+    if (hasExistingText && !window.confirm('此幕已有投影片標題／副標題或底部字幕，同步台詞將會覆寫，確定要繼續嗎？')) return;
 
     const clauses = clean
       .split(/[，。！？；：]+/)
@@ -336,6 +373,9 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   const handleSaveAndRebuild = async () => {
     if (!draftScript) return;
     playerRef.current?.pause();
+    // 記下送出時的編輯序號：重算期間若又有新修改，成功後不可清掉其 dirty 旗標
+    const audioSeqAtSave = audioEditSeqRef.current;
+    const visualSeqAtSave = visualEditSeqRef.current;
     setSavingScript(true);
     try {
       const resp = await fetch(`/api/episodes/${detail.episodeId}/script`, {
@@ -348,8 +388,8 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
         throw new Error(errJson?.detail || (await resp.text()) || `HTTP ${resp.status}`);
       }
       await onRefresh();
-      setIsAudioDirty(false);
-      setIsVisualDirty(false);
+      if (audioEditSeqRef.current === audioSeqAtSave) setIsAudioDirty(false);
+      if (visualEditSeqRef.current === visualSeqAtSave) setIsVisualDirty(false);
       setAutoSaveStatus('saved');
       showToast('✅ 已重算語音與精準時間軸！');
     } catch (err: any) {
@@ -443,7 +483,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
       if (!resp.ok) throw new Error(await resp.text());
       setReviseInput('');
       await onRefresh();
-      showToast('✨ 已派發 Antigravity 修改單集，完成後將自動刷新！');
+      showToast(`✨ 已派發 ${describeEngine(aiConfig?.provider, aiConfig)} 修改單集，完成後將自動刷新！`);
     } catch (err: any) {
       alert(`派發修改失敗：${err?.message || err}`);
     } finally {
@@ -596,7 +636,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
           <h2 style={{ margin: 0, fontSize: 22, color: isFailed ? '#ff8da1' : 'inherit' }}>
             {isFailed
               ? `❌ 單集 ${detail.episodeId} 劇本生成失敗`
-              : `AI 引擎 (${detail.job?.runner || 'antigravity'}) 正在為 ${detail.episodeId} 撰寫劇本與合成語音...`}
+              : `AI 引擎 (${describeEngine(detail.job?.runner, aiConfig)}) 正在為 ${detail.episodeId} 撰寫劇本與合成語音...`}
           </h2>
           <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 14, maxWidth: 560, lineHeight: 1.6 }}>
             {isFailed
@@ -699,6 +739,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
               style={{ width: 'auto', padding: '5px 10px', fontSize: 12.5 }}
               value={draftScript.voice || 'zh-TW-HsiaoChenNeural'}
               onChange={(e) => {
+                audioEditSeqRef.current += 1;
                 setDraftScript({ ...draftScript, voice: e.target.value });
                 setIsAudioDirty(true);
               }}
@@ -712,6 +753,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
               style={{ width: 'auto', padding: '5px 10px', fontSize: 12.5 }}
               value={draftScript.rate || '+10%'}
               onChange={(e) => {
+                audioEditSeqRef.current += 1;
                 setDraftScript({ ...draftScript, rate: e.target.value });
                 setIsAudioDirty(true);
               }}
@@ -722,6 +764,25 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
               <option value="+12%">語速 +12%</option>
               <option value="+15%">語速 +15%</option>
             </select>
+
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12.5, color: 'var(--text-muted)' }}>
+              字幕提前
+              <input
+                type="number"
+                className="wb-input"
+                min={0}
+                max={2}
+                step={0.1}
+                value={draftScript.subtitleLeadSeconds ?? 0.5}
+                onChange={(e) => {
+                  audioEditSeqRef.current += 1;
+                  setDraftScript({ ...draftScript, subtitleLeadSeconds: Number(e.target.value) });
+                  setIsAudioDirty(true);
+                }}
+                style={{ width: 70, padding: '5px 8px', fontSize: 12.5 }}
+              />
+              秒
+            </label>
 
             {!isAudioDirty && autoSaveStatus !== 'idle' && (
               <span
@@ -754,7 +815,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
               }}
             >
               <Loader2 size={14} className="spin" />
-              Antigravity 正在背景修改此單集，完成後將自動載入最新劇本與時間軸...
+              {describeEngine(detail.job?.runner, aiConfig)} 正在背景修改此單集，完成後將自動載入最新劇本與時間軸...
             </div>
           )}
 
@@ -977,7 +1038,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                     <textarea
                       className="wb-textarea"
                       rows={2}
-                      placeholder="每行對應一幕動態字幕（建議 2 行內，每行不超過 24 字）"
+                      placeholder="字幕需與旁白文字相同，只調整換行（建議每行不超過 24 字）"
                       value={(beat.subtitleLines || []).join('\n')}
                       onChange={(e) =>
                         updateBeatVisualField(idx, {
@@ -989,6 +1050,11 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                       }
                       style={{ fontSize: 12.5, padding: '7px 10px' }}
                     />
+                    {textKey((beat.subtitleLines || []).join('')) !== textKey(beat.narration) && (
+                      <span style={{ fontSize: 11.5, color: 'var(--warning)' }}>
+                        ⚠️ 字幕文字與旁白不一致，儲存並重算時會改以旁白自動切行
+                      </span>
+                    )}
                     <input
                       className="wb-input"
                       placeholder="高亮關鍵字（以頓號或逗號分隔）"

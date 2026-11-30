@@ -210,7 +210,7 @@ SCRIPT_SYSTEM_INSTRUCTION = f"""你是台灣頂尖的 2D 動態圖解科技解�
 【語言、節奏與嚴格不重複鐵律】
 1. 全程一律使用「繁體中文（台灣用語）」（例如：專案、檔案、終端機、權限、系統提示詞、執行緒、伺服器、資料庫、套件）。
 2. 每個分鏡（Beat）的 `narration` 口播台詞長度請控制在 28～52 個中文字（約 6～12 秒），節奏明快有懸念。
-3. `subtitleLines` 請將該段口播濃縮切分為 2 行（每行不超過 22 個字），並在 `highlights` 挑選 2～3 個關鍵詞。
+3. `subtitleLines` 必須是 `narration` 的逐字原文切分（不可濃縮、不可改寫、不可省略任何字）：所有行依序串接後須與 `narration` 文字相同，只允許換行與保留標點。建議切為 2 行、每行約 22 字內。並在 `highlights` 挑選 2～3 個關鍵詞。
 4. **【嚴格不重複鐵律】**：下方提供多達 52 種 `visual.type`！在同一支影片（52 幕以內）中，**每一幕都必須使用不同的 `visual.type`，每種積木最多只能出現 1 次，絕對禁止重複！**
 5. `icon` 欄位只能從以下清單挑選：`star`, `wrench`, `shield`, `terminal`, `folder`, `cpu`, `zap`, `globe`, `smartphone`, `laptop`, `alert`, `check`, `x`, `bot`, `layers`, `lock`, `unlock`, `code`, `git`, `thumbs-up`, `help`, `file`, `image`, `wand`, `type`。
 6. `sfx` 只能是：`whoosh`（章節開頭）、`pop`（一般登場）、`click`（切換）、`chime`（結尾總結）。
@@ -279,15 +279,9 @@ def _fix_icon(val: Any, default: str = "star") -> str:
 
 
 def _split_subtitles_fallback(narration: str) -> list[str]:
-    clean = narration.strip()
-    if len(clean) <= 22:
-        return [clean]
-    parts = [p.strip() for p in re.split(r"[，。！？；：、]+", clean) if p.strip()]
-    if len(parts) >= 2:
-        mid = len(parts) // 2
-        return ["，".join(parts[:mid])[:24], "，".join(parts[mid:])[:24]]
-    half = len(clean) // 2
-    return [clean[:half], clean[half:]]
+    from scripts.build_audio import auto_wrap_narration
+
+    return auto_wrap_narration(narration)
 
 
 def _extract_generic_content(vis: dict[str, Any], narration: str) -> tuple[str, str, list[tuple[str, str, str]]]:

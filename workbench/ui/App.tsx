@@ -524,6 +524,7 @@ export const App: React.FC = () => {
             detail={activeDetail}
             defaultTheme={prefs.themeName}
             defaultChannelName={prefs.channelName}
+            aiConfig={aiConfig}
             onRefresh={async () => {
               await fetchEpisodes();
               await fetchActiveDetail(activeEpisodeId);

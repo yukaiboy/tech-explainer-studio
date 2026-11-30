@@ -41,7 +41,10 @@ if PROJECT_ROOT not in sys.path:
 
 from scripts.build_audio import (
     build_episode,
-    format_srt_time,
+    build_srt_text,
+    build_timeline_subtitles,
+    load_word_timings,
+    resolve_subtitle_lead,
     sync_episode_registry,
     to_composition_id,
 )
@@ -1153,23 +1156,32 @@ async def api_delete_episode(episode_id: str) -> dict[str, Any]:
     return {"ok": True, "deleted": episode_id, "removedCount": len(removed_paths), **latest}
 
 
+_episode_write_locks: dict[str, asyncio.Lock] = {}
+
+
+def _episode_write_lock(episode_id: str) -> asyncio.Lock:
+    """同一單集的劇本寫入（整段重算、秒存視覺）互斥，避免時間軸被另一方的舊快照覆寫"""
+    return _episode_write_locks.setdefault(episode_id, asyncio.Lock())
+
+
 @app.put("/api/episodes/{episode_id}/script")
 async def api_update_script(episode_id: str, body: UpdateScriptBody) -> dict[str, Any]:
     import importlib
     import scripts.build_audio as ba_mod
 
     importlib.reload(ba_mod)
-    script_data = body.script
-    script_data["episodeId"] = episode_id
-    script_path = os.path.join(EPISODES_DIR, f"{episode_id}-script.json")
-    with open(script_path, "w", encoding="utf-8") as f:
-        json.dump(script_data, f, ensure_ascii=False, indent=2)
+    async with _episode_write_lock(episode_id):
+        script_data = body.script
+        script_data["episodeId"] = episode_id
+        script_path = os.path.join(EPISODES_DIR, f"{episode_id}-script.json")
+        with open(script_path, "w", encoding="utf-8") as f:
+            json.dump(script_data, f, ensure_ascii=False, indent=2)
 
-    try:
-        await ba_mod.build_episode(script_path, force_regen=body.forceAllVoices)
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
-    return await api_get_episode(episode_id)
+        try:
+            await ba_mod.build_episode(script_path, force_regen=body.forceAllVoices)
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+        return await api_get_episode(episode_id)
 
 
 @app.patch("/api/episodes/{episode_id}/visuals")
@@ -1181,6 +1193,11 @@ async def api_patch_episode_visuals(
     當使用者僅切換視覺積木、修改畫面文字、調整字幕分行或高亮詞（未更動口播台詞與配音設定）時，
     直接原地更新 script.json、timeline.json 與 .srt，0.05 秒內完成且不觸發任何 TTS 合成！
     """
+    async with _episode_write_lock(episode_id):
+        return _write_visual_patch(episode_id, body)
+
+
+def _write_visual_patch(episode_id: str, body: PatchVisualsBody) -> dict[str, Any]:
     script_path = os.path.join(EPISODES_DIR, f"{episode_id}-script.json")
     timeline_path = os.path.join(EPISODES_DIR, f"{episode_id}-timeline.json")
     if not os.path.exists(script_path) or not os.path.exists(timeline_path):
@@ -1216,10 +1233,8 @@ async def api_patch_episode_visuals(
                 else:
                     sb.pop("chapter", None)
 
-    srt_entries: list[str] = []
-    srt_index = 1
-
-    for tb in timeline_data.get("beats", []):
+    timeline_beats = timeline_data.get("beats", [])
+    for tb in timeline_beats:
         bid = tb.get("id")
         if bid in patch_by_id:
             p = patch_by_id[bid]
@@ -1237,32 +1252,17 @@ async def api_patch_episode_visuals(
                 else:
                     tb.pop("chapter", None)
 
-        # 利用既有 startFrame 與 audioDurationFrames 重新等比對齊字幕影格
-        start_f = int(tb.get("startFrame") or 0)
-        audio_f = int(tb.get("audioDurationFrames") or max(15, int(tb.get("durationInFrames", 30)) - 10))
-        lines: list[str] = tb.get("subtitleLines") or [tb.get("narration", "")]
-        total_chars = sum(max(1, len(line.strip())) for line in lines)
-        sub_cursor = start_f
-        new_subs = []
-        for idx, line in enumerate(lines):
-            weight = max(1, len(line.strip())) / total_chars
-            if idx == len(lines) - 1:
-                sub_end = start_f + audio_f + int(round(0.12 * fps))
-            else:
-                sub_end = sub_cursor + max(12, int(round(audio_f * weight)))
-            new_subs.append({
-                "id": f"{bid}-sub-{idx + 1}",
-                "text": line,
-                "highlights": tb.get("highlights", []),
-                "startFrame": sub_cursor,
-                "endFrame": sub_end,
-            })
-            srt_entries.append(
-                f"{srt_index}\n{format_srt_time(sub_cursor / fps)} --> {format_srt_time(sub_end / fps)}\n{line}\n"
-            )
-            srt_index += 1
-            sub_cursor = sub_end
-        tb["subtitles"] = new_subs
+    # 字幕與 build_episode 共用同一套計算（以旁白為準、逐字對齊、套用提前秒數），避免秒存後時間又跑掉
+    audio_dir = os.path.join(PUBLIC_DIR, "audio", episode_id)
+    words_by_beat = [
+        load_word_timings(audio_dir, os.path.basename(tb.get("audioFile") or ""))
+        for tb in timeline_beats
+    ]
+    subtitles_by_beat = build_timeline_subtitles(
+        timeline_beats, words_by_beat, fps, resolve_subtitle_lead(script_data)
+    )
+    for tb, subs in zip(timeline_beats, subtitles_by_beat):
+        tb["subtitles"] = subs
 
     with open(script_path, "w", encoding="utf-8") as sf:
         json.dump(script_data, sf, ensure_ascii=False, indent=2)
@@ -1271,7 +1271,7 @@ async def api_patch_episode_visuals(
 
     srt_out = os.path.join(get_active_out_dir(), f"{episode_id}.srt")
     with open(srt_out, "w", encoding="utf-8") as srf:
-        srf.write("\n".join(srt_entries))
+        srf.write(build_srt_text(subtitles_by_beat, fps))
 
     return {"ok": True, "timeline": timeline_data, "script": script_data}
 

@@ -164,7 +164,7 @@ echo.
 
 start "" /B powershell -NoProfile -Command "for ($i=0; $i -lt 60; $i++) { Start-Sleep -Milliseconds 400; try { $r = Invoke-WebRequest -Uri 'http://127.0.0.1:4321/openapi.json' -UseBasicParsing -TimeoutSec 2; if ($r.StatusCode -eq 200) { Start-Process 'http://127.0.0.1:4321'; break } } catch {} }"
 
-"%~dp0runtime\python\python.exe" -m uvicorn workbench.server.app:app --host 127.0.0.1 --port 4321
+"%~dp0runtime\python\python.exe" -m uvicorn workbench.server.app:app --host 0.0.0.0 --port 4321
 
 if errorlevel 1 (
     echo.
