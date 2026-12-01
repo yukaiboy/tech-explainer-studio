@@ -132,6 +132,29 @@
 
 ---
 
+## 三之三、自由繪圖逃生門：`custom-svg` 萬能動態圖卡積木
+
+為了解決「特定場景不想受限於標準積木，需要像手繪簡報般的原創不對稱構圖或客製化插畫」的需求，額外新增 **1 個自由創作逃生門積木（`custom-svg`）**。讓 LLM 直接在劇本 JSON 輸出分層 SVG，由 Remotion 自動賦予錯峰進場與微動態，免修改 `.tsx` 即可無限創作。
+
+### 3.3.1 TypeScript 型別定義（`src/types/episode.ts`）
+```ts
+| {
+    type: 'custom-svg';
+    title?: string;          // 可選：上方大標題
+    subtitle?: string;       // 可選：副標題
+    viewBox?: string;        // 固定安全視窗比例，預設 "0 0 1600 760"
+    svgLayers: string[];     // 將原創 SVG 拆成 2~5 個圖層（如底板、主卡片、浮動徽章），逐層動畫進場
+    motion?: 'stagger-up' | 'zoom-in' | 'float'; // 預設 'stagger-up'
+  }
+```
+
+### 3.3.2 元件渲染與安全規範（`src/components/blocks/CustomSvgScene.tsx`）
+1. **分層驅動動畫**：外層以 `<svg viewBox={viewBox}>` 包裹，對 `svgLayers` 中的每個 `<g>` 圖層依序套用 `spring()` 錯峰彈出（每層間隔約 6～8 frames）與持續性的極微幅浮動（`Math.sin(frame * 0.04)`），讓 LLM 畫出的靜態 SVG 自動活起來。
+2. **禁止 `<iframe>` 與外部腳本**：不可使用 `<iframe>` 載入外部 HTML（否則會脫離 `useCurrentFrame()` 導致掉幀）。SVG 字串渲染前必須經過安全過濾（移除 `<script>`、`on*` 事件屬性與外部 `javascript:` 連結）。
+3. **主題融合與防破版**：SVG 容器需繼承 `theme.fontSans` 與 `theme.textPrimary`，預設鎖定 `viewBox="0 0 1600 760"` 並保留安全邊距，確保不與頂部 HUD 或底部字幕重疊。
+
+---
+
 ## 四、需求項目 3：LLM 劇本生成與 80 積木索引規範升級（`SKILL.md`）
 
 在 `tech-explainer-video/SKILL.md` 新增以下強制規則，確保 AI 在 80 個積木規模下依然精準選角、不迷失：
