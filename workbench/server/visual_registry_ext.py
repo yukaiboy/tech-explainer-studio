@@ -253,6 +253,13 @@ def build_subset_schema_catalog(
     return "\n".join(lines)
 
 
+def _str_or_default(vis: dict[str, Any], key: str, default: str) -> str:
+    """區分欄位缺漏（None/未提供 → 套預設）與使用者主動清空為空字串 ''（保留空白不回填）"""
+    if key in vis and vis[key] is not None:
+        return str(vis[key])
+    return default
+
+
 def sanitize_extra_visual(
     vtype: str,
     vis: dict[str, Any],
@@ -485,8 +492,8 @@ def sanitize_extra_visual(
             ]
         return {
             "type": "cicd-pipeline",
-            "heading": str(vis.get("heading") or "自動化品質交付管線"),
-            "triggerLabel": str(vis.get("triggerLabel") or "git push main"),
+            "heading": _str_or_default(vis, "heading", "自動化品質交付管線"),
+            "triggerLabel": _str_or_default(vis, "triggerLabel", ""),
             "stages": stages,
         }
 

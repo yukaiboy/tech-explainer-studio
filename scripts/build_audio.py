@@ -482,10 +482,14 @@ def auto_wrap_narration(narration: str, max_chars: int = 22) -> list[str]:
 
 
 def resolve_subtitle_lines(narration: str, lines: list[str] | None) -> list[str]:
-    """字幕行必須與旁白文字一致（只允許調整換行與標點）；不一致時以旁白為準自動切行"""
+    """字幕行必須與旁白文字一致（只允許調整換行與標點）；若旁白內含手動換行則優先依換行分段，否則自動切行"""
     cleaned = [line.strip() for line in (lines or []) if line and line.strip()]
     if cleaned and _text_key("".join(cleaned)) == _text_key(narration):
         return cleaned
+    if "\n" in narration:
+        by_nl = [line.strip() for line in narration.splitlines() if line.strip()]
+        if by_nl:
+            return by_nl
     return auto_wrap_narration(narration)
 
 
@@ -654,7 +658,9 @@ async def build_episode(
         target_mp3 = os.path.join(audio_dir, f"{beat_id}.mp3")
         prev_fname = file_map.get(beat_id, f"{beat_id}.mp3")
         prev_path = os.path.join(audio_dir, prev_fname)
-        sig = f"{tts_sig_prefix}|{rate}|{beat['narration'].strip()}"
+        # 去除旁白裡用來指定字幕換頁的換行符，讓配音自然連貫且只改換行時不重算 TTS
+        spoken_text = re.sub(r"\s*\n+\s*", "", str(beat.get("narration") or "")).strip()
+        sig = f"{tts_sig_prefix}|{rate}|{spoken_text}"
 
         if os.path.exists(custom_wav) and os.path.getsize(custom_wav) > 512:
             active_audio_map[beat_id] = f"custom_{beat_id}.wav"
@@ -676,7 +682,7 @@ async def build_episode(
             if force_this or sig_changed or missing_mp3 or missing_words:
                 print(f"[{beat_id}] 正在透過 {tts_provider} 合成語音...")
                 saved_fname = await synthesize_beat(
-                    beat["narration"],
+                    spoken_text,
                     voice,
                     rate,
                     target_mp3,

@@ -18,13 +18,14 @@ export const CicdPipelineScene: React.FC<{
   triggerLabel?: string;
   stages: CicdStageItem[];
   theme: ThemeTokens;
-}> = ({ heading, triggerLabel = 'git push main', stages = [], theme }) => {
+}> = ({ heading, triggerLabel = '', stages = [], theme }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
   const safeStages = stages.slice(0, 5);
   const headIn = spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
   const pulse = 0.65 + 0.35 * Math.sin(frame * 0.16);
+  const hasTrigger = Boolean(triggerLabel && triggerLabel.trim());
 
   return (
     <div
@@ -40,20 +41,22 @@ export const CicdPipelineScene: React.FC<{
       }}
     >
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, opacity: headIn }}>
-        <span
-          style={{
-            padding: '6px 18px',
-            borderRadius: 999,
-            background: theme.surfaceMuted,
-            border: `1px solid ${theme.borderSubtle}`,
-            fontFamily: theme.fontMono,
-            fontSize: 18,
-            color: theme.accentBright,
-            fontWeight: 800,
-          }}
-        >
-          TRIGGER · {triggerLabel}
-        </span>
+        {hasTrigger && (
+          <span
+            style={{
+              padding: '6px 18px',
+              borderRadius: 999,
+              background: theme.surfaceMuted,
+              border: `1px solid ${theme.borderSubtle}`,
+              fontFamily: theme.fontMono,
+              fontSize: 18,
+              color: theme.accentBright,
+              fontWeight: 800,
+            }}
+          >
+            {triggerLabel}
+          </span>
+        )}
         <div style={{ fontSize: 48, fontWeight: 900, color: theme.textPrimary }}>{heading}</div>
       </div>
 

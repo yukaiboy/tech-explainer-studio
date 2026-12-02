@@ -4,6 +4,8 @@ import {
   CheckCircle2,
   Film,
   Loader2,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pencil,
   Plus,
   RotateCcw,
@@ -31,6 +33,7 @@ const PREFS_STORAGE_KEY = 'tech_explainer_workbench_prefs_v1';
 const DEFAULT_PREFS: WorkbenchPreferences = {
   sourceMode: 'rewrite',
   durationPreset: 'auto',
+  customDurationSec: 15,
   tonePreset: 'popular',
   visualStylePreset: 'mixed',
   model: 'flash',
@@ -72,6 +75,17 @@ export const App: React.FC = () => {
   const [regenError, setRegenError] = useState('');
   const [restoringEpId, setRestoringEpId] = useState<string | null>(null);
   const [composerDraft, setComposerDraft] = useState<ComposerDraftPayload | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  // 按 Esc 快速收合左側抽屜
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [drawerOpen]);
 
   const handlePrefsChange = (next: WorkbenchPreferences) => {
     setPrefs(next);
@@ -325,6 +339,10 @@ export const App: React.FC = () => {
           ...prefs,
           sourceMode: data.draft.sourceMode || prefs.sourceMode,
           durationPreset: data.draft.durationPreset || prefs.durationPreset,
+          customDurationSec:
+            typeof data.draft.customDurationSec === 'number'
+              ? data.draft.customDurationSec
+              : prefs.customDurationSec ?? 15,
           tonePreset: data.draft.tonePreset || prefs.tonePreset,
           visualStylePreset: data.draft.visualStylePreset || prefs.visualStylePreset,
           model: data.draft.model || prefs.model,
@@ -341,6 +359,7 @@ export const App: React.FC = () => {
         });
       }
       setActiveEpisodeId(null);
+      setDrawerOpen(false);
     } catch (err: any) {
       alert(err?.message || '回填任務條件失敗');
     } finally {
@@ -363,6 +382,10 @@ export const App: React.FC = () => {
         sourceIds: enabledIds,
         sourceMode: prefs.sourceMode,
         durationPreset: prefs.durationPreset,
+        customDurationSec:
+          prefs.durationPreset === 'custom'
+            ? Math.max(5, Math.min(600, Math.round(prefs.customDurationSec || 15)))
+            : undefined,
         tonePreset: prefs.tonePreset,
         visualStylePreset: prefs.visualStylePreset || 'mixed',
         model: prefs.model,
@@ -418,16 +441,87 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* 左側常駐作品與任務欄 */}
-      <aside className="wb-sidebar">
-        <div className="wb-brand">
-          <div className="wb-brand-badge">
-            <Video size={18} />
+      {/* 左側極簡收合導覽條（48px） */}
+      <div className="wb-rail">
+        <button
+          type="button"
+          className="wb-rail-btn"
+          title="展開單集任務抽屜"
+          onClick={() => setDrawerOpen(true)}
+        >
+          <PanelLeftOpen size={17} />
+          {episodes.length > 0 && <span className="wb-rail-badge">{episodes.length}</span>}
+        </button>
+
+        <button
+          type="button"
+          className="wb-rail-btn"
+          title="新建解說影片"
+          onClick={() => {
+            setComposerDraft(null);
+            setActiveEpisodeId(null);
+            setDrawerOpen(false);
+          }}
+        >
+          <Plus size={17} />
+        </button>
+
+        {episodes.some(
+          (e) =>
+            e.job?.runState === 'RUN_STATE_RUNNING' ||
+            (e.activeRenders && e.activeRenders.length > 0)
+        ) && (
+          <button
+            type="button"
+            className="wb-rail-btn"
+            title="有進行中任務，點擊展開查看"
+            onClick={() => setDrawerOpen(true)}
+            style={{ borderColor: 'var(--border-accent)', color: 'var(--accent-bright)' }}
+          >
+            <Loader2 size={16} className="spin" />
+          </button>
+        )}
+
+        <div style={{ flex: 1 }} />
+
+        <button
+          type="button"
+          className="wb-rail-btn"
+          title="AI 引擎與語音設定"
+          onClick={() => setShowAiModal(true)}
+        >
+          <Settings size={16} />
+        </button>
+      </div>
+
+      {/* 抽屜開啟時的半透明背景遮罩 */}
+      {drawerOpen && (
+        <div
+          className="wb-drawer-backdrop"
+          onClick={() => setDrawerOpen(false)}
+        />
+      )}
+
+      {/* 左側抽屜式作品與任務欄 */}
+      <aside className={`wb-sidebar ${drawerOpen ? 'open' : ''}`}>
+        <div className="wb-brand" style={{ justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div className="wb-brand-badge">
+              <Video size={18} />
+            </div>
+            <div>
+              <div style={{ fontWeight: 800, fontSize: 14.5 }}>Tech Explainer</div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>動態圖解製片工作台</div>
+            </div>
           </div>
-          <div>
-            <div style={{ fontWeight: 800, fontSize: 14.5 }}>Tech Explainer</div>
-            <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>動態圖解製片工作台</div>
-          </div>
+          <button
+            type="button"
+            className="wb-ep-del-btn"
+            title="收合側邊欄 (Esc)"
+            onClick={() => setDrawerOpen(false)}
+          >
+            <PanelLeftClose size={16} />
+          </button>
         </div>
 
         <button
@@ -435,6 +529,7 @@ export const App: React.FC = () => {
           onClick={() => {
             setComposerDraft(null);
             setActiveEpisodeId(null);
+            setDrawerOpen(false);
           }}
         >
           <Plus size={17} />
@@ -458,11 +553,15 @@ export const App: React.FC = () => {
                 role="button"
                 tabIndex={0}
                 className={`wb-ep-item ${selected ? 'active' : ''}`}
-                onClick={() => setActiveEpisodeId(ep.episodeId)}
+                onClick={() => {
+                  setActiveEpisodeId(ep.episodeId);
+                  setDrawerOpen(false);
+                }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault();
                     setActiveEpisodeId(ep.episodeId);
+                    setDrawerOpen(false);
                   }
                 }}
               >

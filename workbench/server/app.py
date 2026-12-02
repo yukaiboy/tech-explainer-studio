@@ -213,7 +213,8 @@ class CreateJobBody(BaseModel):
     episodeId: str = ""
     sourceIds: list[str] = Field(default_factory=list)
     sourceMode: str = "rewrite"  # "rewrite" | "verbatim"
-    durationPreset: str = "auto"  # "auto" | "short" | "standard" | "deep"
+    durationPreset: str = "auto"  # "auto" | "short" | "standard" | "deep" | "custom"
+    customDurationSec: int | None = None
     tonePreset: str = "popular"  # "popular" | "hardcore" | "tutorial"
     visualStylePreset: str = "mixed"  # "mixed" | "data" | "arch" | "mockup"
     model: str = "flash"  # "flash" | "pro"
@@ -559,6 +560,24 @@ DURATION_DESC = {
     "deep": "完整深度拆解：5 分鐘以上（25 個分鏡 Beat 以上，深入細節與完整案例脈絡）",
 }
 
+
+def _format_duration_desc(duration_preset: str, custom_duration_sec: int | None) -> str:
+    if duration_preset == "custom":
+        sec = max(5, min(600, int(custom_duration_sec or 15)))
+        est_chars = max(18, round(sec * 4.2))
+        est_beats = max(1, round(sec / 8))
+        if sec <= 12:
+            beat_rule = "嚴格僅限 1～2 個分鏡 Beat"
+        elif sec <= 24:
+            beat_rule = f"嚴格控制在 {est_beats} 個分鏡 Beat（最多不超過 {est_beats + 1} 幕）"
+        else:
+            beat_rule = f"約 {max(2, est_beats - 1)}～{est_beats + 1} 個分鏡 Beat"
+        return (
+            f"【使用者自訂精準片長】：目標總時長約 {sec} 秒（{beat_rule}，全片總口播約 {est_chars} 字）。"
+            f"請嚴格遵守此秒數與分鏡上限，切勿擅自擴充成標準長片；若為 1～2 幕測試用超短片，精簡聚焦單一核心重點即可！"
+        )
+    return DURATION_DESC.get(duration_preset, DURATION_DESC["auto"])
+
 TONE_DESC = {
     "popular": "通俗科普風格：用生活化比喻破題，讓非技術背景觀眾也能秒懂核心價值",
     "hardcore": "硬核工程師拆解：直指底層架構、權限邊界、資料流與系統設計取捨，乾貨滿滿",
@@ -598,7 +617,7 @@ def _build_brief_and_prompt(
         f"- **預設視覺主題 (`themeName`)**：`{body.themeName}`",
         f"- **頻道名稱 (`channelName`)**：`{body.channelName}`",
         f"- **來源處理模式**：{mode_instruction}",
-        f"- **目標片長設定**：{DURATION_DESC.get(body.durationPreset, DURATION_DESC['auto'])}",
+        f"- **目標片長設定**：{_format_duration_desc(body.durationPreset, body.customDurationSec)}",
         f"- **受眾與口吻**：{TONE_DESC.get(body.tonePreset, TONE_DESC['popular'])}",
         f"- **視覺積木選用傾向**：{VISUAL_STYLE_DESC.get(body.visualStylePreset, VISUAL_STYLE_DESC['mixed'])}",
         "- **【嚴格不重複鐵律】**：專案現已內建 80+1 種 `visual.type`，同一支影片在 80 幕以內，**每一幕都必須選用不同的 `visual.type`，每種積木最多只能出現 1 次！**",
@@ -849,6 +868,7 @@ async def api_create_job(body: CreateJobBody) -> dict[str, Any]:
         "sourceCount": len(packaged_sources),
         "sourceMode": body.sourceMode,
         "durationPreset": body.durationPreset,
+        "customDurationSec": body.customDurationSec,
         "tonePreset": body.tonePreset,
         "visualStylePreset": body.visualStylePreset,
         "model": body.model,
@@ -969,6 +989,7 @@ def _build_draft_from_episode(
         "prompt": str(j.get("prompt") or ""),
         "sourceMode": j.get("sourceMode") or "rewrite",
         "durationPreset": j.get("durationPreset") or "auto",
+        "customDurationSec": j.get("customDurationSec"),
         "tonePreset": j.get("tonePreset") or "popular",
         "visualStylePreset": j.get("visualStylePreset") or "mixed",
         "model": j.get("model") or "flash",
@@ -1064,6 +1085,7 @@ async def api_regenerate_episode(episode_id: str) -> dict[str, Any]:
         episodeId=episode_id,
         sourceMode=draft["sourceMode"],
         durationPreset=draft["durationPreset"],
+        customDurationSec=draft.get("customDurationSec"),
         tonePreset=draft["tonePreset"],
         visualStylePreset=draft["visualStylePreset"],
         model=draft["model"],
@@ -1133,6 +1155,7 @@ async def api_regenerate_episode(episode_id: str) -> dict[str, Any]:
         "sourceCount": len(packaged_sources),
         "sourceMode": body.sourceMode,
         "durationPreset": body.durationPreset,
+        "customDurationSec": body.customDurationSec,
         "tonePreset": body.tonePreset,
         "visualStylePreset": body.visualStylePreset,
         "model": body.model,

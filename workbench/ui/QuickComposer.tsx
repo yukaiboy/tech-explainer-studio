@@ -515,44 +515,27 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
 
       {/* 3. 2x2 對齊式製片規格面板（徹底解決折行凌亂問題） */}
       <div className="wb-spec-grid">
-        {/* 規格卡 1：腳本處理與片長 */}
+        {/* 規格卡 1：80+1 種動態視覺積木傾向 */}
         <div className="wb-spec-card">
           <div className="wb-spec-title">
-            <span>📝 腳本模式與目標片長</span>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>SCRIPT &amp; LENGTH</span>
+            <span>🎨 視覺積木傾向（80+1 種不重複）</span>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>VISUAL LAYOUT</span>
           </div>
 
-          <div className="wb-seg-row" style={{ gridTemplateColumns: '1fr 1fr' }}>
-            <button
-              type="button"
-              className={`wb-seg-btn ${prefs.sourceMode === 'rewrite' ? 'selected' : ''}`}
-              onClick={() => onChangePrefs({ ...prefs, sourceMode: 'rewrite' })}
-            >
-              ✨ AI 統整改寫解說
-            </button>
-            <button
-              type="button"
-              className={`wb-seg-btn ${prefs.sourceMode === 'verbatim' ? 'selected' : ''}`}
-              onClick={() => onChangePrefs({ ...prefs, sourceMode: 'verbatim' })}
-            >
-              📜 忠於原逐字稿
-            </button>
-          </div>
-
-          <div className="wb-seg-row" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
+          <div className="wb-seg-row" style={{ gridTemplateColumns: '1fr 1fr', gap: 6 }}>
             {(
               [
-                ['auto', '⚡ 自動'],
-                ['short', '⏱ 1~2m'],
-                ['standard', '🎯 3~4m'],
-                ['deep', '📚 5m+'],
+                ['mixed', '🎨 全自動豐富混搭'],
+                ['data', '📊 偏重數據與看板'],
+                ['arch', '🏗️ 偏重系統與程式碼'],
+                ['mockup', '💬 偏重對話與介面'],
               ] as const
             ).map(([val, label]) => (
               <button
                 key={val}
                 type="button"
-                className={`wb-seg-btn ${prefs.durationPreset === val ? 'selected' : ''}`}
-                onClick={() => onChangePrefs({ ...prefs, durationPreset: val })}
+                className={`wb-seg-btn ${(prefs.visualStylePreset || 'mixed') === val ? 'selected' : ''}`}
+                onClick={() => onChangePrefs({ ...prefs, visualStylePreset: val })}
               >
                 {label}
               </button>
@@ -604,32 +587,111 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
           </div>
         </div>
 
-        {/* 規格卡 3：80+1 種動態視覺積木傾向 */}
+        {/* 規格卡 3：腳本處理與片長 */}
         <div className="wb-spec-card">
           <div className="wb-spec-title">
-            <span>🎨 視覺積木傾向（80+1 種不重複）</span>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>VISUAL LAYOUT</span>
+            <span>📝 腳本模式與目標片長</span>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>SCRIPT &amp; LENGTH</span>
           </div>
 
-          <div className="wb-seg-row" style={{ gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+          <div className="wb-seg-row" style={{ gridTemplateColumns: '1fr 1fr' }}>
+            <button
+              type="button"
+              className={`wb-seg-btn ${prefs.sourceMode === 'rewrite' ? 'selected' : ''}`}
+              onClick={() => onChangePrefs({ ...prefs, sourceMode: 'rewrite' })}
+            >
+              ✨ AI 統整改寫解說
+            </button>
+            <button
+              type="button"
+              className={`wb-seg-btn ${prefs.sourceMode === 'verbatim' ? 'selected' : ''}`}
+              onClick={() => onChangePrefs({ ...prefs, sourceMode: 'verbatim' })}
+            >
+              📜 忠於原逐字稿
+            </button>
+          </div>
+
+          <div className="wb-seg-row" style={{ gridTemplateColumns: 'repeat(5, 1fr)' }}>
             {(
               [
-                ['mixed', '🎨 全自動豐富混搭'],
-                ['data', '📊 偏重數據與看板'],
-                ['arch', '🏗️ 偏重系統與程式碼'],
-                ['mockup', '💬 偏重對話與介面'],
+                ['auto', '⚡ 自動'],
+                ['short', '⏱ 1~2m'],
+                ['standard', '🎯 3~4m'],
+                ['deep', '📚 5m+'],
+                ['custom', '🎛 自訂'],
               ] as const
             ).map(([val, label]) => (
               <button
                 key={val}
                 type="button"
-                className={`wb-seg-btn ${(prefs.visualStylePreset || 'mixed') === val ? 'selected' : ''}`}
-                onClick={() => onChangePrefs({ ...prefs, visualStylePreset: val })}
+                className={`wb-seg-btn ${prefs.durationPreset === val ? 'selected' : ''}`}
+                onClick={() =>
+                  onChangePrefs({
+                    ...prefs,
+                    durationPreset: val,
+                    customDurationSec: prefs.customDurationSec || 15,
+                  })
+                }
               >
                 {label}
               </button>
             ))}
           </div>
+
+          {prefs.durationPreset === 'custom' && (() => {
+            const sec = Math.max(5, Math.min(600, Math.round(prefs.customDurationSec || 15)));
+            const estBeats = Math.max(1, Math.round(sec / 8));
+            const estChars = Math.round(sec * 4.2);
+            return (
+              <div className="wb-custom-duration-row">
+                <div className="wb-custom-duration-input-wrap">
+                  <span className="wb-custom-duration-label">目標秒數</span>
+                  <input
+                    type="number"
+                    className="wb-custom-duration-input"
+                    min={5}
+                    max={600}
+                    step={5}
+                    value={prefs.customDurationSec ?? 15}
+                    onChange={(e) => {
+                      const raw = parseInt(e.target.value, 10);
+                      onChangePrefs({
+                        ...prefs,
+                        customDurationSec: Number.isNaN(raw) ? 0 : raw,
+                      });
+                    }}
+                    onBlur={() => {
+                      const clamped = Math.max(
+                        5,
+                        Math.min(600, Math.round(prefs.customDurationSec || 15))
+                      );
+                      if (clamped !== prefs.customDurationSec) {
+                        onChangePrefs({ ...prefs, customDurationSec: clamped });
+                      }
+                    }}
+                  />
+                  <span className="wb-custom-duration-unit">秒</span>
+                </div>
+
+                <div className="wb-custom-duration-presets">
+                  {[10, 15, 30, 45].map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      className={`wb-mini-chip ${sec === s ? 'selected' : ''}`}
+                      onClick={() => onChangePrefs({ ...prefs, customDurationSec: s })}
+                    >
+                      {s}s
+                    </button>
+                  ))}
+                </div>
+
+                <span className="wb-custom-duration-hint">
+                  約 {estBeats} 幕 · ~{estChars} 字
+                </span>
+              </div>
+            );
+          })()}
         </div>
 
         {/* 規格卡 4：主題配色與台灣繁中配音 */}

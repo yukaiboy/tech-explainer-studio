@@ -69,9 +69,12 @@ export const KineticSubtitle: React.FC<KineticSubtitleProps> = ({
         bottom: bottomOffset,
         left: 110,
         right: 110,
+        // 固定保留兩行字幕槽位高度（50px * 1.3 * 2 = 130px）並靠上對齊，
+        // 讓單行字幕固定停在兩行字幕的「第一行高度」，切換單／雙行時不上下跳動
+        minHeight: 130,
         display: 'flex',
         justifyContent: 'center',
-        alignItems: 'center',
+        alignItems: 'flex-start',
         pointerEvents: 'none',
         zIndex: 50,
       }}

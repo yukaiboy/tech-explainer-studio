@@ -259,71 +259,6 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
     }
   };
 
-  /** 0 Token 一鍵將該幕最新「口播台詞」同步拆分至雙行字幕，並更新投影片主文字欄位 */
-  const handleSyncNarrationToSlide = (beatIdx: number) => {
-    if (!draftScript) return;
-    const beat = draftScript.beats[beatIdx];
-    const clean = (beat.narration || '').trim();
-    if (!clean) return;
-
-    // 此幕已有手動編輯的標題、副標題或字幕時，先跳出確認，避免被旁白直接蓋掉；全部空白則直接填入
-    const existingVis = beat.visual as Record<string, any>;
-    const existingTexts = [
-      ...['quote', 'author', 'headline', 'subheadline', 'heading', 'title', 'subtitle', 'pageTitle', 'appTitle', 'centerTitle', 'rootTitle', 'effectTitle'].map((k) => existingVis[k]),
-      ...(beat.subtitleLines || []),
-    ];
-    const hasExistingText = existingTexts.some((v) => typeof v === 'string' && v.trim());
-    if (hasExistingText && !window.confirm('此幕已有投影片標題／副標題或底部字幕，同步台詞將會覆寫，確定要繼續嗎？')) return;
-
-    const clauses = clean
-      .split(/[，。！？；：]+/)
-      .map((s) => s.trim())
-      .filter(Boolean);
-    let nextSubs: string[];
-    if (clean.length <= 22) {
-      nextSubs = [clean];
-    } else if (clauses.length >= 2) {
-      const mid = Math.ceil(clauses.length / 2);
-      nextSubs = [clauses.slice(0, mid).join('，'), clauses.slice(mid).join('，')];
-    } else {
-      const half = Math.ceil(clean.length / 2);
-      nextSubs = [clean.slice(0, half), clean.slice(half)];
-    }
-
-    const mainHeadline = clauses[0] || clean.slice(0, 22);
-    const subText = clauses.slice(1).join('，') || '';
-    const anyVis = { ...(beat.visual as Record<string, any>) };
-
-    if ('quote' in anyVis) {
-      anyVis.quote = clean;
-      if ('author' in anyVis && subText) anyVis.author = subText.slice(0, 24);
-    } else if ('headline' in anyVis) {
-      anyVis.headline = mainHeadline;
-      if ('subheadline' in anyVis) anyVis.subheadline = subText;
-    } else if ('heading' in anyVis) {
-      anyVis.heading = mainHeadline;
-    } else if ('title' in anyVis) {
-      anyVis.title = mainHeadline;
-      if ('subtitle' in anyVis) anyVis.subtitle = subText;
-    } else if ('pageTitle' in anyVis) {
-      anyVis.pageTitle = mainHeadline;
-    } else if ('appTitle' in anyVis) {
-      anyVis.appTitle = mainHeadline;
-    } else if ('centerTitle' in anyVis) {
-      anyVis.centerTitle = mainHeadline;
-    } else if ('rootTitle' in anyVis) {
-      anyVis.rootTitle = mainHeadline;
-    } else if ('effectTitle' in anyVis) {
-      anyVis.effectTitle = mainHeadline;
-    }
-
-    updateBeatVisualField(beatIdx, {
-      visual: anyVis as VisualBlockSpec,
-      subtitleLines: nextSubs,
-    });
-    showToast('🔄 已將台詞同步帶入此幕「投影片標題／金句」與「底部雙行字幕」！');
-  };
-
   const handleSelectVisualType = (beatIdx: number, newType: VisualBlockType) => {
     if (!draftScript) return;
     const targetBeat = draftScript.beats[beatIdx];
@@ -1068,7 +1003,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                         gap: 5,
                         cursor: 'pointer',
                       }}
-                      title="點擊更換此幕的 2D 動態 UI 積木（共 52 種）"
+                      title="點擊更換此幕的 2D 動態 UI 積木（共 81 種）"
                     >
                       <Palette size={12} style={{ color: 'var(--accent-bright)' }} />
                       <span>{CATALOG_BY_TYPE[beat.visual.type]?.label || beat.visual.type}</span>
@@ -1115,27 +1050,41 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                   </span>
                 </div>
 
-                {/* 口播旁白編輯框（清楚標示用途並提供一鍵同步至投影片＆字幕） */}
+                {/* 口播旁白與字幕斷句合一編輯框（按 Enter 換行即為字幕換頁，不影響語音念法） */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                    <span style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 600 }}>
-                      🎙️ 口播旁白台詞（決定配音念法，改完請點上方「儲存並重算語音」）
-                    </span>
-                    <button
-                      type="button"
-                      className="wb-pill"
-                      style={{ padding: '2px 9px', fontSize: 11 }}
-                      onClick={() => handleSyncNarrationToSlide(idx)}
-                      title="將上方旁白文字一鍵帶入下方的投影片畫面與底部字幕（0 Token）"
-                    >
-                      ⤵ 同步台詞至投影片與字幕
-                    </button>
-                  </div>
+                  <span style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 600 }}>
+                    🎙️ 口播旁白台詞（按 Enter 換行即決定字幕斷句，改字才需點上方「儲存並重算語音」）
+                  </span>
                   <textarea
                     className="wb-textarea"
                     rows={2}
-                    value={beat.narration}
-                    onChange={(e) => updateBeatAudioField(idx, { narration: e.target.value })}
+                    value={
+                      beat.narration.includes('\n')
+                        ? beat.narration
+                        : beat.subtitleLines &&
+                            beat.subtitleLines.length > 0 &&
+                            textKey(beat.subtitleLines.join('')) === textKey(beat.narration)
+                          ? beat.subtitleLines.join('\n')
+                          : beat.narration
+                    }
+                    onChange={(e) => {
+                      const raw = e.target.value;
+                      const nextSubs = raw
+                        .split('\n')
+                        .map((s) => s.trim())
+                        .filter(Boolean);
+                      if (textKey(raw) === textKey(beat.narration)) {
+                        updateBeatVisualField(idx, {
+                          narration: raw,
+                          subtitleLines: nextSubs,
+                        });
+                      } else {
+                        updateBeatAudioField(idx, {
+                          narration: raw,
+                          subtitleLines: nextSubs,
+                        });
+                      }
+                    }}
                     style={{ fontSize: 13.5, lineHeight: 1.55, padding: '8px 10px' }}
                   />
                 </div>
@@ -1167,48 +1116,26 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                   />
                 </details>
 
-                {/* 字幕分行與高亮關鍵字微調 */}
-                <details>
-                  <summary style={{ fontSize: 12, color: 'var(--text-muted)', cursor: 'pointer' }}>
-                    微調雙行字幕與高亮關鍵字（{(beat.highlights || []).join('、') || '無高亮'}）
-                  </summary>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 8 }}>
-                    <textarea
-                      className="wb-textarea"
-                      rows={2}
-                      placeholder="字幕需與旁白文字相同，只調整換行（建議每行不超過 24 字）"
-                      value={(beat.subtitleLines || []).join('\n')}
-                      onChange={(e) =>
-                        updateBeatVisualField(idx, {
-                          subtitleLines: e.target.value
-                            .split('\n')
-                            .map((s) => s.trim())
-                            .filter(Boolean),
-                        })
-                      }
-                      style={{ fontSize: 12.5, padding: '7px 10px' }}
-                    />
-                    {textKey((beat.subtitleLines || []).join('')) !== textKey(beat.narration) && (
-                      <span style={{ fontSize: 11.5, color: 'var(--warning)' }}>
-                        ⚠️ 字幕文字與旁白不一致，儲存並重算時會改以旁白自動切行
-                      </span>
-                    )}
-                    <input
-                      className="wb-input"
-                      placeholder="高亮關鍵字（以頓號或逗號分隔）"
-                      value={(beat.highlights || []).join('、')}
-                      onChange={(e) =>
-                        updateBeatVisualField(idx, {
-                          highlights: e.target.value
-                            .split(/[、,，]+/)
-                            .map((s) => s.trim())
-                            .filter(Boolean),
-                        })
-                      }
-                      style={{ fontSize: 12.5, padding: '7px 10px' }}
-                    />
-                  </div>
-                </details>
+                {/* 字幕高亮關鍵字 */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span style={{ fontSize: 11.5, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                    ✨ 字幕高亮詞
+                  </span>
+                  <input
+                    className="wb-input"
+                    placeholder="以頓號或逗號分隔（例如：Remotion 4、1920×1080）"
+                    value={(beat.highlights || []).join('、')}
+                    onChange={(e) =>
+                      updateBeatVisualField(idx, {
+                        highlights: e.target.value
+                          .split(/[、,，]+/)
+                          .map((s) => s.trim())
+                          .filter(Boolean),
+                      })
+                    }
+                    style={{ fontSize: 12, padding: '5px 9px', flex: 1 }}
+                  />
+                </div>
 
                 {/* 真人配音錄製／替換工具列 */}
                 <div

@@ -30,6 +30,7 @@ export interface JobRecord {
   sourceCount?: number;
   sourceMode?: 'rewrite' | 'verbatim';
   durationPreset?: string;
+  customDurationSec?: number;
   tonePreset?: string;
   visualStylePreset?: 'mixed' | 'data' | 'arch' | 'mockup';
   model?: 'flash' | 'pro';
@@ -129,7 +130,8 @@ export type VisualStylePreset = 'mixed' | 'data' | 'arch' | 'mockup';
 
 export interface WorkbenchPreferences {
   sourceMode: 'rewrite' | 'verbatim';
-  durationPreset: 'auto' | 'short' | 'standard' | 'deep';
+  durationPreset: 'auto' | 'short' | 'standard' | 'deep' | 'custom';
+  customDurationSec?: number;
   tonePreset: 'popular' | 'hardcore' | 'tutorial';
   visualStylePreset?: VisualStylePreset;
   model: 'flash' | 'pro';
