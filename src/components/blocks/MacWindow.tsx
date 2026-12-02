@@ -39,7 +39,7 @@ export const MacWindow: React.FC<MacWindowProps> = ({
         borderRadius: 18,
         backgroundColor: theme.bgCard,
         border: `1.5px solid ${theme.accentBorder}`,
-        boxShadow: `0 24px 64px rgba(0,0,0,0.68), 0 0 42px ${theme.accentSoft}`,
+        boxShadow: theme.isLight ? theme.shadowCard : (theme.isLight ? theme.shadowCard : `0 24px 64px rgba(0,0,0,0.68), 0 0 42px ${theme.accentSoft}`),
         display: 'flex',
         flexDirection: 'column',
         overflow: 'hidden',
@@ -55,8 +55,8 @@ export const MacWindow: React.FC<MacWindowProps> = ({
       <div
         style={{
           height: 58,
-          background: 'rgba(255, 255, 255, 0.045)',
-          borderBottom: '1px solid rgba(255, 255, 255, 0.09)',
+          background: theme.surfaceMuted,
+          borderBottom: `1px solid ${theme.borderSubtle}`,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -181,8 +181,8 @@ export const ModeToggleScene: React.FC<ModeToggleSceneProps> = ({
             width: 520,
             height: 76,
             borderRadius: 999,
-            backgroundColor: 'rgba(0, 0, 0, 0.55)',
-            border: '1.5px solid rgba(255, 255, 255, 0.12)',
+            backgroundColor: theme.surfaceMuted,
+            border: `1.5px solid ${theme.borderSubtle}`,
             display: 'flex',
             alignItems: 'center',
             padding: 8,
@@ -208,7 +208,7 @@ export const ModeToggleScene: React.FC<ModeToggleSceneProps> = ({
               fontSize: 28,
               fontWeight: 900,
               fontStyle: 'italic',
-              color: !isSwitched ? '#140C04' : theme.textSecondary,
+              color: !isSwitched ? theme.textOnAccent : theme.textSecondary,
               zIndex: 2,
             }}
           >
@@ -221,7 +221,7 @@ export const ModeToggleScene: React.FC<ModeToggleSceneProps> = ({
               fontSize: 28,
               fontWeight: 900,
               fontStyle: 'italic',
-              color: isSwitched ? '#140C04' : theme.textSecondary,
+              color: isSwitched ? theme.textOnAccent : theme.textSecondary,
               zIndex: 2,
             }}
           >
@@ -234,8 +234,8 @@ export const ModeToggleScene: React.FC<ModeToggleSceneProps> = ({
           style={{
             padding: '22px 38px',
             borderRadius: 16,
-            backgroundColor: isSwitched ? theme.accentSoft : 'rgba(255,255,255,0.05)',
-            border: `1.5px solid ${isSwitched ? theme.accentBorder : 'rgba(255,255,255,0.12)'}`,
+            backgroundColor: isSwitched ? theme.accentSoft : theme.surfaceMuted,
+            border: `1.5px solid ${isSwitched ? theme.accentBorder : theme.borderSubtle}`,
             display: 'flex',
             alignItems: 'center',
             gap: 18,

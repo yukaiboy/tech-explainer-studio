@@ -411,3 +411,104 @@ body {
 .spin {
   animation: spinAnim 1s linear infinite;
 }
+
+/* 預覽設定面板：精巧配色主題晶片、畫面元素開關 */
+.wb-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.wb-theme-card {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 6px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.025);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.wb-theme-card:hover {
+  border-color: rgba(255, 180, 90, 0.38);
+  background: rgba(255, 255, 255, 0.045);
+  color: var(--text-primary);
+  transform: translateY(-1px);
+}
+.wb-theme-card.selected {
+  background: var(--accent-soft);
+  border-color: var(--border-accent);
+  color: var(--accent-bright);
+  font-weight: 700;
+  box-shadow: 0 0 0 1px rgba(255, 167, 38, 0.22);
+}
+.wb-theme-swatch {
+  display: block;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.wb-theme-name {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wb-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 5px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.wb-switch:hover {
+  color: var(--text-primary);
+}
+.wb-switch-track {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  transition: background 0.14s ease;
+  flex-shrink: 0;
+}
+.wb-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: transform 0.14s ease;
+}
+.wb-switch.on {
+  background: var(--accent-soft);
+  border-color: var(--border-accent);
+  color: var(--accent-bright);
+}
+.wb-switch.on .wb-switch-track {
+  background: var(--accent);
+}
+.wb-switch.on .wb-switch-thumb {
+  transform: translateX(12px);
+}

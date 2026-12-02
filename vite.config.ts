@@ -1,8 +1,15 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+// 版本號統一取自 package.json，建置時注入前端，避免兩處各自維護
+const APP_VERSION = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8')).version;
+
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(APP_VERSION),
+  },
   root: path.resolve(__dirname, 'workbench/ui'),
   publicDir: path.resolve(__dirname, 'public'),
   plugins: [

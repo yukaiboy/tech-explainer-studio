@@ -77,11 +77,11 @@ export const StepPipelineScene: React.FC<StepPipelineSceneProps> = ({
                   borderRadius: 24,
                   backgroundColor: isLast ? theme.bgCardElevated : theme.bgCard,
                   border: `2px solid ${
-                    isLast ? theme.accentBright : 'rgba(255, 255, 255, 0.14)'
+                    isLast ? theme.accentBright : theme.borderSubtle
                   }`,
                   boxShadow: isLast
-                    ? `0 22px 54px rgba(0,0,0,0.65), 0 0 34px ${theme.accentSoft}`
-                    : '0 16px 40px rgba(0,0,0,0.5)',
+                    ? (theme.isLight ? theme.shadowCard : `0 22px 54px rgba(0,0,0,0.65), 0 0 34px ${theme.accentSoft}`)
+                    : theme.shadowCard,
                   padding: '32px 26px',
                   display: 'flex',
                   flexDirection: 'column',
@@ -118,7 +118,7 @@ export const StepPipelineScene: React.FC<StepPipelineSceneProps> = ({
                     borderRadius: 22,
                     backgroundColor: isLast
                       ? theme.accent
-                      : 'rgba(255, 255, 255, 0.06)',
+                      : theme.surfaceMuted,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -127,7 +127,7 @@ export const StepPipelineScene: React.FC<StepPipelineSceneProps> = ({
                   <IconResolver
                     name={st.icon}
                     size={42}
-                    color={isLast ? '#140B03' : theme.accentBright}
+                    color={isLast ? theme.textOnAccent : theme.accentBright}
                   />
                 </div>
 

@@ -85,9 +85,9 @@ export const ChatBubblesScene: React.FC<{
                     maxWidth: '76%',
                     padding: '16px 22px',
                     borderRadius: isUser ? '20px 20px 4px 20px' : '20px 20px 20px 4px',
-                    background: isUser ? theme.accent : 'rgba(255,255,255,0.065)',
+                    background: isUser ? theme.accent : theme.surfaceMuted,
                     border: isUser ? 'none' : `1px solid ${theme.accentBorder}`,
-                    color: isUser ? '#150d06' : theme.textPrimary,
+                    color: isUser ? theme.textOnAccent : theme.textPrimary,
                     fontWeight: isUser ? 800 : 600,
                     fontSize: 21,
                     lineHeight: 1.48,
@@ -158,15 +158,15 @@ export const BrowserMockupScene: React.FC<{
           flexDirection: 'column',
           opacity: winIn,
           transform: `scale(${interpolate(winIn, [0, 1], [0.94, 1])})`,
-          boxShadow: '0 26px 68px rgba(0,0,0,0.55)',
+          boxShadow: theme.shadowCard,
         }}
       >
         {/* 瀏覽器頂部工具列與網址列 */}
         <div
           style={{
             height: 62,
-            background: 'rgba(0,0,0,0.42)',
-            borderBottom: '1px solid rgba(255,255,255,0.09)',
+            background: theme.surfaceMuted,
+            borderBottom: `1px solid ${theme.borderSubtle}`,
             display: 'flex',
             alignItems: 'center',
             padding: '0 22px',
@@ -181,7 +181,7 @@ export const BrowserMockupScene: React.FC<{
           <div
             style={{
               flex: 1,
-              background: 'rgba(255,255,255,0.06)',
+              background: theme.surfaceMuted,
               borderRadius: 10,
               padding: '7px 16px',
               display: 'flex',
@@ -233,8 +233,8 @@ export const BrowserMockupScene: React.FC<{
                 <div
                   key={idx}
                   style={{
-                    background: 'rgba(255,255,255,0.04)',
-                    border: `1.5px solid ${idx === 0 ? theme.accent : 'rgba(255,255,255,0.1)'}`,
+                    background: theme.surfaceMuted,
+                    border: `1.5px solid ${idx === 0 ? theme.accent : theme.borderSubtle}`,
                     borderRadius: 20,
                     padding: '26px 26px',
                     display: 'flex',
@@ -315,7 +315,7 @@ export const PhoneMockupScene: React.FC<{
           width: 350,
           height: 610,
           borderRadius: 46,
-          background: '#110d0a',
+          background: theme.bgCardElevated,
           border: `5px solid ${theme.accentBorder}`,
           padding: '18px 20px 24px',
           display: 'flex',
@@ -323,7 +323,7 @@ export const PhoneMockupScene: React.FC<{
           gap: 16,
           opacity: phoneIn,
           transform: `translateY(${interpolate(phoneIn, [0, 1], [28, 0])}px)`,
-          boxShadow: `0 26px 64px rgba(0,0,0,0.58), 0 0 38px ${theme.accentSoft}`,
+          boxShadow: (theme.isLight ? theme.shadowCard : `0 26px 64px rgba(0,0,0,0.58), 0 0 38px ${theme.accentSoft}`),
         }}
       >
         {/* 動態島聽筒 */}
@@ -332,7 +332,7 @@ export const PhoneMockupScene: React.FC<{
             width: 104,
             height: 22,
             borderRadius: 999,
-            background: '#000',
+            background: theme.isLight ? '#16212E' : '#000',
             alignSelf: 'center',
           }}
         />
@@ -348,8 +348,8 @@ export const PhoneMockupScene: React.FC<{
             <div
               key={idx}
               style={{
-                background: 'rgba(255,255,255,0.055)',
-                border: '1px solid rgba(255,255,255,0.1)',
+                background: theme.surfaceMuted,
+                border: `1px solid ${theme.borderSubtle}`,
                 borderRadius: 16,
                 padding: '14px 16px',
                 display: 'flex',
@@ -387,7 +387,7 @@ export const PhoneMockupScene: React.FC<{
               key={idx}
               style={{
                 background: theme.bgCard,
-                border: `1.5px solid ${idx === 0 ? theme.accent : 'rgba(255,255,255,0.1)'}`,
+                border: `1.5px solid ${idx === 0 ? theme.accent : theme.borderSubtle}`,
                 borderRadius: 20,
                 padding: '24px 28px',
                 opacity: pIn,

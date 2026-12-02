@@ -50,13 +50,13 @@ export const CodeDiffScene: React.FC<{
             const isAdd = ln.kind === 'add';
             const isRem = ln.kind === 'remove';
             const bg = isAdd
-              ? 'rgba(74, 222, 128, 0.16)'
+              ? theme.successSoft
               : isRem
-                ? 'rgba(255, 92, 119, 0.15)'
-                : 'rgba(255,255,255,0.025)';
+                ? theme.dangerSoft
+                : theme.surfaceMuted;
             const borderCol = isAdd ? theme.success : isRem ? theme.danger : 'transparent';
             const sign = isAdd ? '+' : isRem ? '-' : ' ';
-            const textCol = isAdd ? '#bbf7d0' : isRem ? '#fecdd3' : theme.textSecondary;
+            const textCol = isAdd ? (theme.isLight ? theme.success : '#bbf7d0') : isRem ? (theme.isLight ? theme.danger : '#fecdd3') : theme.textSecondary;
 
             return (
               <div
@@ -156,7 +156,7 @@ export const SequenceDiagramScene: React.FC<{
           borderRadius: 24,
           position: 'relative',
           padding: '28px 0',
-          boxShadow: '0 22px 58px rgba(0,0,0,0.45)',
+          boxShadow: theme.shadowCard,
         }}
       >
         {/* 角色頂部方塊與垂直生命線 */}
@@ -173,7 +173,7 @@ export const SequenceDiagramScene: React.FC<{
                   padding: '12px 16px',
                   borderRadius: 14,
                   background: theme.bgCardElevated,
-                  border: `2px solid ${idx === 1 ? theme.accent : 'rgba(255,255,255,0.18)'}`,
+                  border: `2px solid ${idx === 1 ? theme.accent : theme.borderSubtle}`,
                   color: idx === 1 ? theme.accentBright : theme.textPrimary,
                   fontWeight: 800,
                   fontSize: 21,
@@ -189,7 +189,7 @@ export const SequenceDiagramScene: React.FC<{
                   left: x,
                   top: 84,
                   bottom: 26,
-                  borderLeft: '2px dashed rgba(255,255,255,0.16)',
+                  borderLeft: `2px dashed ${theme.borderSubtle}`,
                 }}
               />
             </React.Fragment>
@@ -348,7 +348,7 @@ export const FileTreeScene: React.FC<{
             gap: 16,
             opacity: cardIn,
             transform: `translateY(${interpolate(cardIn, [0, 1], [24, 0])}px)`,
-            boxShadow: `0 20px 52px rgba(0,0,0,0.48), 0 0 32px ${theme.accentSoft}`,
+            boxShadow: (theme.isLight ? theme.shadowCard : `0 20px 52px rgba(0,0,0,0.48), 0 0 32px ${theme.accentSoft}`),
           }}
         >
           <div style={{ color: theme.accentBright }}>

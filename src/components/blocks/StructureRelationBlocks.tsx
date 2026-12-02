@@ -76,7 +76,7 @@ export const MindMapScene: React.FC<{
           padding: '20px 26px',
           gap: 8,
           transform: `scale(${hubIn})`,
-          boxShadow: `0 22px 60px rgba(0,0,0,0.55), 0 0 44px ${theme.accentSoft}`,
+          boxShadow: (theme.isLight ? theme.shadowCard : `0 22px 60px rgba(0,0,0,0.55), 0 0 44px ${theme.accentSoft}`),
         }}
       >
         <div style={{ fontSize: 32, fontWeight: 900, color: theme.accentBright }}>{centerTitle}</div>
@@ -110,7 +110,7 @@ export const MindMapScene: React.FC<{
               gap: 16,
               opacity: bIn,
               transform: `scale(${interpolate(bIn, [0, 1], [0.88, 1])})`,
-              boxShadow: '0 14px 36px rgba(0,0,0,0.44)',
+              boxShadow: theme.shadowCard,
             }}
           >
             <div
@@ -201,7 +201,7 @@ export const PyramidLayersScene: React.FC<{
                 gap: 20,
                 opacity: rowIn,
                 transform: `translateY(${interpolate(rowIn, [0, 1], [20, 0])}px)`,
-                boxShadow: isTop ? `0 0 34px ${theme.accentSoft}` : '0 12px 30px rgba(0,0,0,0.38)',
+                boxShadow: isTop ? `0 0 34px ${theme.accentSoft}` : theme.shadowCard,
               }}
             >
               <span
@@ -209,7 +209,7 @@ export const PyramidLayersScene: React.FC<{
                   padding: '4px 12px',
                   borderRadius: 8,
                   background: isTop ? theme.accent : theme.accentSoft,
-                  color: isTop ? '#160d05' : theme.accentBright,
+                  color: isTop ? theme.textOnAccent : theme.accentBright,
                   fontFamily: theme.fontMono,
                   fontWeight: 900,
                   fontSize: 16,
@@ -280,9 +280,9 @@ export const FunnelFlowScene: React.FC<{
               style={{
                 width: widthPx,
                 background: isBottom
-                  ? `linear-gradient(90deg, ${theme.accentSoft}, rgba(255,255,255,0.06))`
+                  ? `linear-gradient(90deg, ${theme.accentSoft}, ${theme.bgCardElevated})`
                   : theme.bgCard,
-                border: `2px solid ${isBottom ? theme.accent : 'rgba(255,255,255,0.14)'}`,
+                border: `2px solid ${isBottom ? theme.accent : theme.borderSubtle}`,
                 borderRadius: 18,
                 padding: '18px 30px',
                 display: 'flex',
@@ -291,7 +291,7 @@ export const FunnelFlowScene: React.FC<{
                 gap: 18,
                 opacity: rowIn,
                 transform: `scale(${interpolate(rowIn, [0, 1], [0.92, 1])})`,
-                boxShadow: isBottom ? `0 0 34px ${theme.accentSoft}` : '0 12px 28px rgba(0,0,0,0.36)',
+                boxShadow: isBottom ? `0 0 34px ${theme.accentSoft}` : theme.shadowCard,
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
@@ -317,8 +317,8 @@ export const FunnelFlowScene: React.FC<{
                   style={{
                     padding: '4px 14px',
                     borderRadius: 999,
-                    background: isBottom ? theme.accent : 'rgba(255,255,255,0.08)',
-                    color: isBottom ? '#140c06' : theme.accentBright,
+                    background: isBottom ? theme.accent : theme.borderSubtle,
+                    color: isBottom ? theme.textOnAccent : theme.accentBright,
                     fontFamily: theme.fontMono,
                     fontWeight: 900,
                     fontSize: 18,

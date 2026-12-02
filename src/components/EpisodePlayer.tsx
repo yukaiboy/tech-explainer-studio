@@ -8,9 +8,10 @@ import {
   useCurrentFrame,
 } from 'remotion';
 import { z } from 'zod';
-import { THEMES, ThemeName } from '../theme/tokens';
+import { THEMES, THEME_NAMES, ThemeName } from '../theme/tokens';
 import { ChapterInfo, StageCanvas } from './StageCanvas';
 import { KineticSubtitle, SubtitleCue } from './KineticSubtitle';
+import { VideoProgressBar } from './VideoProgressBar';
 import { CompiledEpisodeTimeline, VisualBlockSpec } from '../types/episode';
 import { HeroOrbitScene } from './blocks/HeroCallout';
 import { ComparisonSplit } from './blocks/ComparisonSplit';
@@ -67,10 +68,11 @@ import {
 } from './blocks/EditorialFeedBlocks';
 
 export const episodePropsSchema = z.object({
-  themeName: z.enum(['amber', 'cyber', 'emerald']),
+  themeName: z.enum(THEME_NAMES as [ThemeName, ...ThemeName[]]),
   channelName: z.string(),
   showSubtitles: z.boolean(),
   showBranding: z.boolean(),
+  showProgressBar: z.boolean().default(true),
   enableVoiceover: z.boolean(),
   enableSfx: z.boolean(),
 });
@@ -633,6 +635,7 @@ export const EpisodePlayer: React.FC<EpisodePlayerProps> = ({
   channelName,
   showSubtitles,
   showBranding,
+  showProgressBar = true,
   enableVoiceover,
   enableSfx,
 }) => {
@@ -693,7 +696,21 @@ export const EpisodePlayer: React.FC<EpisodePlayerProps> = ({
         );
       })}
 
-      {showSubtitles && <KineticSubtitle cues={allSubtitles} theme={theme} />}
+      {showSubtitles && (
+        <KineticSubtitle
+          cues={allSubtitles}
+          theme={theme}
+          bottomOffset={showProgressBar ? 84 : 52}
+        />
+      )}
+
+      {showProgressBar && (
+        <VideoProgressBar
+          beats={timeline.beats}
+          totalFrames={timeline.totalFrames}
+          theme={theme}
+        />
+      )}
     </StageCanvas>
   );
 };

@@ -124,7 +124,7 @@ export const HeroOrbitScene: React.FC<HeroOrbitSceneProps> = ({
                 borderRadius: 999,
                 backgroundColor: theme.bgCardElevated,
                 border: `2px solid ${theme.accentBorder}`,
-                boxShadow: `0 12px 28px rgba(0,0,0,0.55), 0 0 20px ${theme.accentSoft}`,
+                boxShadow: (theme.isLight ? theme.shadowCard : `0 12px 28px rgba(0,0,0,0.55), 0 0 20px ${theme.accentSoft}`),
                 whiteSpace: 'nowrap',
               }}
             >
@@ -154,7 +154,7 @@ export const HeroOrbitScene: React.FC<HeroOrbitSceneProps> = ({
             fontWeight: 900,
             color: theme.textPrimary,
             letterSpacing: 1.5,
-            textShadow: '0 6px 24px rgba(0,0,0,0.75)',
+            textShadow: theme.isLight ? 'none' : theme.shadowCard,
           }}
         >
           {headline}

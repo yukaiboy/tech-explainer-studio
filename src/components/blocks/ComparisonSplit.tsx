@@ -47,14 +47,14 @@ export const ComparisonSplit: React.FC<ComparisonSplitProps> = ({
         ? 'rgba(255, 92, 119, 0.45)'
         : isHighlight
         ? theme.accentBorder
-        : 'rgba(255, 255, 255, 0.14)';
+        : theme.borderSubtle;
 
     const pillBg =
       card.statusType === 'negative'
         ? theme.dangerSoft
         : isHighlight
         ? theme.accentSoft
-        : 'rgba(255, 255, 255, 0.08)';
+        : theme.borderSubtle;
 
     const pillColor =
       card.statusType === 'negative'
@@ -72,8 +72,8 @@ export const ComparisonSplit: React.FC<ComparisonSplitProps> = ({
           backgroundColor: isHighlight ? theme.bgCardElevated : theme.bgCard,
           border: `2px solid ${borderCol}`,
           boxShadow: isHighlight
-            ? `0 20px 56px rgba(0,0,0,0.6), 0 0 38px ${theme.accentSoft}`
-            : '0 18px 46px rgba(0,0,0,0.55)',
+            ? (theme.isLight ? theme.shadowCard : `0 20px 56px rgba(0,0,0,0.6), 0 0 38px ${theme.accentSoft}`)
+            : theme.shadowCard,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',

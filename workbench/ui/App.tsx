@@ -11,6 +11,9 @@ import { QuickComposer } from './QuickComposer';
 import { EpisodeWorkspace } from './EpisodeWorkspace';
 import { AiSettingsModal } from './AiSettingsModal';
 
+// 由 vite.config.ts 於建置時從 package.json 注入
+declare const __APP_VERSION__: string;
+
 const PREFS_STORAGE_KEY = 'tech_explainer_workbench_prefs_v1';
 
 const DEFAULT_PREFS: WorkbenchPreferences = {
@@ -19,7 +22,7 @@ const DEFAULT_PREFS: WorkbenchPreferences = {
   tonePreset: 'popular',
   visualStylePreset: 'mixed',
   model: 'flash',
-  themeName: 'amber',
+  themeName: 'innoluxDark',
   voice: 'zh-TW-HsiaoChenNeural',
   rate: '+10%',
   channelName: 'YuKai AI影片',
@@ -502,6 +505,9 @@ export const App: React.FC = () => {
           </span>
           <Settings size={14} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
         </button>
+        <div style={{ fontSize: 11, color: 'var(--text-muted)', textAlign: 'right', paddingTop: 2 }}>
+          v{__APP_VERSION__}
+        </div>
       </aside>
 
       {/* 主畫面：新任務輸入台 vs 單集快編預覽台 */}

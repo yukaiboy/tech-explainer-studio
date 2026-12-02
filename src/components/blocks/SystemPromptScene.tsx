@@ -50,7 +50,7 @@ export const SystemPromptScene: React.FC<SystemPromptSceneProps> = ({
             style={{
               width: '100%',
               height: '100%',
-              backgroundColor: 'rgba(6, 8, 12, 0.72)',
+              backgroundColor: theme.isLight ? '#0D1B2A' : 'rgba(6, 8, 12, 0.72)',
               borderRadius: 14,
               padding: '26px 30px',
               fontFamily: theme.fontMono,
@@ -60,7 +60,7 @@ export const SystemPromptScene: React.FC<SystemPromptSceneProps> = ({
               flexDirection: 'column',
               justifyContent: 'center',
               gap: 10,
-              border: '1px solid rgba(255,255,255,0.08)',
+              border: `1px solid ${theme.borderSubtle}`,
             }}
           >
             {terminalLines.map((line, idx) => {
@@ -76,7 +76,7 @@ export const SystemPromptScene: React.FC<SystemPromptSceneProps> = ({
                   style={{
                     opacity: lineIn,
                     transform: `translateX(${interpolate(lineIn, [0, 1], [-14, 0])}px)`,
-                    color: isCmd ? theme.accentBright : theme.success,
+                    color: isCmd ? (theme.isLight ? '#58B4FF' : theme.accentBright) : (theme.isLight ? '#5CC932' : theme.success),
                   }}
                 >
                   {line}
@@ -137,7 +137,7 @@ export const SystemPromptScene: React.FC<SystemPromptSceneProps> = ({
                 borderRadius: 20,
                 backgroundColor: theme.bgCardElevated,
                 border: `2px solid ${statusColor}`,
-                boxShadow: `0 12px 32px rgba(0,0,0,0.5), 0 0 22px ${statusBg}`,
+                boxShadow: theme.isLight ? theme.shadowCard : `0 12px 32px rgba(0,0,0,0.5), 0 0 22px ${statusBg}`,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',

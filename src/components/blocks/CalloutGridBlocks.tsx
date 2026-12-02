@@ -43,7 +43,7 @@ export const QuoteCalloutScene: React.FC<{
           gap: 26,
           opacity: mainIn,
           transform: `scale(${interpolate(mainIn, [0, 1], [0.93, 1])})`,
-          boxShadow: `0 26px 70px rgba(0,0,0,0.52), 0 0 46px ${theme.accentSoft}`,
+          boxShadow: (theme.isLight ? theme.shadowCard : `0 26px 70px rgba(0,0,0,0.52), 0 0 46px ${theme.accentSoft}`),
         }}
       >
         <div
@@ -167,7 +167,7 @@ export const FeatureGridScene: React.FC<{
               key={idx}
               style={{
                 background: theme.bgCard,
-                border: `1.5px solid ${idx === 0 ? theme.accentBorder : 'rgba(255,255,255,0.1)'}`,
+                border: `1.5px solid ${idx === 0 ? theme.accentBorder : theme.borderSubtle}`,
                 borderRadius: 22,
                 padding: '28px 28px',
                 display: 'flex',
@@ -175,7 +175,7 @@ export const FeatureGridScene: React.FC<{
                 gap: 14,
                 opacity: cardIn,
                 transform: `translateY(${interpolate(cardIn, [0, 1], [24, 0])}px)`,
-                boxShadow: '0 16px 40px rgba(0,0,0,0.42)',
+                boxShadow: theme.shadowCard,
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -198,7 +198,7 @@ export const FeatureGridScene: React.FC<{
                     style={{
                       padding: '4px 12px',
                       borderRadius: 999,
-                      background: 'rgba(255,255,255,0.07)',
+                      background: theme.surfaceMuted,
                       color: theme.accentBright,
                       fontSize: 15,
                       fontWeight: 800,
@@ -273,7 +273,7 @@ export const FaqCardsScene: React.FC<{
                 gap: 14,
                 opacity: cardIn,
                 transform: `translateY(${interpolate(cardIn, [0, 1], [22, 0])}px)`,
-                boxShadow: '0 16px 42px rgba(0,0,0,0.45)',
+                boxShadow: theme.shadowCard,
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
@@ -283,7 +283,7 @@ export const FaqCardsScene: React.FC<{
                     height: 36,
                     borderRadius: 10,
                     background: theme.accent,
-                    color: '#140c06',
+                    color: theme.textOnAccent,
                     fontWeight: 900,
                     fontSize: 20,
                     display: 'flex',

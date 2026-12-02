@@ -17,6 +17,7 @@ import {
   Youtube,
 } from 'lucide-react';
 import { StagedSource, WorkbenchPreferences } from './types';
+import { THEME_OPTIONS } from '../../src/theme/tokens';
 import { SourceDrawerModal } from './SourceDrawerModal';
 
 interface QuickComposerProps {
@@ -631,18 +632,12 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
           </div>
 
           <div className="wb-seg-row" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
-            {(
-              [
-                ['amber', '#ff9800', '暖橘 Amber'],
-                ['cyber', '#38bdf8', '電光藍 Cyber'],
-                ['emerald', '#34d399', '駭客綠 Emerald'],
-              ] as const
-            ).map(([val, dotColor, label]) => (
+            {THEME_OPTIONS.map(({ name, dotColor, shortLabel }) => (
               <button
-                key={val}
+                key={name}
                 type="button"
-                className={`wb-seg-btn ${prefs.themeName === val ? 'selected' : ''}`}
-                onClick={() => onChangePrefs({ ...prefs, themeName: val })}
+                className={`wb-seg-btn ${prefs.themeName === name ? 'selected' : ''}`}
+                onClick={() => onChangePrefs({ ...prefs, themeName: name })}
               >
                 <span
                   style={{
@@ -653,7 +648,7 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
                     flexShrink: 0,
                   }}
                 />
-                {label}
+                {shortLabel}
               </button>
             ))}
           </div>

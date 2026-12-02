@@ -57,7 +57,7 @@ export const BarChartScene: React.FC<{
           display: 'flex',
           flexDirection: 'column',
           gap: 26,
-          boxShadow: '0 24px 64px rgba(0,0,0,0.48)',
+          boxShadow: theme.shadowCard,
         }}
       >
         {bars.slice(0, 6).map((bar, idx) => {
@@ -107,7 +107,7 @@ export const BarChartScene: React.FC<{
                   width: '100%',
                   height: 28,
                   borderRadius: 999,
-                  background: 'rgba(255,255,255,0.06)',
+                  background: theme.surfaceMuted,
                   overflow: 'hidden',
                   padding: 3,
                 }}
@@ -119,7 +119,9 @@ export const BarChartScene: React.FC<{
                     borderRadius: 999,
                     background: bar.highlight
                       ? `linear-gradient(90deg, ${theme.accent}, ${theme.accentBright})`
-                      : 'linear-gradient(90deg, rgba(255,255,255,0.22), rgba(255,255,255,0.42))',
+                      : theme.isLight
+                        ? 'linear-gradient(90deg, rgba(82, 80, 81, 0.35), rgba(82, 80, 81, 0.55))'
+                        : 'linear-gradient(90deg, rgba(255,255,255,0.22), rgba(255,255,255,0.42))',
                     boxShadow: bar.highlight ? `0 0 22px ${theme.accentSoft}` : 'none',
                   }}
                 />
@@ -208,7 +210,7 @@ export const StatCounterScene: React.FC<{
               key={idx}
               style={{
                 background: isHi ? theme.bgCardElevated : theme.bgCard,
-                border: `2px solid ${isHi ? theme.accent : 'rgba(255,255,255,0.1)'}`,
+                border: `2px solid ${isHi ? theme.accent : theme.borderSubtle}`,
                 borderRadius: 24,
                 padding: '36px 28px',
                 display: 'flex',
@@ -219,8 +221,8 @@ export const StatCounterScene: React.FC<{
                 opacity: cardIn,
                 transform: `translateY(${interpolate(cardIn, [0, 1], [28, 0])}px) scale(${interpolate(cardIn, [0, 1], [0.92, 1])})`,
                 boxShadow: isHi
-                  ? `0 20px 55px rgba(0,0,0,0.5), 0 0 36px ${theme.accentSoft}`
-                  : '0 16px 40px rgba(0,0,0,0.4)',
+                  ? (theme.isLight ? theme.shadowCard : `0 20px 55px rgba(0,0,0,0.5), 0 0 36px ${theme.accentSoft}`)
+                  : theme.shadowCard,
               }}
             >
               <div
@@ -228,7 +230,7 @@ export const StatCounterScene: React.FC<{
                   width: 64,
                   height: 64,
                   borderRadius: 18,
-                  background: isHi ? theme.accentSoft : 'rgba(255,255,255,0.06)',
+                  background: isHi ? theme.accentSoft : theme.surfaceMuted,
                   color: isHi ? theme.accentBright : theme.textSecondary,
                   display: 'flex',
                   alignItems: 'center',
@@ -332,7 +334,7 @@ export const DonutChartScene: React.FC<{
               cy={190}
               r={radius}
               fill="none"
-              stroke="rgba(255,255,255,0.07)"
+              stroke={theme.borderSubtle}
               strokeWidth={40}
             />
             {items.map((seg, i) => {
@@ -399,7 +401,7 @@ export const DonutChartScene: React.FC<{
                 key={i}
                 style={{
                   background: theme.bgCard,
-                  border: `1.5px solid ${seg.highlight ? theme.accentBorder : 'rgba(255,255,255,0.09)'}`,
+                  border: `1.5px solid ${seg.highlight ? theme.accentBorder : theme.borderSubtle}`,
                   borderRadius: 16,
                   padding: '16px 22px',
                   display: 'flex',

@@ -52,7 +52,7 @@ export const FishboneCauseScene: React.FC<{
                 key={idx}
                 style={{
                   background: theme.bgCard,
-                  border: '1.5px solid rgba(255,255,255,0.15)',
+                  border: `1.5px solid ${theme.borderSubtle}`,
                   borderRadius: 18,
                   padding: '18px 22px',
                 }}
@@ -81,7 +81,7 @@ export const FishboneCauseScene: React.FC<{
                 key={idx}
                 style={{
                   background: theme.bgCard,
-                  border: '1.5px solid rgba(255,255,255,0.15)',
+                  border: `1.5px solid ${theme.borderSubtle}`,
                   borderRadius: 18,
                   padding: '18px 22px',
                 }}
@@ -106,7 +106,7 @@ export const FishboneCauseScene: React.FC<{
             borderRadius: 24,
             padding: '32px 26px',
             textAlign: 'center',
-            boxShadow: '0 20px 52px rgba(0,0,0,0.45)',
+            boxShadow: theme.shadowCard,
           }}
         >
           <div style={{ fontSize: 16, fontWeight: 900, color: theme.danger, fontFamily: theme.fontMono, marginBottom: 10 }}>
@@ -175,7 +175,7 @@ export const VennDiagramScene: React.FC<{
             gap: 12,
           }}
         >
-          <div style={{ fontSize: 26, fontWeight: 900, color: '#7dd3fc' }}>{leftCircle.title}</div>
+          <div style={{ fontSize: 26, fontWeight: 900, color: theme.accentBright }}>{leftCircle.title}</div>
           {(leftCircle.points || []).slice(0, 3).map((p, i) => (
             <div key={i} style={{ fontSize: 19, color: theme.textSecondary }}>• {p}</div>
           ))}
@@ -305,7 +305,7 @@ export const OrgTreeScene: React.FC<{
                 opacity: pop,
                 transform: `translateY(${interpolate(pop, [0, 1], [20, 0])}px)`,
                 background: theme.bgCard,
-                border: `1.5px solid ${kid.highlight ? theme.accentBright : 'rgba(255,255,255,0.14)'}`,
+                border: `1.5px solid ${kid.highlight ? theme.accentBright : theme.borderSubtle}`,
                 borderRadius: 20,
                 padding: '22px 22px',
                 display: 'flex',
@@ -317,7 +317,7 @@ export const OrgTreeScene: React.FC<{
                 {kid.title}
               </div>
               {kid.sub && <div style={{ fontSize: 15, fontFamily: theme.fontMono, color: theme.textMuted }}>{kid.sub}</div>}
-              <div style={{ height: 1, background: 'rgba(255,255,255,0.08)', margin: '4px 0' }} />
+              <div style={{ height: 1, background: theme.borderSubtle, margin: '4px 0' }} />
               {(kid.items || []).slice(0, 3).map((it, i) => (
                 <div key={i} style={{ fontSize: 18.5, color: theme.textSecondary }}>▸ {it}</div>
               ))}
@@ -401,7 +401,7 @@ export const SankeyFlowScene: React.FC<{
                 key={idx}
                 d={`M 0 180 C 260 180, 330 ${dstY}, 590 ${dstY}`}
                 fill="none"
-                stroke={fl.highlight ? theme.accentBright : 'rgba(255,255,255,0.22)'}
+                stroke={fl.highlight ? theme.accentBright : theme.borderSubtle}
                 strokeWidth={strokeW}
                 strokeOpacity={fl.highlight ? 0.72 : 0.45}
               />
@@ -416,7 +416,7 @@ export const SankeyFlowScene: React.FC<{
               key={idx}
               style={{
                 background: theme.bgCard,
-                border: `1.5px solid ${fl.highlight ? theme.accentBright : 'rgba(255,255,255,0.14)'}`,
+                border: `1.5px solid ${fl.highlight ? theme.accentBright : theme.borderSubtle}`,
                 borderRadius: 16,
                 padding: '16px 22px',
                 display: 'flex',

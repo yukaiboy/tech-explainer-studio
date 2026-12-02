@@ -144,14 +144,14 @@ export const HexSwarmScene: React.FC<HexSwarmSceneProps> = ({
             <polygon
               points={hexPoints(cx, cy, hexRadius + 4)}
               fill={theme.accent}
-              stroke="#FFF3E0"
+              stroke={theme.isLight ? '#FFFFFF' : '#FFF3E0'}
               strokeWidth={3.5}
             />
             <text
               x={cx}
               y={cy + 9}
               textAnchor="middle"
-              fill="#140B03"
+              fill={theme.textOnAccent}
               fontSize="25"
               fontWeight="900"
               fontFamily={theme.fontSans}
@@ -181,7 +181,7 @@ export const HexSwarmScene: React.FC<HexSwarmSceneProps> = ({
             fontStyle: 'italic',
             color: theme.accentBright,
             letterSpacing: 2,
-            textShadow: `0 0 36px ${theme.accent}, 0 6px 20px rgba(0,0,0,0.8)`,
+            textShadow: theme.isLight ? 'none' : `0 0 36px ${theme.accent}, 0 6px 20px rgba(0,0,0,0.8)`,
           }}
         >
           {title}

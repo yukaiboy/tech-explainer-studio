@@ -217,7 +217,7 @@ class CreateJobBody(BaseModel):
     tonePreset: str = "popular"  # "popular" | "hardcore" | "tutorial"
     visualStylePreset: str = "mixed"  # "mixed" | "data" | "arch" | "mockup"
     model: str = "flash"  # "flash" | "pro"
-    themeName: str = "amber"
+    themeName: str = "innoluxDark"
     voice: str = "zh-TW-HsiaoChenNeural"
     rate: str = "+10%"
     channelName: str = "YuKai AI影片"
@@ -249,8 +249,9 @@ class ReviseEpisodeBody(BaseModel):
 class RenderEpisodeBody(BaseModel):
     variant: str = "full"  # "full" | "clean"
     qualityPreset: str = "high"  # "high" | "balanced" | "compact" | "h265"
-    themeName: str = "amber"
+    themeName: str = "innoluxDark"
     channelName: str = "YuKai AI影片"
+    showProgressBar: bool = True
     enableVoiceover: bool = True
     enableSfx: bool = True
 
@@ -1504,6 +1505,7 @@ async def api_render_episode(
         "channelName": body.channelName,
         "showSubtitles": not is_clean,
         "showBranding": not is_clean,
+        "showProgressBar": (not is_clean) and body.showProgressBar,
         "enableVoiceover": body.enableVoiceover,
         "enableSfx": body.enableSfx,
     }

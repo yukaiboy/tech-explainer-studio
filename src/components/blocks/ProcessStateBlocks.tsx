@@ -62,14 +62,14 @@ export const SwimlaneBoardScene: React.FC<{
                 opacity: laneIn,
                 transform: `translateX(${interpolate(laneIn, [0, 1], [-24, 0])}px)`,
                 background: theme.bgCard,
-                border: `1.5px solid ${lIdx === 1 ? theme.accentBorder : 'rgba(255,255,255,0.12)'}`,
+                border: `1.5px solid ${lIdx === 1 ? theme.accentBorder : theme.borderSubtle}`,
                 borderRadius: 20,
                 padding: '18px 26px',
                 display: 'grid',
                 gridTemplateColumns: '230px 1fr',
                 alignItems: 'center',
                 gap: 24,
-                boxShadow: '0 16px 40px rgba(0,0,0,0.38)',
+                boxShadow: theme.shadowCard,
               }}
             >
               <div
@@ -77,7 +77,7 @@ export const SwimlaneBoardScene: React.FC<{
                   display: 'flex',
                   alignItems: 'center',
                   gap: 14,
-                  borderRight: '1.5px solid rgba(255,255,255,0.12)',
+                  borderRight: `1.5px solid ${theme.borderSubtle}`,
                   paddingRight: 18,
                 }}
               >
@@ -107,8 +107,8 @@ export const SwimlaneBoardScene: React.FC<{
                       style={{
                         padding: '12px 22px',
                         borderRadius: 14,
-                        background: 'rgba(255,255,255,0.06)',
-                        border: '1px solid rgba(255,255,255,0.14)',
+                        background: theme.surfaceMuted,
+                        border: `1px solid ${theme.borderSubtle}`,
                         fontSize: 21,
                         fontWeight: 700,
                         color: theme.textPrimary,
@@ -230,7 +230,7 @@ export const LoopFlywheelScene: React.FC<{
               display: 'flex',
               alignItems: 'center',
               gap: 14,
-              boxShadow: '0 16px 40px rgba(0,0,0,0.48)',
+              boxShadow: theme.shadowCard,
               zIndex: 3,
             }}
           >
@@ -319,24 +319,24 @@ export const KanbanBoardScene: React.FC<{
                 opacity: colIn,
                 transform: `translateY(${interpolate(colIn, [0, 1], [22, 0])}px)`,
                 background: theme.bgCard,
-                border: `1.5px solid ${cIdx === 1 ? theme.accentBorder : 'rgba(255,255,255,0.12)'}`,
+                border: `1.5px solid ${cIdx === 1 ? theme.accentBorder : theme.borderSubtle}`,
                 borderRadius: 22,
                 padding: '22px 22px',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 14,
                 minHeight: 340,
-                boxShadow: '0 20px 52px rgba(0,0,0,0.44)',
+                boxShadow: theme.shadowCard,
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 10, borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 10, borderBottom: `1px solid ${theme.borderSubtle}` }}>
                 <span style={{ fontSize: 23, fontWeight: 900, color: theme.textPrimary }}>{col.title}</span>
                 {col.badge && (
                   <span
                     style={{
                       padding: '3px 12px',
                       borderRadius: 999,
-                      background: cIdx === 1 ? theme.accentSoft : 'rgba(255,255,255,0.08)',
+                      background: cIdx === 1 ? theme.accentSoft : theme.borderSubtle,
                       color: cIdx === 1 ? theme.accentBright : theme.textMuted,
                       fontFamily: theme.fontMono,
                       fontSize: 15,
@@ -354,8 +354,8 @@ export const KanbanBoardScene: React.FC<{
                   style={{
                     padding: '16px 18px',
                     borderRadius: 14,
-                    background: card.highlight ? theme.bgCardElevated : 'rgba(255,255,255,0.04)',
-                    border: `1.5px solid ${card.highlight ? theme.accentBright : 'rgba(255,255,255,0.09)'}`,
+                    background: card.highlight ? theme.bgCardElevated : theme.surfaceMuted,
+                    border: `1.5px solid ${card.highlight ? theme.accentBright : theme.borderSubtle}`,
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 8,
@@ -454,7 +454,7 @@ export const StateMachineScene: React.FC<{
                     style={{
                       padding: '4px 10px',
                       borderRadius: 6,
-                      background: 'rgba(255,255,255,0.06)',
+                      background: theme.surfaceMuted,
                       fontFamily: theme.fontMono,
                       fontSize: 14,
                       color: theme.accentBright,
@@ -481,7 +481,7 @@ export const StateMachineScene: React.FC<{
                   alignItems: 'center',
                   textAlign: 'center',
                   gap: 10,
-                  boxShadow: st.kind === 'active' ? `0 0 32px ${theme.accentSoft}` : '0 16px 40px rgba(0,0,0,0.4)',
+                  boxShadow: st.kind === 'active' ? `0 0 32px ${theme.accentSoft}` : theme.shadowCard,
                 }}
               >
                 <span

@@ -91,7 +91,7 @@ export const QuadrantMatrixScene: React.FC<{
             gridTemplateColumns: '1fr 1fr',
             gridTemplateRows: '1fr 1fr',
             overflow: 'hidden',
-            boxShadow: '0 24px 64px rgba(0,0,0,0.48)',
+            boxShadow: theme.shadowCard,
           }}
         >
           {qLabels.map((ql, idx) => {
@@ -102,8 +102,8 @@ export const QuadrantMatrixScene: React.FC<{
                 style={{
                   padding: '16px 22px',
                   background: isTopRight ? theme.accentSoft : 'transparent',
-                  borderRight: idx % 2 === 0 ? '1.5px dashed rgba(255,255,255,0.14)' : undefined,
-                  borderBottom: idx < 2 ? '1.5px dashed rgba(255,255,255,0.14)' : undefined,
+                  borderRight: idx % 2 === 0 ? `1.5px dashed ${theme.borderSubtle}` : undefined,
+                  borderBottom: idx < 2 ? `1.5px dashed ${theme.borderSubtle}` : undefined,
                   display: 'flex',
                   justifyContent: idx % 2 === 0 ? 'flex-start' : 'flex-end',
                   alignItems: idx < 2 ? 'flex-start' : 'flex-end',
@@ -147,8 +147,8 @@ export const QuadrantMatrixScene: React.FC<{
                   padding: '9px 18px',
                   borderRadius: 999,
                   background: it.highlight ? theme.accent : theme.bgCardElevated,
-                  border: `2px solid ${it.highlight ? theme.accentBright : 'rgba(255,255,255,0.22)'}`,
-                  boxShadow: it.highlight ? `0 0 28px ${theme.accentSoft}` : '0 8px 20px rgba(0,0,0,0.4)',
+                  border: `2px solid ${it.highlight ? theme.accentBright : theme.borderSubtle}`,
+                  boxShadow: it.highlight ? `0 0 28px ${theme.accentSoft}` : theme.shadowCard,
                 }}
               >
                 <span
@@ -156,14 +156,14 @@ export const QuadrantMatrixScene: React.FC<{
                     width: 11,
                     height: 11,
                     borderRadius: '50%',
-                    background: it.highlight ? '#111' : theme.accentBright,
+                    background: it.highlight ? theme.textOnAccent : theme.accentBright,
                   }}
                 />
                 <span
                   style={{
                     fontSize: 20,
                     fontWeight: 900,
-                    color: it.highlight ? '#111' : theme.textPrimary,
+                    color: it.highlight ? theme.textOnAccent : theme.textPrimary,
                     whiteSpace: 'nowrap',
                   }}
                 >
@@ -222,7 +222,7 @@ export const ProsConsScene: React.FC<{
             display: 'flex',
             flexDirection: 'column',
             gap: 16,
-            boxShadow: '0 20px 52px rgba(0,0,0,0.42)',
+            boxShadow: theme.shadowCard,
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 27, fontWeight: 900, color: theme.success }}>
@@ -258,7 +258,7 @@ export const ProsConsScene: React.FC<{
             display: 'flex',
             flexDirection: 'column',
             gap: 16,
-            boxShadow: '0 20px 52px rgba(0,0,0,0.42)',
+            boxShadow: theme.shadowCard,
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 27, fontWeight: 900, color: theme.danger }}>
@@ -356,13 +356,13 @@ export const ThreeTierCardsScene: React.FC<{
                 opacity: pop,
                 transform: `translateY(${interpolate(pop, [0, 1], [28, t.featured ? -10 : 0])}px)`,
                 background: t.featured ? theme.bgCardElevated : theme.bgCard,
-                border: `${t.featured ? 2.5 : 1.5}px solid ${t.featured ? theme.accentBright : 'rgba(255,255,255,0.14)'}`,
+                border: `${t.featured ? 2.5 : 1.5}px solid ${t.featured ? theme.accentBright : theme.borderSubtle}`,
                 borderRadius: 24,
                 padding: '30px 30px',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 16,
-                boxShadow: t.featured ? `0 24px 64px ${theme.accentSoft}` : '0 18px 44px rgba(0,0,0,0.4)',
+                boxShadow: t.featured ? `0 24px 64px ${theme.accentSoft}` : theme.shadowCard,
               }}
             >
               <span
@@ -370,8 +370,8 @@ export const ThreeTierCardsScene: React.FC<{
                   alignSelf: 'flex-start',
                   padding: '4px 14px',
                   borderRadius: 999,
-                  background: t.featured ? theme.accent : 'rgba(255,255,255,0.08)',
-                  color: t.featured ? '#111' : theme.textMuted,
+                  background: t.featured ? theme.accent : theme.borderSubtle,
+                  color: t.featured ? theme.textOnAccent : theme.textMuted,
                   fontSize: 15,
                   fontWeight: 900,
                   fontFamily: theme.fontMono,
@@ -383,7 +383,7 @@ export const ThreeTierCardsScene: React.FC<{
               <div style={{ fontSize: 34, fontWeight: 900, color: t.featured ? theme.accentBright : theme.textSecondary, fontFamily: theme.fontMono }}>
                 {t.metric}
               </div>
-              <div style={{ height: 1, background: 'rgba(255,255,255,0.1)', margin: '4px 0' }} />
+              <div style={{ height: 1, background: theme.borderSubtle, margin: '4px 0' }} />
               <div style={{ display: 'flex', flexDirection: 'column', gap: 11 }}>
                 {(t.points || []).slice(0, 4).map((pt, pIdx) => (
                   <div key={pIdx} style={{ fontSize: 20, color: theme.textSecondary, display: 'flex', alignItems: 'center', gap: 10 }}>

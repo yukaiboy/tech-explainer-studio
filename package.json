@@ -11,7 +11,7 @@
     "tts": "powershell -ExecutionPolicy Bypass -Command \".\\.venv\\Scripts\\python.exe scripts/build_audio.py\"",
     "sfx": "powershell -ExecutionPolicy Bypass -Command \".\\.venv\\Scripts\\python.exe scripts/generate_sfx.py\"",
     "render": "remotion render src/index.ts SlidesRescueEpisode out/slides-rescue.mp4",
-    "render:clean": "remotion render src/index.ts SlidesRescueEpisode out/slides-rescue-clean.mp4 --props=\"{\\\"showSubtitles\\\":false,\\\"showBranding\\\":false}\"",
+    "render:clean": "remotion render src/index.ts SlidesRescueEpisode out/slides-rescue-clean.mp4 --props=\"{\\\"showSubtitles\\\":false,\\\"showBranding\\\":false,\\\"showProgressBar\\\":false}\"",
     "render:demo": "remotion render src/index.ts DemoEpisode out/demo-episode.mp4",
     "workbench": "node scripts/start_workbench.mjs",
     "preworkbench:build": "node scripts/sync_registry.mjs",

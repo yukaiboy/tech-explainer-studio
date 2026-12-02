@@ -54,7 +54,7 @@ export const ApiEndpointScene: React.FC<{
           display: 'flex',
           alignItems: 'center',
           gap: 18,
-          boxShadow: '0 16px 40px rgba(0,0,0,0.42)',
+          boxShadow: theme.shadowCard,
         }}
       >
         <span
@@ -62,7 +62,7 @@ export const ApiEndpointScene: React.FC<{
             padding: '6px 16px',
             borderRadius: 10,
             background: theme.accent,
-            color: '#111',
+            color: theme.textOnAccent,
             fontFamily: theme.fontMono,
             fontSize: 20,
             fontWeight: 900,
@@ -97,7 +97,7 @@ export const ApiEndpointScene: React.FC<{
           style={{
             opacity: leftIn,
             background: theme.bgCard,
-            border: '1.5px solid rgba(255,255,255,0.14)',
+            border: `1.5px solid ${theme.borderSubtle}`,
             borderRadius: 20,
             padding: '22px 26px',
             minHeight: 300,
@@ -224,7 +224,7 @@ export const DbSchemaScene: React.FC<{
                   border: `1.5px solid ${theme.accentBorder}`,
                   borderRadius: 20,
                   overflow: 'hidden',
-                  boxShadow: '0 20px 52px rgba(0,0,0,0.46)',
+                  boxShadow: theme.shadowCard,
                 }}
               >
                 <div
@@ -250,7 +250,7 @@ export const DbSchemaScene: React.FC<{
                         justifyContent: 'space-between',
                         padding: '8px 12px',
                         borderRadius: 10,
-                        background: 'rgba(255,255,255,0.04)',
+                        background: theme.surfaceMuted,
                         fontFamily: theme.fontMono,
                       }}
                     >
@@ -261,7 +261,7 @@ export const DbSchemaScene: React.FC<{
                               padding: '2px 8px',
                               borderRadius: 6,
                               background: f.keyKind === 'PK' ? theme.accent : 'rgba(56,189,248,0.2)',
-                              color: f.keyKind === 'PK' ? '#111' : '#7dd3fc',
+                              color: f.keyKind === 'PK' ? theme.textOnAccent : theme.accentBright,
                               fontSize: 13,
                               fontWeight: 900,
                             }}
@@ -337,14 +337,14 @@ export const ArchitectureLayersScene: React.FC<{
                 opacity: pop,
                 transform: `translateY(${interpolate(pop, [0, 1], [18, 0])}px)`,
                 background: ly.highlight ? theme.bgCardElevated : theme.bgCard,
-                border: `${ly.highlight ? 2 : 1.5}px solid ${ly.highlight ? theme.accentBright : 'rgba(255,255,255,0.14)'}`,
+                border: `${ly.highlight ? 2 : 1.5}px solid ${ly.highlight ? theme.accentBright : theme.borderSubtle}`,
                 borderRadius: 20,
                 padding: '20px 28px',
                 display: 'grid',
                 gridTemplateColumns: '250px 1fr',
                 alignItems: 'center',
                 gap: 24,
-                boxShadow: ly.highlight ? `0 16px 44px ${theme.accentSoft}` : '0 14px 36px rgba(0,0,0,0.38)',
+                boxShadow: ly.highlight ? `0 16px 44px ${theme.accentSoft}` : theme.shadowCard,
               }}
             >
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -363,8 +363,8 @@ export const ArchitectureLayersScene: React.FC<{
                     style={{
                       padding: '14px 16px',
                       borderRadius: 12,
-                      background: ly.highlight ? theme.accentSoft : 'rgba(255,255,255,0.05)',
-                      border: `1px solid ${ly.highlight ? theme.accentBorder : 'rgba(255,255,255,0.1)'}`,
+                      background: ly.highlight ? theme.accentSoft : theme.surfaceMuted,
+                      border: `1px solid ${ly.highlight ? theme.accentBorder : theme.borderSubtle}`,
                       textAlign: 'center',
                       fontSize: 20,
                       fontWeight: 800,
@@ -409,9 +409,9 @@ export const LogStreamScene: React.FC<{
 
   const levelColor = (lv: string) => {
     if (lv === 'ERROR') return theme.danger;
-    if (lv === 'WARN') return '#facc15';
+    if (lv === 'WARN') return theme.isLight ? '#D97706' : '#facc15';
     if (lv === 'OK') return theme.success;
-    return '#38bdf8';
+    return theme.accentBright;
   };
 
   return (
@@ -428,19 +428,19 @@ export const LogStreamScene: React.FC<{
       <div
         style={{
           width: 1220,
-          background: '#0b0a09',
+          background: theme.bgCardElevated,
           border: `1.5px solid ${theme.accentBorder}`,
           borderRadius: 22,
           overflow: 'hidden',
-          boxShadow: '0 28px 68px rgba(0,0,0,0.55)',
+          boxShadow: theme.shadowCard,
         }}
       >
         {/* 視窗頂列 */}
         <div
           style={{
             padding: '15px 24px',
-            background: 'rgba(255,255,255,0.05)',
-            borderBottom: '1px solid rgba(255,255,255,0.1)',
+            background: theme.surfaceMuted,
+            borderBottom: `1px solid ${theme.borderSubtle}`,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -488,7 +488,7 @@ export const LogStreamScene: React.FC<{
                   transform: `translateX(${interpolate(rowIn, [0, 1], [-18, 0])}px)`,
                   padding: '14px 18px',
                   borderRadius: 12,
-                  background: isAlert ? 'rgba(255,92,119,0.09)' : 'rgba(255,255,255,0.03)',
+                  background: isAlert ? 'rgba(255,92,119,0.09)' : theme.surfaceMuted,
                   borderLeft: `4px solid ${c}`,
                   display: 'flex',
                   alignItems: 'center',
@@ -503,7 +503,7 @@ export const LogStreamScene: React.FC<{
                     textAlign: 'center',
                     padding: '3px 10px',
                     borderRadius: 6,
-                    background: 'rgba(0,0,0,0.45)',
+                    background: theme.surfaceMuted,
                     color: c,
                     fontSize: 16,
                     fontWeight: 900,

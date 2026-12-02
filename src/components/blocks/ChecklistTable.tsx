@@ -48,7 +48,7 @@ export const ChecklistTable: React.FC<ChecklistTableProps> = ({
           borderRadius: 26,
           backgroundColor: theme.bgCard,
           border: `2px solid ${theme.accentBorder}`,
-          boxShadow: `0 24px 64px rgba(0,0,0,0.65), 0 0 40px ${theme.accentSoft}`,
+          boxShadow: (theme.isLight ? theme.shadowCard : `0 24px 64px rgba(0,0,0,0.65), 0 0 40px ${theme.accentSoft}`),
           overflow: 'hidden',
           opacity: tableIn,
           transform: `scale(${interpolate(tableIn, [0, 1], [0.94, 1])})`,
@@ -60,8 +60,8 @@ export const ChecklistTable: React.FC<ChecklistTableProps> = ({
             display: 'grid',
             gridTemplateColumns: '320px 1fr 1fr',
             padding: '28px 42px',
-            backgroundColor: 'rgba(255,255,255,0.05)',
-            borderBottom: '1.5px solid rgba(255,255,255,0.1)',
+            backgroundColor: theme.surfaceMuted,
+            borderBottom: `1.5px solid ${theme.borderSubtle}`,
             alignItems: 'center',
           }}
         >
@@ -107,7 +107,7 @@ export const ChecklistTable: React.FC<ChecklistTableProps> = ({
                 gridTemplateColumns: '320px 1fr 1fr',
                 padding: '30px 42px',
                 borderBottom:
-                  idx < rows.length - 1 ? '1px solid rgba(255,255,255,0.08)' : 'none',
+                  idx < rows.length - 1 ? `1px solid ${theme.borderSubtle}` : 'none',
                 alignItems: 'center',
                 opacity: rowIn,
                 transform: `translateY(${interpolate(rowIn, [0, 1], [20, 0])}px)`,

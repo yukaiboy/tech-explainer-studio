@@ -95,8 +95,8 @@ export const ChapterSpotlightScene: React.FC<{
                 style={{
                   padding: '8px 20px',
                   borderRadius: 12,
-                  background: 'rgba(255,255,255,0.06)',
-                  border: '1px solid rgba(255,255,255,0.14)',
+                  background: theme.surfaceMuted,
+                  border: `1px solid ${theme.borderSubtle}`,
                   fontSize: 20,
                   fontWeight: 700,
                   color: theme.textPrimary,
@@ -184,7 +184,7 @@ export const SplitHeadlineScene: React.FC<{
                   opacity: itemIn,
                   transform: `translateX(${interpolate(itemIn, [0, 1], [28, 0])}px)`,
                   background: theme.bgCard,
-                  border: `1.5px solid ${idx === 0 ? theme.accentBorder : 'rgba(255,255,255,0.12)'}`,
+                  border: `1.5px solid ${idx === 0 ? theme.accentBorder : theme.borderSubtle}`,
                   borderRadius: 18,
                   padding: '18px 24px',
                   display: 'flex',
@@ -266,7 +266,7 @@ export const WarningPitfallScene: React.FC<{
             gap: 24,
           }}
         >
-          <div style={{ width: 62, height: 62, borderRadius: 16, background: 'rgba(0,0,0,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+          <div style={{ width: 62, height: 62, borderRadius: 16, background: theme.isLight ? theme.dangerSoft : 'rgba(0,0,0,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             <IconResolver name="alert" size={34} color={theme.danger} />
           </div>
           <div>
@@ -288,7 +288,7 @@ export const WarningPitfallScene: React.FC<{
             display: 'flex',
             alignItems: 'center',
             gap: 24,
-            boxShadow: '0 20px 52px rgba(0,0,0,0.45)',
+            boxShadow: theme.shadowCard,
           }}
         >
           <div style={{ width: 62, height: 62, borderRadius: 16, background: theme.successSoft, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -371,7 +371,7 @@ export const KeyTakeawaysScene: React.FC<{
                 opacity: pop,
                 transform: `translateX(${interpolate(pop, [0, 1], [-26, 0])}px)`,
                 background: theme.bgCard,
-                border: `1.5px solid ${idx === 0 ? theme.accentBorder : 'rgba(255,255,255,0.12)'}`,
+                border: `1.5px solid ${idx === 0 ? theme.accentBorder : theme.borderSubtle}`,
                 borderRadius: 18,
                 padding: '18px 28px',
                 display: 'flex',
@@ -385,7 +385,7 @@ export const KeyTakeawaysScene: React.FC<{
                   height: 52,
                   borderRadius: 14,
                   background: theme.accent,
-                  color: '#111',
+                  color: theme.textOnAccent,
                   fontFamily: theme.fontMono,
                   fontSize: 24,
                   fontWeight: 900,
@@ -467,13 +467,13 @@ export const NotificationFeedScene: React.FC<{
                 opacity: pop,
                 transform: `translateY(${interpolate(pop, [0, 1], [24, 0])}px) scale(${interpolate(pop, [0, 1], [0.96, 1])})`,
                 background: nt.urgent ? theme.bgCardElevated : theme.bgCard,
-                border: `2px solid ${nt.urgent ? theme.danger : 'rgba(255,255,255,0.14)'}`,
+                border: `2px solid ${nt.urgent ? theme.danger : theme.borderSubtle}`,
                 borderRadius: 20,
                 padding: '18px 24px',
                 display: 'flex',
                 alignItems: 'center',
                 gap: 20,
-                boxShadow: '0 18px 46px rgba(0,0,0,0.46)',
+                boxShadow: theme.shadowCard,
               }}
             >
               <div

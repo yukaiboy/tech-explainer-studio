@@ -85,6 +85,14 @@ $VenvSitePackages = Join-Path $ProjectRoot ".venv\Lib\site-packages"
 if (-not (Test-Path $VenvSitePackages)) {
     throw "Cannot find local .venv\Lib\site-packages. Please install Python dependencies first."
 }
+# Native modules (e.g. pydantic_core) are built per Python version (cp312, cp313...).
+# The venv must match the embedded runtime, otherwise the portable app fails with ImportError.
+$VenvCfg = Get-Content (Join-Path $ProjectRoot ".venv\pyvenv.cfg") -Raw
+$VenvMinor = [regex]::Match($VenvCfg, 'version(?:_info)?\s*=\s*(\d+\.\d+)').Groups[1].Value
+$EmbedMinor = ($PythonVer.Split('.')[0..1]) -join '.'
+if ($VenvMinor -ne $EmbedMinor) {
+    throw ".venv uses Python $VenvMinor but the portable runtime is Python $EmbedMinor. Recreate it with: py -$EmbedMinor -m venv .venv"
+}
 $TargetSitePackages = Join-Path $RuntimePy "Lib\site-packages"
 Invoke-Robocopy -Source $VenvSitePackages -Dest $TargetSitePackages -ExtraArgs @("/XD", "__pycache__", ".pytest_cache")
 

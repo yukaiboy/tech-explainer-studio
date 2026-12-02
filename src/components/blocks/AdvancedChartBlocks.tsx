@@ -84,7 +84,7 @@ export const LineTrendScene: React.FC<{
           border: `1.5px solid ${theme.accentBorder}`,
           borderRadius: 24,
           padding: '34px 56px 28px',
-          boxShadow: '0 24px 64px rgba(0,0,0,0.48)',
+          boxShadow: theme.shadowCard,
         }}
       >
         <svg width={chartW} height={chartH} viewBox={`0 0 ${chartW} ${chartH}`} style={{ overflow: 'visible' }}>
@@ -107,7 +107,7 @@ export const LineTrendScene: React.FC<{
                 y1={gy}
                 x2={chartW - padX}
                 y2={gy}
-                stroke="rgba(255,255,255,0.08)"
+                stroke={theme.borderSubtle}
                 strokeDasharray="6 6"
               />
             );
@@ -260,7 +260,7 @@ export const RadarChartScene: React.FC<{
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 36,
-          boxShadow: '0 24px 64px rgba(0,0,0,0.48)',
+          boxShadow: theme.shadowCard,
         }}
       >
         <svg width={520} height={480} viewBox="0 0 520 480" style={{ overflow: 'visible', flexShrink: 0 }}>
@@ -271,7 +271,7 @@ export const RadarChartScene: React.FC<{
                 return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
               })
               .join(' ');
-            return <polygon key={idx} points={pts} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth={1.2} />;
+            return <polygon key={idx} points={pts} fill="none" stroke={theme.borderSubtle} strokeWidth={1.2} />;
           })}
 
           {safeAxes.map((a, i) => {
@@ -279,7 +279,7 @@ export const RadarChartScene: React.FC<{
             const labelPt = ptAt(i, 1.24);
             return (
               <g key={i}>
-                <line x1={cx} y1={cy} x2={outer.x} y2={outer.y} stroke="rgba(255,255,255,0.12)" strokeWidth={1.2} />
+                <line x1={cx} y1={cy} x2={outer.x} y2={outer.y} stroke={theme.borderSubtle} strokeWidth={1.2} />
                 <text
                   x={labelPt.x}
                   y={labelPt.y + 6}
@@ -298,7 +298,7 @@ export const RadarChartScene: React.FC<{
           {hasBaseline && (
             <polygon
               points={basePoly}
-              fill="rgba(255,255,255,0.07)"
+              fill={theme.surfaceMuted}
               stroke={theme.textMuted}
               strokeWidth={2.5}
               strokeDasharray="6 5"
@@ -336,8 +336,8 @@ export const RadarChartScene: React.FC<{
                 justifyContent: 'space-between',
                 padding: '12px 18px',
                 borderRadius: 14,
-                background: 'rgba(255,255,255,0.04)',
-                border: '1px solid rgba(255,255,255,0.08)',
+                background: theme.surfaceMuted,
+                border: `1px solid ${theme.borderSubtle}`,
               }}
             >
               <span style={{ fontSize: 21, fontWeight: 700, color: theme.textPrimary }}>{a.label}</span>
@@ -416,7 +416,7 @@ export const GaugeMeterScene: React.FC<{
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 44,
-          boxShadow: '0 24px 64px rgba(0,0,0,0.48)',
+          boxShadow: theme.shadowCard,
         }}
       >
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
@@ -424,7 +424,7 @@ export const GaugeMeterScene: React.FC<{
             <path
               d={`M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}`}
               fill="none"
-              stroke="rgba(255,255,255,0.1)"
+              stroke={theme.borderSubtle}
               strokeWidth={28}
               strokeLinecap="round"
             />
@@ -482,8 +482,8 @@ export const GaugeMeterScene: React.FC<{
                   transform: `translateX(${interpolate(itemIn, [0, 1], [24, 0])}px)`,
                   padding: '18px 24px',
                   borderRadius: 16,
-                  background: 'rgba(255,255,255,0.04)',
-                  border: '1px solid rgba(255,255,255,0.09)',
+                  background: theme.surfaceMuted,
+                  border: `1px solid ${theme.borderSubtle}`,
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
@@ -568,7 +568,7 @@ export const WaterfallChartScene: React.FC<{
           alignItems: 'flex-end',
           justifyContent: 'space-around',
           gap: 24,
-          boxShadow: '0 24px 64px rgba(0,0,0,0.48)',
+          boxShadow: theme.shadowCard,
         }}
       >
         {computed.map((col, idx) => {
@@ -701,7 +701,7 @@ export const HeatmapGridScene: React.FC<{
           display: 'flex',
           flexDirection: 'column',
           gap: 14,
-          boxShadow: '0 24px 64px rgba(0,0,0,0.48)',
+          boxShadow: theme.shadowCard,
         }}
       >
         <div style={{ display: 'grid', gridTemplateColumns: `200px repeat(${cols.length}, 1fr)`, gap: 14 }}>
@@ -749,7 +749,7 @@ export const HeatmapGridScene: React.FC<{
                     borderRadius: 14,
                     position: 'relative',
                     overflow: 'hidden',
-                    border: `1px solid ${ norm > 0.72 ? theme.accentBorder : 'rgba(255,255,255,0.1)' }`,
+                    border: `1px solid ${ norm > 0.72 ? theme.accentBorder : theme.borderSubtle }`,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',

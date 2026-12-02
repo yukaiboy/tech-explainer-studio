@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>軟體 Release 流程</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&family=Noto+Sans+KR:wght@400;500;600&family=Noto+Serif+KR:wght@400&family=Noto+Sans+TC:wght@400;500;600&family=Noto+Serif+TC:wght@400&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper: #f5f5f5;
+      --color-paper-2: #ececec;
+      --color-ink: #2d3142;
+      --color-muted: #4f5d75;
+      --color-soft: #5a6580;
+      --color-rule: rgba(45,49,66,0.12);
+      --color-rule-solid: #bfc0c0;
+      --color-accent: #bf4520;
+      --color-accent-tint: rgba(191,69,32,0.08);
+      --color-link: #2e5aa8;
+      --font-sans: 'Geist', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', system-ui, sans-serif;
+      --font-serif: 'Instrument Serif', 'Noto Serif', 'Noto Serif TC', 'Times New Roman', serif;
+      --font-mono: 'Geist Mono', ui-monospace, Menlo, monospace;
+    }
+
+    body {
+      min-height: 100vh;
+      padding: 48px 32px 56px;
+      background: var(--color-paper);
+      color: var(--color-ink);
+      font-family: var(--font-sans);
+      line-height: 1.5;
+    }
+
+    .frame { width: 100%; max-width: 1280px; margin: 0 auto; }
+    .eyebrow {
+      margin-bottom: 8px;
+      color: var(--color-muted);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    h1 {
+      margin-bottom: 24px;
+      color: var(--color-ink);
+      font-family: var(--font-serif);
+      font-size: 28px;
+      font-weight: 400;
+      line-height: 1.2;
+    }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    svg { display: block; width: 100%; min-width: 1280px; }
+    .source-note {
+      margin-top: 20px;
+      padding-top: 12px;
+      border-top: 1px solid var(--color-rule);
+      color: var(--color-muted);
+      font-size: 12px;
+    }
+    @media print {
+      body { padding: 24px; }
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <main class="frame">
+    <p class="eyebrow">工程流程圖 · RELEASE</p>
+    <h1>軟體 Release 流程</h1>
+    <div class="diagram-container">
+      <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="release-flow-title release-flow-desc">
+        <title id="release-flow-title">軟體 Release 流程</title>
+        <desc id="release-flow-desc">呈現 PR 與 main 推送觸發的前後端 CI 檢查、失敗修正重送，以及通過後人工建立版本並打包發布的流程。</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/>
+          </marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#bf4520"/>
+          </marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto">
+            <polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/>
+          </marker>
+        </defs>
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+        <g fill="none" stroke="#4f5d75" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)">
+          <path d="M640 62 V92"/>
+          <path d="M640 172 V184"/>
+          <path d="M640 256 V300"/>
+          <path d="M568 220 H360 Q352 220 352 228 V268 Q352 276 344 276 H320"/>
+          <path d="M200 244 V140 Q200 132 208 132 H460"/>
+          <path d="M640 356 V376"/>
+          <path d="M640 432 V444"/>
+          <path d="M712 480 H860"/>
+          <path d="M568 480 H428 Q420 480 420 488 V284 Q420 292 412 292 H320"/>
+          <path d="M1000 516 V568"/>
+        </g>
+
+        <g font-family="'Geist', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif" font-size="12" fill="#5a6580">
+          <rect x="648" y="268" width="24" height="16" rx="2" fill="#f5f5f5"/>
+          <text x="660" y="281" text-anchor="middle">是</text>
+          <rect x="444" y="198" width="24" height="16" rx="2" fill="#f5f5f5"/>
+          <text x="456" y="211" text-anchor="middle">否</text>
+          <rect x="428" y="376" width="24" height="16" rx="2" fill="#f5f5f5"/>
+          <text x="440" y="389" text-anchor="middle">否</text>
+          <rect x="772" y="456" width="20" height="16" rx="2" fill="#f5f5f5"/>
+          <text x="782" y="469" text-anchor="middle">是</text>
+        </g>
+
+        <g font-family="'Geist', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif" fill="#2d3142">
+          <ellipse cx="640" cy="42" rx="104" ry="20" fill="#ececec" stroke="#4f5d75" stroke-width="1.2"/>
+          <text x="640" y="46" text-anchor="middle" font-size="12" font-weight="600">建立／更新 PR</text>
+
+          <rect x="460" y="92" width="360" height="80" rx="6" fill="#ececec" stroke="#4f5d75" stroke-width="1.2"/>
+          <rect x="472" y="98" width="28" height="14" rx="2" fill="none" stroke="rgba(79,93,117,0.55)" stroke-width="0.8"/>
+          <text x="486" y="108" text-anchor="middle" fill="#4f5d75" font-family="'Geist Mono', ui-monospace, Menlo, monospace" font-size="8" font-weight="500">CI</text>
+          <text x="640" y="125" text-anchor="middle" font-size="12" font-weight="600">前端與後端檢查</text>
+          <text x="640" y="146" text-anchor="middle" font-size="12">前端：typecheck、Workbench build</text>
+          <text x="640" y="162" text-anchor="middle" font-size="12">後端：compileall、FastAPI 載入</text>
+
+          <polygon points="640,184 712,220 640,256 568,220" fill="#ececec" stroke="#4f5d75" stroke-width="1.2"/>
+          <text x="640" y="224" text-anchor="middle" font-size="12" font-weight="600">PR CI 通過？</text>
+
+          <rect x="80" y="244" width="240" height="64" rx="6" fill="#ececec" stroke="#4f5d75" stroke-width="1.2"/>
+          <text x="200" y="270" text-anchor="middle" font-size="12" font-weight="600">修正程式碼後重送</text>
+          <text x="200" y="290" text-anchor="middle" font-size="12" fill="#4f5d75">回到 CI 檢查</text>
+
+          <rect x="520" y="300" width="240" height="56" rx="6" fill="#ececec" stroke="#4f5d75" stroke-width="1.2"/>
+          <text x="640" y="323" text-anchor="middle" font-size="12" font-weight="600">合併至 main</text>
+          <text x="640" y="344" text-anchor="middle" font-size="12" fill="#4f5d75">main push 再次觸發 CI</text>
+
+          <rect x="520" y="376" width="240" height="56" rx="6" fill="#ececec" stroke="#4f5d75" stroke-width="1.2"/>
+          <text x="640" y="399" text-anchor="middle" font-size="12" font-weight="600">main 推送檢查</text>
+          <text x="640" y="420" text-anchor="middle" font-size="12" fill="#4f5d75">重跑相同前後端檢查</text>
+
+          <polygon points="640,444 712,480 640,516 568,480" fill="#ececec" stroke="#4f5d75" stroke-width="1.2"/>
+          <text x="640" y="484" text-anchor="middle" font-size="12" font-weight="600">main CI 通過？</text>
+
+          <rect x="860" y="444" width="280" height="72" rx="6" fill="#f8e9e3" stroke="#bf4520" stroke-width="1.5"/>
+          <rect x="876" y="450" width="48" height="14" rx="2" fill="none" stroke="rgba(191,69,32,0.65)" stroke-width="0.8"/>
+          <text x="900" y="460" text-anchor="middle" fill="#bf4520" font-family="'Geist Mono', ui-monospace, Menlo, monospace" font-size="8" font-weight="500">MANUAL</text>
+          <text x="1000" y="480" text-anchor="middle" font-size="12" font-weight="600">建立版本 Tag</text>
+          <text x="1000" y="501" text-anchor="middle" font-size="12" fill="#4f5d75">打包並發布</text>
+
+          <ellipse cx="1000" cy="592" rx="80" ry="24" fill="#ececec" stroke="#4f5d75" stroke-width="1.2"/>
+          <text x="1000" y="596" text-anchor="middle" font-size="12" font-weight="600">發布完成</text>
+        </g>
+
+        <line x1="40" y1="638" x2="1240" y2="638" stroke="rgba(45,49,66,0.12)" stroke-width="1"/>
+        <g font-family="'Geist', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif" fill="#4f5d75" font-size="12">
+          <ellipse cx="66" cy="670" rx="18" ry="10" fill="none" stroke="#4f5d75" stroke-width="1"/>
+          <text x="98" y="674">起點／終點</text>
+          <rect x="258" y="658" width="52" height="24" rx="6" fill="none" stroke="#4f5d75" stroke-width="1"/>
+          <text x="324" y="674">處理步驟</text>
+          <polygon points="514,658 530,670 514,682 498,670" fill="none" stroke="#4f5d75" stroke-width="1"/>
+          <text x="546" y="674">判斷</text>
+        </g>
+      </svg>
+    </div>
+    <p class="source-note">範圍說明：依據 .github/workflows/ci.yml，CI 由 pull_request 與 main 推送觸發；目前未設定自動發版，建立 Tag／打包發布為建議人工步驟。</p>
+  </main>
+</body>
+</html>

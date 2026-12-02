@@ -28,6 +28,7 @@ import {
   VisualBlockType,
 } from '../../src/types/episode';
 import { ThemeName } from '../../src/theme/tokens';
+import { PreviewSettingsPanel } from './PreviewSettingsPanel';
 import { AiEngineConfig, EpisodeDetailResponse, RenderQualityPreset } from './types';
 import { ActiveWavRecorder, startWavRecording } from './wavRecorder';
 import { CATALOG_BY_TYPE, convertVisualBlock } from './visualCatalog';
@@ -86,7 +87,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
 
   // 播放器即時預覽外觀控制
   const [themeName, setThemeName] = useState<ThemeName>(
-    detail.job?.themeName || defaultTheme || 'amber'
+    detail.job?.themeName || defaultTheme || 'innoluxDark'
   );
   const [channelName, setChannelName] = useState<string>(
     detail.job?.channelName || defaultChannelName || 'YuKai AI影片'
@@ -99,6 +100,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   }, [defaultChannelName, detail.job?.channelName]);
   const [showSubtitles, setShowSubtitles] = useState(true);
   const [showBranding, setShowBranding] = useState(true);
+  const [showProgressBar, setShowProgressBar] = useState(true);
   const [enableVoiceover, setEnableVoiceover] = useState(true);
   const [enableSfx, setEnableSfx] = useState(true);
 
@@ -507,6 +509,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
           qualityPreset,
           themeName,
           channelName,
+          showProgressBar,
           enableVoiceover,
           enableSfx,
         }),
@@ -1231,6 +1234,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                 channelName,
                 showSubtitles,
                 showBranding,
+                showProgressBar,
                 enableVoiceover,
                 enableSfx,
               }}
@@ -1248,52 +1252,21 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
             />
           </div>
 
-          {/* 播放器下方即時外觀開關列 */}
-          <div
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: 8,
-              alignItems: 'center',
-              justifyContent: 'space-between',
-            }}
-          >
-            <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-              {(['amber', 'cyber', 'emerald'] as ThemeName[]).map((t) => (
-                <button
-                  key={t}
-                  className={`wb-pill ${themeName === t ? 'selected' : ''}`}
-                  onClick={() => setThemeName(t)}
-                >
-                  {t === 'amber' ? '🟠 暖橘' : t === 'cyber' ? '🔵 電光藍' : '🟢 駭客綠'}
-                </button>
-              ))}
-              <button
-                className={`wb-pill ${showSubtitles ? 'selected' : ''}`}
-                onClick={() => setShowSubtitles((v) => !v)}
-              >
-                字幕 {showSubtitles ? 'ON' : 'OFF'}
-              </button>
-              <button
-                className={`wb-pill ${showBranding ? 'selected' : ''}`}
-                onClick={() => setShowBranding((v) => !v)}
-              >
-                角標 {showBranding ? 'ON' : 'OFF'}
-              </button>
-              <button
-                className={`wb-pill ${enableSfx ? 'selected' : ''}`}
-                onClick={() => setEnableSfx((v) => !v)}
-              >
-                音效 {enableSfx ? 'ON' : 'OFF'}
-              </button>
-            </div>
-
-            <input
-              className="wb-input"
-              value={channelName}
-              onChange={(e) => setChannelName(e.target.value)}
-              placeholder="頻道浮水印名稱"
-              style={{ width: 155, padding: '6px 10px', fontSize: 12.5 }}
+          {/* 播放器下方預覽設定：主題、畫面元素、頻道浮水印分區顯示 */}
+          <div style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: 14 }}>
+            <PreviewSettingsPanel
+              themeName={themeName}
+              onThemeChange={setThemeName}
+              showSubtitles={showSubtitles}
+              onShowSubtitlesChange={setShowSubtitles}
+              showBranding={showBranding}
+              onShowBrandingChange={setShowBranding}
+              showProgressBar={showProgressBar}
+              onShowProgressBarChange={setShowProgressBar}
+              enableSfx={enableSfx}
+              onEnableSfxChange={setEnableSfx}
+              channelName={channelName}
+              onChannelNameChange={setChannelName}
             />
           </div>
         </div>

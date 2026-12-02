@@ -50,10 +50,10 @@ export const TopologyScene: React.FC<TopologySceneProps> = ({
         padding: isHub ? '34px 28px' : '22px 24px',
         borderRadius: 22,
         backgroundColor: isHub ? theme.bgCardElevated : theme.bgCard,
-        border: `2px solid ${isHub ? theme.accentBright : 'rgba(255,255,255,0.16)'}`,
+        border: `2px solid ${isHub ? theme.accentBright : theme.borderSubtle}`,
         boxShadow: isHub
-          ? `0 20px 54px rgba(0,0,0,0.65), 0 0 38px ${theme.accentSoft}`
-          : '0 14px 34px rgba(0,0,0,0.5)',
+          ? (theme.isLight ? theme.shadowCard : `0 20px 54px rgba(0,0,0,0.65), 0 0 38px ${theme.accentSoft}`)
+          : theme.shadowCard,
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
@@ -66,7 +66,7 @@ export const TopologyScene: React.FC<TopologySceneProps> = ({
           width: isHub ? 84 : 64,
           height: isHub ? 84 : 64,
           borderRadius: 20,
-          backgroundColor: isHub ? theme.accentSoft : 'rgba(255,255,255,0.07)',
+          backgroundColor: isHub ? theme.accentSoft : theme.surfaceMuted,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',

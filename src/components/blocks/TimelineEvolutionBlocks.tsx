@@ -44,7 +44,7 @@ export const MilestoneTimelineScene: React.FC<{
             right: 80,
             top: '50%',
             height: 5,
-            background: 'rgba(255,255,255,0.1)',
+            background: theme.borderSubtle,
             borderRadius: 999,
             transform: 'translateY(-50%)',
           }}
@@ -103,7 +103,7 @@ export const MilestoneTimelineScene: React.FC<{
                     padding: '16px 18px',
                     opacity: nodeIn,
                     transform: `translateY(${interpolate(nodeIn, [0, 1], [isTop ? -22 : 22, 0])}px)`,
-                    boxShadow: '0 16px 38px rgba(0,0,0,0.45)',
+                    boxShadow: theme.shadowCard,
                   }}
                 >
                   <div
@@ -253,7 +253,7 @@ export const BeforeAfterScene: React.FC<{
               height: 78,
               borderRadius: '50%',
               background: `linear-gradient(135deg, ${theme.accent}, ${theme.accentBright})`,
-              color: '#140c06',
+              color: theme.textOnAccent,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -296,7 +296,7 @@ export const BeforeAfterScene: React.FC<{
             gap: 18,
             opacity: rightIn,
             transform: `translateX(${interpolate(rightIn, [0, 1], [30, 0])}px)`,
-            boxShadow: `0 22px 58px rgba(0,0,0,0.5), 0 0 36px ${theme.accentSoft}`,
+            boxShadow: (theme.isLight ? theme.shadowCard : `0 22px 58px rgba(0,0,0,0.5), 0 0 36px ${theme.accentSoft}`),
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>

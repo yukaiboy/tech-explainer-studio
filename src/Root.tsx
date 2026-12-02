@@ -26,10 +26,11 @@ export const RemotionRoot: React.FC = () => {
             height={1080}
             schema={episodePropsSchema}
             defaultProps={{
-              themeName: 'amber' as const,
+              themeName: 'innoluxDark' as const,
               channelName: 'YuKai AI影片',
               showSubtitles: true,
               showBranding: true,
+              showProgressBar: true,
               enableVoiceover: true,
               enableSfx: true,
             }}

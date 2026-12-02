@@ -13,6 +13,7 @@ export interface SubtitleCue {
 interface KineticSubtitleProps {
   cues: SubtitleCue[];
   theme: ThemeTokens;
+  bottomOffset?: number;
 }
 
 // 將台詞依照關鍵字清單切分並為關鍵字加上主題亮色
@@ -41,7 +42,11 @@ function splitWithHighlights(
   }));
 }
 
-export const KineticSubtitle: React.FC<KineticSubtitleProps> = ({ cues, theme }) => {
+export const KineticSubtitle: React.FC<KineticSubtitleProps> = ({
+  cues,
+  theme,
+  bottomOffset = 84,
+}) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
@@ -61,7 +66,7 @@ export const KineticSubtitle: React.FC<KineticSubtitleProps> = ({ cues, theme })
     <div
       style={{
         position: 'absolute',
-        bottom: 52,
+        bottom: bottomOffset,
         left: 110,
         right: 110,
         display: 'flex',
@@ -84,17 +89,26 @@ export const KineticSubtitle: React.FC<KineticSubtitleProps> = ({ cues, theme })
             [0, 1],
             [8, 0]
           )}px) skewX(-6deg)`,
-          WebkitTextStroke: '11px rgba(8, 6, 4, 0.96)',
+          WebkitTextStroke: theme.isLight
+            ? '11px rgba(255, 255, 255, 0.98)'
+            : '11px rgba(8, 6, 4, 0.96)',
           paintOrder: 'stroke fill',
-          filter: 'drop-shadow(0 8px 18px rgba(0, 0, 0, 0.85))',
+          filter: theme.isLight
+            ? 'drop-shadow(0 4px 14px rgba(15, 42, 74, 0.22))'
+            : 'drop-shadow(0 8px 18px rgba(0, 0, 0, 0.85))',
         }}
       >
         {segments.map((seg, idx) => (
           <span
             key={idx}
             style={{
-              color: seg.highlighted ? theme.accentBright : '#FFFFFF',
-              textShadow: seg.highlighted ? `0 0 24px ${theme.accentSoft}` : 'none',
+              color: seg.highlighted
+                ? theme.accentBright
+                : theme.isLight
+                  ? theme.textPrimary
+                  : '#FFFFFF',
+              textShadow:
+                seg.highlighted && !theme.isLight ? `0 0 24px ${theme.accentSoft}` : 'none',
             }}
           >
             {seg.part}

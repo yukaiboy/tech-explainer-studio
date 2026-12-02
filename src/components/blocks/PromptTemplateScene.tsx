@@ -87,11 +87,11 @@ export const PromptTemplateScene: React.FC<PromptTemplateSceneProps> = ({
                     gap: 22,
                     padding: '20px 28px',
                     borderRadius: 18,
-                    backgroundColor: 'rgba(255, 255, 255, 0.045)',
+                    backgroundColor: theme.surfaceMuted,
                     border: `1.5px solid ${
                       idx === rules.length - 1
                         ? theme.accentBorder
-                        : 'rgba(255, 255, 255, 0.12)'
+                        : theme.borderSubtle
                     }`,
                     boxShadow:
                       idx === rules.length - 1 ? `0 0 26px ${theme.accentSoft}` : 'none',
@@ -119,7 +119,7 @@ export const PromptTemplateScene: React.FC<PromptTemplateSceneProps> = ({
                       padding: '6px 18px',
                       borderRadius: 10,
                       backgroundColor: theme.accent,
-                      color: '#140B03',
+                      color: theme.textOnAccent,
                       fontSize: 24,
                       fontWeight: 900,
                       flexShrink: 0,
