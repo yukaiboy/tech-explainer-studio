@@ -1,18 +1,24 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import {
   AbsoluteFill,
   Audio,
   Sequence,
   interpolate,
+  spring,
   staticFile,
   useCurrentFrame,
+  useVideoConfig,
 } from 'remotion';
 import { z } from 'zod';
 import { THEMES, THEME_NAMES, ThemeName } from '../theme/tokens';
 import { ChapterInfo, StageCanvas } from './StageCanvas';
 import { KineticSubtitle, SubtitleCue } from './KineticSubtitle';
 import { VideoProgressBar } from './VideoProgressBar';
-import { CompiledEpisodeTimeline, VisualBlockSpec } from '../types/episode';
+import {
+  CompiledEpisodeTimeline,
+  TransitionType,
+  VisualBlockSpec,
+} from '../types/episode';
 import { HeroOrbitScene } from './blocks/HeroCallout';
 import { ComparisonSplit } from './blocks/ComparisonSplit';
 import { SandboxDiagram } from './blocks/SandboxDiagram';
@@ -66,6 +72,51 @@ import {
   SplitHeadlineScene,
   WarningPitfallScene,
 } from './blocks/EditorialFeedBlocks';
+import {
+  BentoTeaserHookScene,
+  CommandPaletteHookScene,
+  KineticMetricHookScene,
+  KineticWordStackScene,
+  TerminalErrorHookScene,
+} from './blocks/IntroHookBlocks';
+import { CustomSvgScene } from './blocks/CustomSvgScene';
+import {
+  MatrixFeatureMapScene,
+  SliderSpectrumScene,
+  TradeoffTriangleScene,
+  VersusScoreboardScene,
+} from './blocks/CompareDecisionExtraBlocks';
+import {
+  BranchMergeFlowScene,
+  CicdPipelineScene,
+  EventBusStreamScene,
+  RetryBackoffLoopScene,
+} from './blocks/FlowStateExtraBlocks';
+import {
+  CohortRetentionScene,
+  FlamegraphProfileScene,
+  LatencyPercentileScene,
+  SparklineKpiStripScene,
+} from './blocks/DataTrendExtraBlocks';
+import {
+  DnsTlsHandshakeScene,
+  DockerComposeStackScene,
+  JsonPayloadInspectorScene,
+  MemoryHeapLayoutScene,
+} from './blocks/TechInfraExtraBlocks';
+import {
+  GlossaryCardsScene,
+  MythVsRealityScene,
+  TldrBannerScene,
+} from './blocks/CalloutExtraBlocks';
+import {
+  DependencyChordScene,
+  LayerOnionRingsScene,
+} from './blocks/StructureExtraBlocks';
+import {
+  IdeInlineDiffScene,
+  ToastAlertStackScene,
+} from './blocks/MockupExtraBlocks';
 
 export const episodePropsSchema = z.object({
   themeName: z.enum(THEME_NAMES as [ThemeName, ...ThemeName[]]),
@@ -587,6 +638,278 @@ export const VisualBlockDispatcher: React.FC<{
           theme={theme}
         />
       );
+    case 'command-palette-hook':
+      return (
+        <CommandPaletteHookScene
+          headline={visual.headline}
+          triggerKey={visual.triggerKey}
+          commands={visual.commands}
+          theme={theme}
+        />
+      );
+    case 'terminal-error-hook':
+      return (
+        <TerminalErrorHookScene
+          windowTitle={visual.windowTitle}
+          commandLine={visual.commandLine}
+          errorLines={visual.errorLines}
+          headline={visual.headline}
+          solutionBadge={visual.solutionBadge}
+          theme={theme}
+        />
+      );
+    case 'kinetic-metric-hook':
+      return (
+        <KineticMetricHookScene
+          metricValue={visual.metricValue}
+          metricLabel={visual.metricLabel}
+          headline={visual.headline}
+          subheadline={visual.subheadline}
+          accentBadge={visual.accentBadge}
+          theme={theme}
+        />
+      );
+    case 'kinetic-word-stack':
+      return (
+        <KineticWordStackScene
+          words={visual.words}
+          punchline={visual.punchline}
+          subheadline={visual.subheadline}
+          theme={theme}
+        />
+      );
+    case 'bento-teaser-hook':
+      return (
+        <BentoTeaserHookScene
+          headline={visual.headline}
+          badge={visual.badge}
+          teasers={visual.teasers}
+          theme={theme}
+        />
+      );
+    case 'slider-spectrum':
+      return (
+        <SliderSpectrumScene
+          heading={visual.heading}
+          leftPole={visual.leftPole}
+          rightPole={visual.rightPole}
+          markers={visual.markers}
+          theme={theme}
+        />
+      );
+    case 'tradeoff-triangle':
+      return (
+        <TradeoffTriangleScene
+          heading={visual.heading}
+          vertices={visual.vertices}
+          focusEdge={visual.focusEdge}
+          focusNote={visual.focusNote}
+          theme={theme}
+        />
+      );
+    case 'matrix-feature-map':
+      return (
+        <MatrixFeatureMapScene
+          heading={visual.heading}
+          columns={visual.columns}
+          highlightColIndex={visual.highlightColIndex}
+          rows={visual.rows}
+          theme={theme}
+        />
+      );
+    case 'versus-scoreboard':
+      return (
+        <VersusScoreboardScene
+          heading={visual.heading}
+          leftName={visual.leftName}
+          rightName={visual.rightName}
+          rounds={visual.rounds}
+          verdictBadge={visual.verdictBadge}
+          theme={theme}
+        />
+      );
+    case 'cicd-pipeline':
+      return (
+        <CicdPipelineScene
+          heading={visual.heading}
+          triggerLabel={visual.triggerLabel}
+          stages={visual.stages}
+          theme={theme}
+        />
+      );
+    case 'branch-merge-flow':
+      return (
+        <BranchMergeFlowScene
+          heading={visual.heading}
+          mainBranchLabel={visual.mainBranchLabel}
+          nodes={visual.nodes}
+          theme={theme}
+        />
+      );
+    case 'retry-backoff-loop':
+      return (
+        <RetryBackoffLoopScene
+          heading={visual.heading}
+          policyBadge={visual.policyBadge}
+          attempts={visual.attempts}
+          theme={theme}
+        />
+      );
+    case 'event-bus-stream':
+      return (
+        <EventBusStreamScene
+          heading={visual.heading}
+          publishers={visual.publishers}
+          busTopic={visual.busTopic}
+          subscribers={visual.subscribers}
+          eventPayload={visual.eventPayload}
+          theme={theme}
+        />
+      );
+    case 'flamegraph-profile':
+      return (
+        <FlamegraphProfileScene
+          heading={visual.heading}
+          totalDurationLabel={visual.totalDurationLabel}
+          spans={visual.spans}
+          theme={theme}
+        />
+      );
+    case 'cohort-retention':
+      return (
+        <CohortRetentionScene
+          heading={visual.heading}
+          periods={visual.periods}
+          rows={visual.rows}
+          theme={theme}
+        />
+      );
+    case 'sparkline-kpi-strip':
+      return (
+        <SparklineKpiStripScene
+          heading={visual.heading}
+          items={visual.items}
+          theme={theme}
+        />
+      );
+    case 'latency-percentile':
+      return (
+        <LatencyPercentileScene
+          heading={visual.heading}
+          slaTargetMs={visual.slaTargetMs}
+          buckets={visual.buckets}
+          theme={theme}
+        />
+      );
+    case 'json-payload-inspector':
+      return (
+        <JsonPayloadInspectorScene
+          heading={visual.heading}
+          endpointBadge={visual.endpointBadge}
+          fields={visual.fields}
+          theme={theme}
+        />
+      );
+    case 'dns-tls-handshake':
+      return (
+        <DnsTlsHandshakeScene
+          heading={visual.heading}
+          hops={visual.hops}
+          totalLatencyBadge={visual.totalLatencyBadge}
+          theme={theme}
+        />
+      );
+    case 'memory-heap-layout':
+      return (
+        <MemoryHeapLayoutScene
+          heading={visual.heading}
+          tiers={visual.tiers}
+          theme={theme}
+        />
+      );
+    case 'docker-compose-stack':
+      return (
+        <DockerComposeStackScene
+          heading={visual.heading}
+          networkLabel={visual.networkLabel}
+          services={visual.services}
+          theme={theme}
+        />
+      );
+    case 'myth-vs-reality':
+      return (
+        <MythVsRealityScene
+          heading={visual.heading}
+          pairs={visual.pairs}
+          theme={theme}
+        />
+      );
+    case 'tldr-banner':
+      return (
+        <TldrBannerScene
+          badge={visual.badge}
+          statement={visual.statement}
+          supportingLine={visual.supportingLine}
+          icon={visual.icon}
+          theme={theme}
+        />
+      );
+    case 'glossary-cards':
+      return (
+        <GlossaryCardsScene
+          heading={visual.heading}
+          terms={visual.terms}
+          theme={theme}
+        />
+      );
+    case 'dependency-chord':
+      return (
+        <DependencyChordScene
+          heading={visual.heading}
+          modules={visual.modules}
+          links={visual.links}
+          theme={theme}
+        />
+      );
+    case 'layer-onion-rings':
+      return (
+        <LayerOnionRingsScene
+          heading={visual.heading}
+          rings={visual.rings}
+          theme={theme}
+        />
+      );
+    case 'ide-inline-diff':
+      return (
+        <IdeInlineDiffScene
+          fileName={visual.fileName}
+          contextBefore={visual.contextBefore}
+          removedLine={visual.removedLine}
+          suggestedLine={visual.suggestedLine}
+          aiPromptNote={visual.aiPromptNote}
+          acceptLabel={visual.acceptLabel}
+          theme={theme}
+        />
+      );
+    case 'toast-alert-stack':
+      return (
+        <ToastAlertStackScene
+          heading={visual.heading}
+          toasts={visual.toasts}
+          theme={theme}
+        />
+      );
+    case 'custom-svg':
+      return (
+        <CustomSvgScene
+          title={visual.title}
+          subtitle={visual.subtitle}
+          viewBox={visual.viewBox}
+          svgLayers={visual.svgLayers}
+          motion={visual.motion}
+          theme={theme}
+        />
+      );
   }
 };
 
@@ -603,28 +926,205 @@ export const SingleBlockPreview: React.FC<{
   );
 };
 
+// 未指定轉場時的自動輪替順序（確保相鄰兩幕不重複）
+const AUTO_TRANSITIONS: Exclude<TransitionType, 'none'>[] = [
+  'fade',
+  'zoom-in',
+  'slide-left',
+  'slide-up',
+  'blur-dissolve',
+];
+
 const BeatVisualRenderer: React.FC<{
   durationInFrames: number;
   visual: VisualBlockSpec;
   themeName: ThemeName;
-}> = ({ durationInFrames, visual, themeName }) => {
+  beatIndex: number;
+  transition?: TransitionType;
+  visualScale?: number;
+  fontScale?: number;
+}> = ({
+  durationInFrames,
+  visual,
+  themeName,
+  beatIndex,
+  transition,
+  visualScale,
+  fontScale,
+}) => {
   const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const contentRef = useRef<HTMLDivElement | null>(null);
+
+  const resolvedTransition: TransitionType =
+    transition ?? AUTO_TRANSITIONS[beatIndex % AUTO_TRANSITIONS.length];
+  const userScale =
+    typeof visualScale === 'number' && Number.isFinite(visualScale)
+      ? Math.max(0.75, Math.min(1.4, visualScale))
+      : 1;
+  const userFontScale =
+    typeof fontScale === 'number' && Number.isFinite(fontScale)
+      ? Math.max(0.75, Math.min(1.5, fontScale))
+      : 1;
+
+  // 純字體大小倍率：僅乘算各元素 inline fontSize 與 SVG <text> font-size，不更動卡片外框與圖示尺寸
+  useLayoutEffect(() => {
+    const root = contentRef.current;
+    if (!root) return;
+    const isDefault = Math.abs(userFontScale - 1) < 1e-3;
+    const nodes = root.querySelectorAll<HTMLElement | SVGElement>('*');
+    for (let i = 0; i < nodes.length; i += 1) {
+      const el = nodes[i];
+      if (el instanceof HTMLElement) {
+        const inlineFs = el.style.fontSize;
+        if (inlineFs && inlineFs.endsWith('px')) {
+          let base = Number(el.dataset.baseFontSize);
+          if (!Number.isFinite(base) || base <= 0) {
+            base = parseFloat(inlineFs);
+            if (Number.isFinite(base) && base > 0) {
+              el.dataset.baseFontSize = String(base);
+            }
+          }
+          if (Number.isFinite(base) && base > 0) {
+            el.style.fontSize = isDefault
+              ? `${base}px`
+              : `${(base * userFontScale).toFixed(2)}px`;
+          }
+        }
+      } else if (el instanceof SVGElement) {
+        const attrFs = el.getAttribute('font-size');
+        if (attrFs) {
+          let base = Number(el.getAttribute('data-base-font-size'));
+          if (!Number.isFinite(base) || base <= 0) {
+            base = parseFloat(attrFs);
+            if (Number.isFinite(base) && base > 0) {
+              el.setAttribute('data-base-font-size', String(base));
+            }
+          }
+          if (Number.isFinite(base) && base > 0) {
+            el.setAttribute(
+              'font-size',
+              isDefault ? String(base) : (base * userFontScale).toFixed(2)
+            );
+          }
+        }
+      }
+    }
+  }, [userFontScale, frame, visual]);
 
   // 退場柔和淡出（最後 7 格）
-  const fadeOut = interpolate(
+  const exitStart = Math.max(0, durationInFrames - 7);
+  const fadeOut = interpolate(frame, [exitStart, durationInFrames], [1, 0], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
+  });
+
+  if (resolvedTransition === 'none') {
+    return (
+      <AbsoluteFill
+        style={{
+          opacity: fadeOut,
+          transform: userScale !== 1 ? `scale(${userScale.toFixed(4)})` : undefined,
+          transformOrigin: 'center center',
+        }}
+      >
+        <div ref={contentRef} style={{ width: '100%', height: '100%' }}>
+          <VisualBlockDispatcher
+            visual={visual}
+            durationInFrames={durationInFrames}
+            themeName={themeName}
+          />
+        </div>
+      </AbsoluteFill>
+    );
+  }
+
+  const enterProgress = spring({
     frame,
-    [Math.max(0, durationInFrames - 7), durationInFrames],
-    [1, 0],
+    fps,
+    config: { damping: 18, stiffness: 165, mass: 0.9 },
+  });
+  const exitProgress = interpolate(frame, [exitStart, durationInFrames], [0, 1], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
+  });
+
+  // 保守幅度持續微動態（Ken Burns 1.00 -> 1.016），避免進場後畫面完全定格
+  const kenBurnsScale = interpolate(
+    frame,
+    [0, Math.max(1, durationInFrames)],
+    [1, 1.016],
     { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }
   );
 
+  let opacity = Math.min(
+    interpolate(frame, [0, 8], [0, 1], {
+      extrapolateLeft: 'clamp',
+      extrapolateRight: 'clamp',
+    }),
+    fadeOut
+  );
+  let translateX = 0;
+  let translateY = 0;
+  let transScale = 1;
+  let blurPx = 0;
+
+  switch (resolvedTransition) {
+    case 'zoom-in':
+      transScale =
+        interpolate(enterProgress, [0, 1], [0.94, 1]) *
+        interpolate(exitProgress, [0, 1], [1, 1.025]);
+      break;
+    case 'slide-left':
+      translateX =
+        interpolate(enterProgress, [0, 1], [56, 0]) +
+        interpolate(exitProgress, [0, 1], [0, -32]);
+      break;
+    case 'slide-up':
+      translateY =
+        interpolate(enterProgress, [0, 1], [42, 0]) +
+        interpolate(exitProgress, [0, 1], [0, -24]);
+      break;
+    case 'blur-dissolve':
+      blurPx =
+        interpolate(frame, [0, 10], [8, 0], {
+          extrapolateLeft: 'clamp',
+          extrapolateRight: 'clamp',
+        }) +
+        interpolate(exitProgress, [0, 1], [0, 6]);
+      transScale = interpolate(enterProgress, [0, 1], [1.015, 1]);
+      break;
+    case 'fade':
+    default:
+      opacity = Math.min(
+        interpolate(frame, [0, 10], [0, 1], {
+          extrapolateLeft: 'clamp',
+          extrapolateRight: 'clamp',
+        }),
+        fadeOut
+      );
+      break;
+  }
+
+  const totalScale = transScale * kenBurnsScale * userScale;
+
   return (
-    <AbsoluteFill style={{ opacity: fadeOut }}>
-      <VisualBlockDispatcher
-        visual={visual}
-        durationInFrames={durationInFrames}
-        themeName={themeName}
-      />
+    <AbsoluteFill
+      style={{
+        opacity,
+        transform: `translate3d(${translateX.toFixed(1)}px, ${translateY.toFixed(1)}px, 0) scale(${totalScale.toFixed(4)})`,
+        transformOrigin: 'center center',
+        filter: blurPx > 0.1 ? `blur(${blurPx.toFixed(1)}px)` : undefined,
+        overflow: 'hidden',
+      }}
+    >
+      <div ref={contentRef} style={{ width: '100%', height: '100%' }}>
+        <VisualBlockDispatcher
+          visual={visual}
+          durationInFrames={durationInFrames}
+          themeName={themeName}
+        />
+      </div>
     </AbsoluteFill>
   );
 };
@@ -643,13 +1143,21 @@ export const EpisodePlayer: React.FC<EpisodePlayerProps> = ({
   const theme = THEMES[themeName];
 
   let activeChapter: ChapterInfo | undefined;
+  let activeChapterIndex = -1;
+  let seenChapters = 0;
   for (const beat of timeline.beats) {
-    if (frame >= beat.startFrame && beat.chapter) {
-      activeChapter = {
-        badgeText: beat.chapter.badgeText,
-        title: beat.chapter.title,
-        startFrame: beat.startFrame,
-      };
+    if (beat.chapter) {
+      const idx = seenChapters;
+      seenChapters += 1;
+      if (frame >= beat.startFrame) {
+        activeChapterIndex = idx;
+        activeChapter = {
+          badgeText: beat.chapter.badgeText,
+          title: beat.chapter.title,
+          startFrame: beat.startFrame,
+          bgPattern: beat.chapter.bgPattern,
+        };
+      }
     }
   }
 
@@ -661,8 +1169,10 @@ export const EpisodePlayer: React.FC<EpisodePlayerProps> = ({
       channelName={channelName}
       showBranding={showBranding}
       chapter={activeChapter}
+      chapterIndex={activeChapterIndex}
+      bgPattern={timeline.bgPattern}
     >
-      {timeline.beats.map((beat) => {
+      {timeline.beats.map((beat, beatIndex) => {
         const isModeToggle = beat.visual.type === 'mode-toggle';
         const toggleClickOffset =
           isModeToggle && beat.visual.type === 'mode-toggle'
@@ -679,6 +1189,10 @@ export const EpisodePlayer: React.FC<EpisodePlayerProps> = ({
               durationInFrames={beat.durationInFrames}
               visual={beat.visual}
               themeName={themeName}
+            beatIndex={beatIndex}
+            transition={beat.transition}
+            visualScale={beat.visualScale}
+            fontScale={beat.fontScale}
             />
 
             {enableVoiceover && <Audio src={staticFile(beat.audioFile)} volume={1} />}

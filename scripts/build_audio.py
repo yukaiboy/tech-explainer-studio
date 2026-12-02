@@ -171,6 +171,16 @@ def _load_tts_settings(project_root: str) -> dict[str, str]:
     return defaults
 
 
+def _normalize_rate_str(rate: str | int | float | None) -> str:
+    """將任意語速字串（如 '5'、'5%'、'+5%'、'-10%'）正規化為 Edge TTS 合法格式 '+5%'"""
+    raw = str(rate if rate is not None else "+10%").strip()
+    m = re.match(r"^\s*([+-]?\d+)\s*%?\s*$", raw)
+    if not m:
+        return "+10%"
+    pct = max(-50, min(100, int(m.group(1))))
+    return f"{'+' if pct >= 0 else ''}{pct}%"
+
+
 def _rate_to_speed_float(rate: str) -> float:
     m = re.match(r"^\s*([+-]?\d+)\s*%?\s*$", rate or "")
     if not m:
@@ -606,7 +616,7 @@ async def build_episode(
     episode_id: str = script["episodeId"]
     fps: int = int(script.get("fps", 30))
     voice: str = script.get("voice", "zh-TW-HsiaoChenNeural")
-    rate: str = script.get("rate", "+10%")
+    rate: str = _normalize_rate_str(script.get("rate", "+10%"))
     beats: list[dict[str, Any]] = script["beats"]
     tts_settings = _load_tts_settings(project_root)
     tts_provider = tts_settings.get("ttsProvider", "edge")
@@ -736,6 +746,8 @@ async def build_episode(
         "totalSeconds": round(total_frames / fps, 2),
         "beats": compiled_beats,
     }
+    if script.get("bgPattern"):
+        timeline["bgPattern"] = script["bgPattern"]
 
     timeline_out = os.path.join(
         project_root, "src", "episodes", f"{episode_id}-timeline.json"

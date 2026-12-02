@@ -42,12 +42,26 @@ export const TopologyScene: React.FC<TopologySceneProps> = ({
   });
 
   const dashMove = -(frame * 2.2);
+  const safeSources = sources.slice(0, 4);
+  const safeTargets = targets.slice(0, 4);
 
-  const renderNodeCard = (node: TopologyNode, isHub = false) => (
+  // 依節點數量計算每張卡片在 640px 高度內的精準垂直中心 Y 座標，確保連線 1 對 1 對齊卡片
+  const getNodeYs = (count: number): number[] => {
+    if (count <= 1) return [320];
+    if (count === 2) return [205, 435];
+    if (count === 3) return [124, 320, 516];
+    return [86, 242, 398, 554];
+  };
+
+  const sourceYs = getNodeYs(safeSources.length);
+  const targetYs = getNodeYs(safeTargets.length);
+
+  const renderNodeCard = (node: TopologyNode, isHub = false, compact = false) => (
     <div
       style={{
         width: isHub ? 320 : 280,
-        padding: isHub ? '34px 28px' : '22px 24px',
+        minHeight: isHub ? 240 : compact ? 156 : 184,
+        padding: isHub ? '34px 28px' : compact ? '16px 20px' : '22px 24px',
         borderRadius: 22,
         backgroundColor: isHub ? theme.bgCardElevated : theme.bgCard,
         border: `2px solid ${isHub ? theme.accentBright : theme.borderSubtle}`,
@@ -57,15 +71,16 @@ export const TopologyScene: React.FC<TopologySceneProps> = ({
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        gap: 12,
+        justifyContent: 'center',
+        gap: compact ? 8 : 12,
         zIndex: 4,
       }}
     >
       <div
         style={{
-          width: isHub ? 84 : 64,
-          height: isHub ? 84 : 64,
-          borderRadius: 20,
+          width: isHub ? 84 : compact ? 52 : 64,
+          height: isHub ? 84 : compact ? 52 : 64,
+          borderRadius: compact ? 16 : 20,
           backgroundColor: isHub ? theme.accentSoft : theme.surfaceMuted,
           display: 'flex',
           alignItems: 'center',
@@ -74,16 +89,17 @@ export const TopologyScene: React.FC<TopologySceneProps> = ({
       >
         <IconResolver
           name={node.icon}
-          size={isHub ? 46 : 34}
+          size={isHub ? 46 : compact ? 28 : 34}
           color={isHub ? theme.accentBright : theme.success}
         />
       </div>
       <div
         style={{
-          fontSize: isHub ? 32 : 26,
+          fontSize: isHub ? 32 : compact ? 23 : 26,
           fontWeight: 900,
           color: theme.textPrimary,
           textAlign: 'center',
+          lineHeight: 1.25,
         }}
       >
         {node.label}
@@ -91,10 +107,11 @@ export const TopologyScene: React.FC<TopologySceneProps> = ({
       {node.sublabel && (
         <div
           style={{
-            fontSize: 20,
+            fontSize: compact ? 17 : 20,
             fontWeight: 600,
             color: theme.textSecondary,
             textAlign: 'center',
+            lineHeight: 1.35,
           }}
         >
           {node.sublabel}
@@ -116,59 +133,39 @@ export const TopologyScene: React.FC<TopologySceneProps> = ({
         paddingBottom: 46,
       }}
     >
-      {/* 背景資料流連線 SVG */}
+      {/* 動態資料流連線 SVG：依實際左右節點數量精準繪製 1~4 條貝茲虛線 */}
       <svg
         width="1600"
         height="640"
         viewBox="0 0 1600 640"
         style={{ position: 'absolute', pointerEvents: 'none', zIndex: 1 }}
       >
-        {/* 左到中連線 */}
-        <line
-          x1="410"
-          y1="210"
-          x2="680"
-          y2="320"
-          stroke={theme.success}
-          strokeWidth="3.5"
-          strokeDasharray="10 8"
-          strokeDashoffset={dashMove}
-          opacity={hubIn}
-        />
-        <line
-          x1="410"
-          y1="430"
-          x2="680"
-          y2="320"
-          stroke={theme.success}
-          strokeWidth="3.5"
-          strokeDasharray="10 8"
-          strokeDashoffset={dashMove}
-          opacity={hubIn}
-        />
-        {/* 中到右連線 */}
-        <line
-          x1="920"
-          y1="320"
-          x2="1190"
-          y2="210"
-          stroke={theme.accentBright}
-          strokeWidth="3.5"
-          strokeDasharray="10 8"
-          strokeDashoffset={dashMove}
-          opacity={tgtIn}
-        />
-        <line
-          x1="920"
-          y1="320"
-          x2="1190"
-          y2="430"
-          stroke={theme.accentBright}
-          strokeWidth="3.5"
-          strokeDasharray="10 8"
-          strokeDashoffset={dashMove}
-          opacity={tgtIn}
-        />
+        {/* 左到中連線（x: 510 -> 640） */}
+        {sourceYs.map((y, idx) => (
+          <path
+            key={`src-line-${idx}`}
+            d={`M 510 ${y} C 575 ${y}, 575 320, 640 320`}
+            fill="none"
+            stroke={theme.success}
+            strokeWidth="3.5"
+            strokeDasharray="10 8"
+            strokeDashoffset={dashMove}
+            opacity={hubIn}
+          />
+        ))}
+        {/* 中到右連線（x: 960 -> 1090） */}
+        {targetYs.map((y, idx) => (
+          <path
+            key={`tgt-line-${idx}`}
+            d={`M 960 320 C 1025 320, 1025 ${y}, 1090 ${y}`}
+            fill="none"
+            stroke={theme.accentBright}
+            strokeWidth="3.5"
+            strokeDasharray="10 8"
+            strokeDashoffset={dashMove}
+            opacity={tgtIn}
+          />
+        ))}
       </svg>
 
       {/* 左側輸入來源 */}
@@ -176,14 +173,16 @@ export const TopologyScene: React.FC<TopologySceneProps> = ({
         style={{
           display: 'flex',
           flexDirection: 'column',
-          gap: 36,
+          gap: safeSources.length >= 3 ? 24 : 36,
           opacity: srcIn,
           transform: `translateX(${interpolate(srcIn, [0, 1], [-30, 0])}px)`,
           zIndex: 2,
         }}
       >
-        {sources.map((s, idx) => (
-          <React.Fragment key={idx}>{renderNodeCard(s)}</React.Fragment>
+        {safeSources.map((s, idx) => (
+          <React.Fragment key={idx}>
+            {renderNodeCard(s, false, safeSources.length >= 3)}
+          </React.Fragment>
         ))}
       </div>
 
@@ -203,14 +202,16 @@ export const TopologyScene: React.FC<TopologySceneProps> = ({
         style={{
           display: 'flex',
           flexDirection: 'column',
-          gap: 36,
+          gap: safeTargets.length >= 3 ? 24 : 36,
           opacity: tgtIn,
           transform: `translateX(${interpolate(tgtIn, [0, 1], [30, 0])}px)`,
           zIndex: 2,
         }}
       >
-        {targets.map((t, idx) => (
-          <React.Fragment key={idx}>{renderNodeCard(t)}</React.Fragment>
+        {safeTargets.map((t, idx) => (
+          <React.Fragment key={idx}>
+            {renderNodeCard(t, false, safeTargets.length >= 3)}
+          </React.Fragment>
         ))}
       </div>
     </div>

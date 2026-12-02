@@ -1,5 +1,5 @@
-/** 背景圖樣類型：網格、點陣、掃描線、純色 */
-export type ThemePattern = 'grid' | 'dots' | 'scanline' | 'plain';
+/** 背景圖樣類型：網格、點陣、極細斜線、掃描線、純色 */
+export type ThemePattern = 'grid' | 'dots' | 'diagonal' | 'scanline' | 'plain';
 
 /** 舞台版型風格：預設科技舞台風、群創 16:9 簡報內頁版型 */
 export type ThemeLayoutVariant = 'default' | 'innolux';

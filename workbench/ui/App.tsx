@@ -1,5 +1,17 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Film, Loader2, Plus, Settings, Trash2, UploadCloud, Video } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Film,
+  Loader2,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Settings,
+  Trash2,
+  UploadCloud,
+  Video,
+} from 'lucide-react';
 import {
   AiEngineConfig,
   EpisodeDetailResponse,
@@ -7,7 +19,7 @@ import {
   StagedSource,
   WorkbenchPreferences,
 } from './types';
-import { QuickComposer } from './QuickComposer';
+import { ComposerDraftPayload, QuickComposer } from './QuickComposer';
 import { EpisodeWorkspace } from './EpisodeWorkspace';
 import { AiSettingsModal } from './AiSettingsModal';
 
@@ -55,6 +67,11 @@ export const App: React.FC = () => {
   const [confirmDeleteEp, setConfirmDeleteEp] = useState<EpisodeSummaryItem | null>(null);
   const [deletingEpId, setDeletingEpId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState('');
+  const [confirmRegenEp, setConfirmRegenEp] = useState<EpisodeSummaryItem | null>(null);
+  const [regenEpId, setRegenEpId] = useState<string | null>(null);
+  const [regenError, setRegenError] = useState('');
+  const [restoringEpId, setRestoringEpId] = useState<string | null>(null);
+  const [composerDraft, setComposerDraft] = useState<ComposerDraftPayload | null>(null);
 
   const handlePrefsChange = (next: WorkbenchPreferences) => {
     setPrefs(next);
@@ -269,7 +286,73 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleSubmitJob = async (prompt: string, customEpisodeId: string) => {
+  const handleConfirmRegenerateEpisode = async () => {
+    if (!confirmRegenEp) return;
+    const targetId = confirmRegenEp.episodeId;
+    setRegenEpId(targetId);
+    setRegenError('');
+    try {
+      const r = await fetch(`/api/episodes/${targetId}/regenerate`, { method: 'POST' });
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}));
+        throw new Error(err.detail || '立即重新產生失敗');
+      }
+      setConfirmRegenEp(null);
+      await fetchEpisodes();
+      setActiveEpisodeId(targetId);
+      await fetchActiveDetail(targetId);
+    } catch (err: any) {
+      setRegenError(err?.message || '立即重新產生失敗');
+    } finally {
+      setRegenEpId(null);
+    }
+  };
+
+  const handleRestoreToComposer = async (ep: EpisodeSummaryItem) => {
+    setRestoringEpId(ep.episodeId);
+    try {
+      const r = await fetch(`/api/episodes/${ep.episodeId}/restore-to-composer`, {
+        method: 'POST',
+      });
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}));
+        throw new Error(err.detail || '載入原任務條件失敗');
+      }
+      const data = await r.json();
+      setSources(data.sources || []);
+      if (data.draft) {
+        handlePrefsChange({
+          ...prefs,
+          sourceMode: data.draft.sourceMode || prefs.sourceMode,
+          durationPreset: data.draft.durationPreset || prefs.durationPreset,
+          tonePreset: data.draft.tonePreset || prefs.tonePreset,
+          visualStylePreset: data.draft.visualStylePreset || prefs.visualStylePreset,
+          model: data.draft.model || prefs.model,
+          themeName: data.draft.themeName || prefs.themeName,
+          voice: data.draft.voice || prefs.voice,
+          rate: data.draft.rate || prefs.rate,
+          channelName: data.draft.channelName ?? prefs.channelName,
+          autoRenderMp4: Boolean(data.draft.autoRenderMp4),
+        });
+        setComposerDraft({
+          key: Date.now(),
+          prompt: data.draft.prompt || '',
+          episodeId: data.draft.episodeId || ep.episodeId,
+        });
+      }
+      setActiveEpisodeId(null);
+    } catch (err: any) {
+      alert(err?.message || '回填任務條件失敗');
+    } finally {
+      setRestoringEpId(null);
+    }
+  };
+
+  const handleSubmitJob = async (
+    prompt: string,
+    customEpisodeId: string,
+    overwriteExisting = false
+  ) => {
     const enabledIds = sources.filter((s) => s.enabled).map((s) => s.id);
     const r = await fetch('/api/jobs', {
       method: 'POST',
@@ -289,6 +372,7 @@ export const App: React.FC = () => {
         channelName: prefs.channelName,
         autoRenderMp4: prefs.autoRenderMp4,
         clearStagedAfterSubmit: true,
+        overwriteExisting,
       }),
     });
     if (!r.ok) {
@@ -297,6 +381,7 @@ export const App: React.FC = () => {
     }
     const data = await r.json();
     setSources([]);
+    setComposerDraft(null);
     await fetchEpisodes();
     if (data.job?.episodeId) {
       setActiveEpisodeId(data.job.episodeId);
@@ -345,7 +430,13 @@ export const App: React.FC = () => {
           </div>
         </div>
 
-        <button className="wb-new-btn" onClick={() => setActiveEpisodeId(null)}>
+        <button
+          className="wb-new-btn"
+          onClick={() => {
+            setComposerDraft(null);
+            setActiveEpisodeId(null);
+          }}
+        >
           <Plus size={17} />
           新建解說影片
         </button>
@@ -396,6 +487,35 @@ export const App: React.FC = () => {
                   >
                     {ep.title}
                   </span>
+                  <button
+                    type="button"
+                    className="wb-ep-del-btn"
+                    disabled={isRunning || isRendering || regenEpId === ep.episodeId}
+                    title={`以原本條件立即重新產生 ${ep.episodeId}`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setRegenError('');
+                      setConfirmRegenEp(ep);
+                    }}
+                  >
+                    <RotateCcw size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="wb-ep-del-btn"
+                    disabled={isRunning || isRendering || restoringEpId === ep.episodeId}
+                    title={`帶入原本條件與素材回到拆解輸入畫面`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleRestoreToComposer(ep);
+                    }}
+                  >
+                    {restoringEpId === ep.episodeId ? (
+                      <Loader2 size={13} className="spin" />
+                    ) : (
+                      <Pencil size={13} />
+                    )}
+                  </button>
                   <button
                     type="button"
                     className="wb-ep-del-btn"
@@ -516,6 +636,7 @@ export const App: React.FC = () => {
           <QuickComposer
             sources={sources}
             prefs={prefs}
+            initialDraft={composerDraft}
             onChangePrefs={handlePrefsChange}
             onAddUrl={handleAddUrl}
             onAddText={handleAddText}
@@ -559,6 +680,106 @@ export const App: React.FC = () => {
             }
           }}
         />
+      )}
+
+      {/* 立即重新產生確認視窗 */}
+      {confirmRegenEp && (
+        <div
+          className="wb-modal-backdrop"
+          onClick={() => !regenEpId && setConfirmRegenEp(null)}
+        >
+          <div
+            className="wb-modal"
+            style={{ width: 'min(460px, 92vw)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                padding: '18px 22px 14px',
+                borderBottom: '1px solid var(--border-subtle)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 10,
+                fontWeight: 800,
+                fontSize: 16,
+                color: 'var(--accent-bright)',
+              }}
+            >
+              <RotateCcw size={18} style={{ color: 'var(--accent-bright)' }} />
+              確定要以原本條件立即重新產生嗎？
+            </div>
+
+            <div style={{ padding: '18px 22px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div
+                style={{
+                  padding: '11px 14px',
+                  borderRadius: 10,
+                  background: 'rgba(255,255,255,0.035)',
+                  border: '1px solid var(--border-subtle)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 5,
+                }}
+              >
+                <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--text-primary)' }}>
+                  {confirmRegenEp.title}
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>
+                  ID: {confirmRegenEp.episodeId}
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
+                  模式：{confirmRegenEp.job?.model || 'flash'} · 語速：{confirmRegenEp.job?.rate || '+10%'} · 來源素材：{confirmRegenEp.job?.sourceCount ?? 0} 項
+                </div>
+              </div>
+
+              <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+                將直接沿用此任務當初的條件與素材重新呼叫 AI 編寫劇本並重算配音，**覆蓋**目前單集（不會影響你目前拆解畫面裡的暫存素材）。
+              </div>
+
+              {regenError && (
+                <div
+                  style={{
+                    padding: '8px 12px',
+                    borderRadius: 8,
+                    background: 'var(--danger-soft)',
+                    color: '#ff8da1',
+                    fontSize: 12.5,
+                  }}
+                >
+                  {regenError}
+                </div>
+              )}
+            </div>
+
+            <div
+              style={{
+                padding: '12px 22px 16px',
+                borderTop: '1px solid var(--border-subtle)',
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: 10,
+              }}
+            >
+              <button
+                type="button"
+                className="wb-btn wb-btn-secondary"
+                disabled={!!regenEpId}
+                onClick={() => setConfirmRegenEp(null)}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                className="wb-btn wb-btn-primary"
+                disabled={!!regenEpId}
+                onClick={handleConfirmRegenerateEpisode}
+              >
+                {regenEpId ? <Loader2 size={14} className="spin" /> : <RotateCcw size={14} />}
+                {regenEpId ? '啟動中...' : '確認立即重跑'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* 單集刪除確認視窗 */}

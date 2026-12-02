@@ -261,17 +261,17 @@ export const FunnelFlowScene: React.FC<{
         paddingBottom: 46,
       }}
     >
-      <div style={{ fontSize: 40, fontWeight: 900, color: theme.textPrimary }}>{heading}</div>
+      <div style={{ fontSize: 46, fontWeight: 900, color: theme.textPrimary }}>{heading}</div>
 
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18 }}>
         {items.map((st, idx) => {
           const rowIn = spring({
             frame: Math.max(0, frame - 4 - idx * 6),
             fps,
             config: { damping: 15, stiffness: 135 },
           });
-          // 由上（最寬）至下（最精煉核心）收斂
-          const widthPx = 1260 - idx * (620 / Math.max(1, count - 1));
+          // 由上（最寬）至下（最精煉核心）收斂，底層保底寬度 960px 避免文字過度擠壓換行
+          const widthPx = 1440 - idx * (480 / Math.max(1, count - 1));
           const isBottom = idx === count - 1;
 
           return (
@@ -283,45 +283,49 @@ export const FunnelFlowScene: React.FC<{
                   ? `linear-gradient(90deg, ${theme.accentSoft}, ${theme.bgCardElevated})`
                   : theme.bgCard,
                 border: `2px solid ${isBottom ? theme.accent : theme.borderSubtle}`,
-                borderRadius: 18,
-                padding: '18px 30px',
+                borderRadius: 20,
+                padding: '22px 34px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                gap: 18,
+                gap: 24,
                 opacity: rowIn,
                 transform: `scale(${interpolate(rowIn, [0, 1], [0.92, 1])})`,
                 boxShadow: isBottom ? `0 0 34px ${theme.accentSoft}` : theme.shadowCard,
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexShrink: 0 }}>
                 <span
                   style={{
                     fontFamily: theme.fontMono,
-                    fontSize: 18,
+                    fontSize: 22,
                     fontWeight: 900,
                     color: theme.accentBright,
                   }}
                 >
                   0{idx + 1}
                 </span>
-                <span style={{ fontSize: 24, fontWeight: 900, color: theme.textPrimary }}>
+                <span style={{ fontSize: 28, fontWeight: 900, color: theme.textPrimary, whiteSpace: 'nowrap' }}>
                   {st.label}
                 </span>
               </div>
 
-              <span style={{ fontSize: 18, color: theme.textSecondary }}>{st.desc}</span>
+              <span style={{ fontSize: 22, color: theme.textSecondary, flex: 1, textAlign: 'center', lineHeight: 1.35 }}>
+                {st.desc}
+              </span>
 
               {st.metric && (
                 <span
                   style={{
-                    padding: '4px 14px',
+                    padding: '6px 18px',
                     borderRadius: 999,
                     background: isBottom ? theme.accent : theme.borderSubtle,
                     color: isBottom ? theme.textOnAccent : theme.accentBright,
                     fontFamily: theme.fontMono,
                     fontWeight: 900,
-                    fontSize: 18,
+                    fontSize: 20,
+                    whiteSpace: 'nowrap',
+                    flexShrink: 0,
                   }}
                 >
                   {st.metric}

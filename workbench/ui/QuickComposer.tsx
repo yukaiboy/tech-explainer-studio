@@ -20,9 +20,16 @@ import { StagedSource, WorkbenchPreferences } from './types';
 import { THEME_OPTIONS } from '../../src/theme/tokens';
 import { SourceDrawerModal } from './SourceDrawerModal';
 
+export interface ComposerDraftPayload {
+  key: number;
+  prompt: string;
+  episodeId: string;
+}
+
 interface QuickComposerProps {
   sources: StagedSource[];
   prefs: WorkbenchPreferences;
+  initialDraft?: ComposerDraftPayload | null;
   onChangePrefs: (next: WorkbenchPreferences) => void;
   onAddUrl: (urlText: string) => Promise<void>;
   onAddText: (title: string, content: string) => Promise<void>;
@@ -33,12 +40,17 @@ interface QuickComposerProps {
   ) => Promise<void>;
   onDeleteSource: (id: string) => Promise<void>;
   onClearSources: () => Promise<void>;
-  onSubmitJob: (prompt: string, customEpisodeId: string) => Promise<void>;
+  onSubmitJob: (
+    prompt: string,
+    customEpisodeId: string,
+    overwriteExisting: boolean
+  ) => Promise<void>;
 }
 
 export const QuickComposer: React.FC<QuickComposerProps> = ({
   sources,
   prefs,
+  initialDraft,
   onChangePrefs,
   onAddUrl,
   onAddText,
@@ -48,19 +60,30 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
   onClearSources,
   onSubmitJob,
 }) => {
-  const [prompt, setPrompt] = useState('');
-  const [customEpisodeId, setCustomEpisodeId] = useState('');
+  const [prompt, setPrompt] = useState(initialDraft?.prompt ?? '');
+  const [customEpisodeId, setCustomEpisodeId] = useState(initialDraft?.episodeId ?? '');
   const [urlInput, setUrlInput] = useState('');
   const [showUrlBar, setShowUrlBar] = useState(false);
   const [showTextModal, setShowTextModal] = useState(false);
   const [textTitle, setTextTitle] = useState('');
   const [textBody, setTextBody] = useState('');
-  const [showAdvancedBar, setShowAdvancedBar] = useState(false);
+  const [showAdvancedBar, setShowAdvancedBar] = useState(Boolean(initialDraft?.episodeId));
   const [inspectSource, setInspectSource] = useState<StagedSource | null>(null);
   const [ingestingLabel, setIngestingLabel] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // 當從側邊欄點擊「重新編輯條件」回填舊任務時，同步預填 Prompt 與原單集 ID
+  useEffect(() => {
+    if (!initialDraft) return;
+    setPrompt(initialDraft.prompt);
+    setCustomEpisodeId(initialDraft.episodeId);
+    if (initialDraft.episodeId) {
+      setShowAdvancedBar(true);
+    }
+    setErrorMsg('');
+  }, [initialDraft]);
 
   // 支援全頁 Ctrl+V 直接貼上截圖
   useEffect(() => {
@@ -152,7 +175,10 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
     setSubmitting(true);
     setErrorMsg('');
     try {
-      await onSubmitJob(prompt, customEpisodeId);
+      const shouldOverwrite =
+        Boolean(initialDraft?.episodeId) &&
+        customEpisodeId.trim() === initialDraft?.episodeId;
+      await onSubmitJob(prompt, customEpisodeId, shouldOverwrite);
       setPrompt('');
       setCustomEpisodeId('');
     } catch (err: any) {
@@ -208,7 +234,7 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
           }}
         >
           <Sparkles size={13} />
-          Audio-First · 52 種 2D 動態圖解製片台
+          Audio-First · 80+1 種 2D 動態圖解製片台
         </div>
         <h1 style={{ margin: 0, fontSize: 28, fontWeight: 800, letterSpacing: '-0.02em' }}>
           今天想拆解什麼硬核主題？
@@ -340,7 +366,7 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
               ref={fileInputRef}
               type="file"
               multiple
-              accept=".md,.txt,.pdf,.docx,.json,.csv,.srt,.png,.jpg,.jpeg,.webp,.gif"
+              accept=".md,.txt,.pdf,.docx,.pptx,.html,.htm,.json,.csv,.srt,.png,.jpg,.jpeg,.webp,.gif"
               style={{ display: 'none' }}
               onChange={(e) => handleFilesSelected(e.target.files)}
             />
@@ -578,10 +604,10 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
           </div>
         </div>
 
-        {/* 規格卡 3：52 種動態視覺積木傾向 */}
+        {/* 規格卡 3：80+1 種動態視覺積木傾向 */}
         <div className="wb-spec-card">
           <div className="wb-spec-title">
-            <span>🎨 視覺積木傾向（52 種不重複）</span>
+            <span>🎨 視覺積木傾向（80+1 種不重複）</span>
             <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>VISUAL LAYOUT</span>
           </div>
 
@@ -664,18 +690,48 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
               <option value="zh-TW-HsiaoYuNeural">語音：曉雨（輕快親切）</option>
             </select>
 
-            <select
-              className="wb-select"
-              style={{ padding: '7px 10px', fontSize: 12.5 }}
-              value={prefs.rate}
-              onChange={(e) => onChangePrefs({ ...prefs, rate: e.target.value })}
+            <label
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                fontSize: 12.5,
+                color: 'var(--text-muted)',
+                padding: '0 8px',
+                borderRadius: 8,
+                background: 'rgba(255, 255, 255, 0.03)',
+                border: '1px solid var(--border-subtle)',
+              }}
+              title="輸入語速增減百分比（-50 ～ +100，例如輸入 5 即為 +5%）"
             >
-              <option value="+0%">語速 +0%</option>
-              <option value="+8%">語速 +8%</option>
-              <option value="+10%">語速 +10% (推薦)</option>
-              <option value="+12%">語速 +12%</option>
-              <option value="+15%">語速 +15%</option>
-            </select>
+              語速
+              <input
+                type="number"
+                className="wb-input"
+                list="qc-rate-presets"
+                min={-50}
+                max={100}
+                step={1}
+                value={parseInt((prefs.rate || '+10%').replace(/[^\d+-]/g, ''), 10) || 0}
+                onChange={(e) => {
+                  const raw = parseInt(e.target.value, 10);
+                  const pct = Number.isNaN(raw) ? 0 : Math.max(-50, Math.min(100, raw));
+                  onChangePrefs({ ...prefs, rate: `${pct >= 0 ? '+' : ''}${pct}%` });
+                }}
+                style={{ width: 64, padding: '5px 6px', fontSize: 12.5, border: 'none', background: 'transparent' }}
+              />
+              %
+              <datalist id="qc-rate-presets">
+                <option value="-10" />
+                <option value="0" />
+                <option value="5" />
+                <option value="8" />
+                <option value="10" />
+                <option value="12" />
+                <option value="15" />
+                <option value="20" />
+              </datalist>
+            </label>
           </div>
         </div>
       </div>

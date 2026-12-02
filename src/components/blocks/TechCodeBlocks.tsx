@@ -233,9 +233,9 @@ export const SequenceDiagramScene: React.FC<{
                   width={280}
                   height={28}
                   rx={8}
-                  fill="rgba(12, 9, 7, 0.9)"
+                  fill={theme.bgCardElevated}
                   stroke={col}
-                  strokeWidth={1}
+                  strokeWidth={1.5}
                 />
                 <text
                   x={(x1 + x2) / 2}

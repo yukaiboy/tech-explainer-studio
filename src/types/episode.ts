@@ -51,8 +51,55 @@ import {
   SplitPreviewPoint,
   TakeawayRowItem,
 } from '../components/blocks/EditorialFeedBlocks';
+import {
+  BentoTeaserItem,
+  CommandPaletteItem,
+} from '../components/blocks/IntroHookBlocks';
+import { CustomSvgMotion } from '../components/blocks/CustomSvgScene';
+import {
+  MatrixFeatureRow,
+  SpectrumMarkerItem,
+  TradeoffVertexItem,
+  VersusRoundItem,
+} from '../components/blocks/CompareDecisionExtraBlocks';
+import {
+  BranchNodeItem,
+  CicdStageItem,
+  RetryAttemptItem,
+} from '../components/blocks/FlowStateExtraBlocks';
+import {
+  CohortRowItem,
+  FlameSpanItem,
+  LatencyBucketItem,
+  SparklineKpiItem,
+} from '../components/blocks/DataTrendExtraBlocks';
+import {
+  DockerServiceItem,
+  HandshakeHopItem,
+  JsonFieldItem,
+  MemoryTierItem,
+} from '../components/blocks/TechInfraExtraBlocks';
+import {
+  GlossaryTermItem,
+  MythRealityPairItem,
+} from '../components/blocks/CalloutExtraBlocks';
+import {
+  DependencyLinkItem,
+  OnionRingItem,
+} from '../components/blocks/StructureExtraBlocks';
+import { ToastAlertItem } from '../components/blocks/MockupExtraBlocks';
 
 export type SfxName = 'whoosh' | 'pop' | 'click' | 'chime' | 'none';
+
+export type TransitionType =
+  | 'fade'
+  | 'zoom-in'
+  | 'slide-left'
+  | 'slide-up'
+  | 'blur-dissolve'
+  | 'none';
+
+export type StagePattern = 'grid' | 'dots' | 'diagonal' | 'scanline' | 'plain';
 
 export type VisualBlockSpec =
   | {
@@ -392,6 +439,200 @@ export type VisualBlockSpec =
       heading: string;
       channelLabel?: string;
       notifications: NotificationToastItem[];
+    }
+  // === 新增 5 個開場與破題積木 ===
+  | {
+      type: 'command-palette-hook';
+      headline: string;
+      triggerKey: string;
+      commands: CommandPaletteItem[];
+    }
+  | {
+      type: 'terminal-error-hook';
+      windowTitle: string;
+      commandLine: string;
+      errorLines: string[];
+      headline: string;
+      solutionBadge: string;
+    }
+  | {
+      type: 'kinetic-metric-hook';
+      metricValue: string;
+      metricLabel: string;
+      headline: string;
+      subheadline?: string;
+      accentBadge?: string;
+    }
+  | {
+      type: 'kinetic-word-stack';
+      words: string[];
+      punchline: string;
+      subheadline?: string;
+    }
+  | {
+      type: 'bento-teaser-hook';
+      headline: string;
+      badge?: string;
+      teasers: BentoTeaserItem[];
+    }
+  // === 新增 4 個對比與決策積木 ===
+  | {
+      type: 'slider-spectrum';
+      heading: string;
+      leftPole: string;
+      rightPole: string;
+      markers: SpectrumMarkerItem[];
+    }
+  | {
+      type: 'tradeoff-triangle';
+      heading: string;
+      vertices: TradeoffVertexItem[];
+      focusEdge?: 'top-left' | 'top-right' | 'bottom' | 'center';
+      focusNote: string;
+    }
+  | {
+      type: 'matrix-feature-map';
+      heading: string;
+      columns: string[];
+      highlightColIndex?: number;
+      rows: MatrixFeatureRow[];
+    }
+  | {
+      type: 'versus-scoreboard';
+      heading: string;
+      leftName: string;
+      rightName: string;
+      rounds: VersusRoundItem[];
+      verdictBadge?: string;
+    }
+  // === 新增 4 個流程、看板與狀態積木 ===
+  | {
+      type: 'cicd-pipeline';
+      heading: string;
+      triggerLabel?: string;
+      stages: CicdStageItem[];
+    }
+  | {
+      type: 'branch-merge-flow';
+      heading: string;
+      mainBranchLabel?: string;
+      nodes: BranchNodeItem[];
+    }
+  | {
+      type: 'retry-backoff-loop';
+      heading: string;
+      policyBadge?: string;
+      attempts: RetryAttemptItem[];
+    }
+  | {
+      type: 'event-bus-stream';
+      heading: string;
+      publishers: string[];
+      busTopic: string;
+      subscribers: string[];
+      eventPayload?: string;
+    }
+  // === 新增 4 個數據與趨勢看板積木 ===
+  | {
+      type: 'flamegraph-profile';
+      heading: string;
+      totalDurationLabel?: string;
+      spans: FlameSpanItem[];
+    }
+  | {
+      type: 'cohort-retention';
+      heading: string;
+      periods: string[];
+      rows: CohortRowItem[];
+    }
+  | {
+      type: 'sparkline-kpi-strip';
+      heading: string;
+      items: SparklineKpiItem[];
+    }
+  | {
+      type: 'latency-percentile';
+      heading: string;
+      slaTargetMs?: number;
+      buckets: LatencyBucketItem[];
+    }
+  // === 新增 4 個系統、API 與日誌積木 ===
+  | {
+      type: 'json-payload-inspector';
+      heading: string;
+      endpointBadge?: string;
+      fields: JsonFieldItem[];
+    }
+  | {
+      type: 'dns-tls-handshake';
+      heading: string;
+      hops: HandshakeHopItem[];
+      totalLatencyBadge?: string;
+    }
+  | {
+      type: 'memory-heap-layout';
+      heading: string;
+      tiers: MemoryTierItem[];
+    }
+  | {
+      type: 'docker-compose-stack';
+      heading: string;
+      networkLabel?: string;
+      services: DockerServiceItem[];
+    }
+  // === 新增 3 個重點、踩坑與問答積木 ===
+  | {
+      type: 'myth-vs-reality';
+      heading: string;
+      pairs: MythRealityPairItem[];
+    }
+  | {
+      type: 'tldr-banner';
+      badge?: string;
+      statement: string;
+      supportingLine?: string;
+      icon?: IconName;
+    }
+  | {
+      type: 'glossary-cards';
+      heading: string;
+      terms: GlossaryTermItem[];
+    }
+  // === 新增 2 個結構與根因拆解積木 ===
+  | {
+      type: 'dependency-chord';
+      heading: string;
+      modules: string[];
+      links: DependencyLinkItem[];
+    }
+  | {
+      type: 'layer-onion-rings';
+      heading: string;
+      rings: OnionRingItem[];
+    }
+  // === 新增 2 個互動裝置與推播積木 ===
+  | {
+      type: 'ide-inline-diff';
+      fileName: string;
+      contextBefore: string;
+      removedLine: string;
+      suggestedLine: string;
+      aiPromptNote: string;
+      acceptLabel?: string;
+    }
+  | {
+      type: 'toast-alert-stack';
+      heading: string;
+      toasts: ToastAlertItem[];
+    }
+  // === 自由繪圖逃生門（第 81 個萬能積木） ===
+  | {
+      type: 'custom-svg';
+      title?: string;
+      subtitle?: string;
+      viewBox?: string;
+      svgLayers: string[];
+      motion?: CustomSvgMotion;
     };
 
 export type VisualBlockType = VisualBlockSpec['type'];
@@ -401,11 +642,17 @@ export interface ScriptBeatInput {
   chapter?: {
     badgeText: string;
     title: string;
+    bgPattern?: StagePattern;
   };
   narration: string;
   subtitleLines?: string[];
   highlights?: string[];
   sfx?: SfxName;
+  transition?: TransitionType;
+  /** 單幕積木整體縮放倍率（0.75 ～ 1.4，預設 1.0），方便放大偏小的圖表／文字 */
+  visualScale?: number;
+  /** 單幕純字體大小倍率（0.75 ～ 1.5，預設 1.0），僅調整文字字級不縮放卡片外框 */
+  fontScale?: number;
   visual: VisualBlockSpec;
 }
 
@@ -417,6 +664,8 @@ export interface EpisodeScriptInput {
   fps?: number;
   /** 字幕比語音提早顯示的秒數（0～2），重算語音時間軸時套用 */
   subtitleLeadSeconds?: number;
+  /** 劇本層預設舞台背景紋理（可被章節 bgPattern 覆蓋） */
+  bgPattern?: StagePattern;
   beats: ScriptBeatInput[];
 }
 
@@ -440,5 +689,6 @@ export interface CompiledEpisodeTimeline {
   fps: number;
   totalFrames: number;
   totalSeconds: number;
+  bgPattern?: StagePattern;
   beats: CompiledBeat[];
 }

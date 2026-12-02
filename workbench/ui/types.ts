@@ -31,6 +31,7 @@ export interface JobRecord {
   sourceMode?: 'rewrite' | 'verbatim';
   durationPreset?: string;
   tonePreset?: string;
+  visualStylePreset?: 'mixed' | 'data' | 'arch' | 'mockup';
   model?: 'flash' | 'pro';
   themeName?: ThemeName;
   voice?: string;

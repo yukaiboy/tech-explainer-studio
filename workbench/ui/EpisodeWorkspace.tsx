@@ -24,6 +24,7 @@ import {
   CompiledEpisodeTimeline,
   EpisodeScriptInput,
   ScriptBeatInput,
+  TransitionType,
   VisualBlockSpec,
   VisualBlockType,
 } from '../../src/types/episode';
@@ -574,6 +575,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
     return {
       ...detail.timeline,
       title: draftScript.title || detail.timeline.title,
+      bgPattern: draftScript.bgPattern ?? detail.timeline.bgPattern,
       beats: detail.timeline.beats.map((tb) => {
         const db = draftMap.get(tb.id);
         if (!db) return tb;
@@ -608,6 +610,9 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
           chapter: db.chapter,
           visual: db.visual,
           sfx: db.sfx,
+          transition: db.transition,
+          visualScale: db.visualScale,
+          fontScale: db.fontScale,
           subtitleLines: db.subtitleLines,
           highlights: db.highlights,
           subtitles: newSubs,
@@ -751,22 +756,47 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
               <option value="zh-TW-HsiaoYuNeural">語音：曉雨 HsiaoYu</option>
             </select>
 
-            <select
-              className="wb-select"
-              style={{ width: 'auto', padding: '5px 10px', fontSize: 12.5 }}
-              value={draftScript.rate || '+10%'}
-              onChange={(e) => {
-                audioEditSeqRef.current += 1;
-                setDraftScript({ ...draftScript, rate: e.target.value });
-                setIsAudioDirty(true);
+            <label
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                fontSize: 12.5,
+                color: 'var(--text-muted)',
               }}
+              title="輸入語速增減百分比（-50 ～ +100，例如輸入 5 即為 +5%）"
             >
-              <option value="+0%">語速 +0%</option>
-              <option value="+8%">語速 +8%</option>
-              <option value="+10%">語速 +10%</option>
-              <option value="+12%">語速 +12%</option>
-              <option value="+15%">語速 +15%</option>
-            </select>
+              語速
+              <input
+                type="number"
+                className="wb-input"
+                list="wb-rate-presets"
+                min={-50}
+                max={100}
+                step={1}
+                value={parseInt((draftScript.rate || '+10%').replace(/[^\d+-]/g, ''), 10) || 0}
+                onChange={(e) => {
+                  const raw = parseInt(e.target.value, 10);
+                  const pct = Number.isNaN(raw) ? 0 : Math.max(-50, Math.min(100, raw));
+                  const formatted = `${pct >= 0 ? '+' : ''}${pct}%`;
+                  audioEditSeqRef.current += 1;
+                  setDraftScript({ ...draftScript, rate: formatted });
+                  setIsAudioDirty(true);
+                }}
+                style={{ width: 72, padding: '5px 8px', fontSize: 12.5 }}
+              />
+              %
+              <datalist id="wb-rate-presets">
+                <option value="-10" />
+                <option value="0" />
+                <option value="5" />
+                <option value="8" />
+                <option value="10" />
+                <option value="12" />
+                <option value="15" />
+                <option value="20" />
+              </datalist>
+            </label>
 
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12.5, color: 'var(--text-muted)' }}>
               字幕提前
@@ -910,6 +940,111 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                       <Play size={10} />
                       #{idx + 1} {beat.id}
                     </span>
+
+                    {/* 轉場運鏡選擇下拉選單（預設依分鏡序自動輪替） */}
+                    <select
+                      className="wb-select"
+                      value={beat.transition ?? ''}
+                      onChange={(e) => {
+                        const val = e.target.value as TransitionType | '';
+                        updateBeatVisualField(idx, {
+                          transition: val === '' ? undefined : val,
+                        });
+                      }}
+                      title="切換此幕轉場運鏡（未指定時自動輪替）"
+                      style={{
+                        padding: '2px 7px',
+                        fontSize: 11.5,
+                        height: 24,
+                        width: 'auto',
+                      }}
+                    >
+                      <option value="">🎞️ 自動輪替轉場</option>
+                      <option value="fade">淡入淡出 (fade)</option>
+                      <option value="zoom-in">推進縮放 (zoom-in)</option>
+                      <option value="slide-left">橫移切入 (slide-left)</option>
+                      <option value="slide-up">上滑浮現 (slide-up)</option>
+                      <option value="blur-dissolve">柔焦溶鏡 (blur-dissolve)</option>
+                      <option value="none">無微動態 (none)</option>
+                    </select>
+
+                    {/* 單幕積木整體縮放控制（75% ～ 140%，預設 100%） */}
+                    <label
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 3,
+                        fontSize: 11.5,
+                        color: 'var(--text-muted)',
+                      }}
+                      title="調整此幕積木與文字的整體縮放比例（75% ～ 140%）"
+                    >
+                      🔍
+                      <input
+                        type="number"
+                        className="wb-input"
+                        list="wb-scale-presets"
+                        min={75}
+                        max={140}
+                        step={5}
+                        value={Math.round((beat.visualScale ?? 1) * 100)}
+                        onChange={(e) => {
+                          const raw = parseInt(e.target.value, 10);
+                          const pct = Number.isNaN(raw) ? 100 : Math.max(75, Math.min(140, raw));
+                          updateBeatVisualField(idx, {
+                            visualScale: pct === 100 ? undefined : Number((pct / 100).toFixed(2)),
+                          });
+                        }}
+                        style={{ width: 54, padding: '2px 5px', fontSize: 11.5, height: 24 }}
+                      />
+                      %
+                      <datalist id="wb-scale-presets">
+                        <option value="85" />
+                        <option value="100" />
+                        <option value="110" />
+                        <option value="120" />
+                        <option value="130" />
+                      </datalist>
+                    </label>
+
+                    {/* 單幕純字體大小倍率（75% ～ 150%，不縮放卡片外框） */}
+                    <label
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 3,
+                        fontSize: 11.5,
+                        color: 'var(--text-muted)',
+                      }}
+                      title="僅調整此幕積木內的文字字體大小（75% ～ 150%，不縮放卡片外框與圖示）"
+                    >
+                      🔤
+                      <input
+                        type="number"
+                        className="wb-input"
+                        list="wb-font-scale-presets"
+                        min={75}
+                        max={150}
+                        step={5}
+                        value={Math.round((beat.fontScale ?? 1) * 100)}
+                        onChange={(e) => {
+                          const raw = parseInt(e.target.value, 10);
+                          const pct = Number.isNaN(raw) ? 100 : Math.max(75, Math.min(150, raw));
+                          updateBeatVisualField(idx, {
+                            fontScale: pct === 100 ? undefined : Number((pct / 100).toFixed(2)),
+                          });
+                        }}
+                        style={{ width: 54, padding: '2px 5px', fontSize: 11.5, height: 24 }}
+                      />
+                      %
+                      <datalist id="wb-font-scale-presets">
+                        <option value="85" />
+                        <option value="100" />
+                        <option value="115" />
+                        <option value="125" />
+                        <option value="140" />
+                      </datalist>
+                    </label>
 
                     {/* 可點擊的 UI 視覺積木選擇膠囊 */}
                     <button

@@ -19,6 +19,16 @@ from typing import Any
 
 import httpx
 
+from workbench.server.visual_registry_ext import (
+    CUSTOM_ESCAPE_TYPES,
+    EXTRA_SEMANTIC_SIBLINGS,
+    EXTRA_STANDARD_TYPES,
+    VISUAL_INDEX_TABLE,
+    build_subset_schema_catalog,
+    convert_extra_visual_dict,
+    sanitize_extra_visual,
+)
+
 VALID_ICONS = {
     "star", "wrench", "shield", "terminal", "folder", "cpu", "zap", "globe",
     "smartphone", "laptop", "alert", "check", "x", "bot", "layers", "lock",
@@ -38,30 +48,37 @@ ICON_ALIASES = {
 }
 
 VALID_SFX = {"whoosh", "pop", "click", "chime", "none"}
+VALID_TRANSITIONS = {"fade", "zoom-in", "slide-left", "slide-up", "blur-dissolve", "none"}
+VALID_PATTERNS = {"grid", "dots", "diagonal", "scanline", "plain"}
 
 ALL_VISUAL_TYPES = [
-    # 開場與破題 (4)
+    # 開場與破題 (4 + 5 = 9)
     "hero-orbit", "quote-callout", "chapter-spotlight", "split-headline",
-    # 對比與決策 (7)
+    # 對比與決策 (7 + 4 = 11)
     "comparison-split", "before-after", "mode-toggle", "checklist-table",
     "quadrant-matrix", "pros-cons", "three-tier-cards",
-    # 流程、看板與狀態 (8)
+    # 流程、看板與狀態 (8 + 4 = 12)
     "step-pipeline", "milestone-timeline", "topology-flow", "funnel-flow",
     "swimlane-board", "loop-flywheel", "kanban-board", "state-machine",
-    # 數據與趨勢看板 (8)
+    # 數據與趨勢看板 (8 + 4 = 12)
     "bar-chart", "stat-counter", "donut-chart",
     "line-trend", "radar-chart", "gauge-meter", "waterfall-chart", "heatmap-grid",
-    # 系統、API 與日誌 (9)
+    # 系統、API 與日誌 (9 + 4 = 13)
     "code-diff", "sequence-diagram", "file-tree", "system-prompt", "sandbox-diagram",
     "api-endpoint", "db-schema", "architecture-layers", "log-stream",
-    # 重點、踩坑與問答 (5)
+    # 重點、踩坑與問答 (5 + 3 = 8)
     "feature-grid", "prompt-template", "faq-cards", "warning-pitfall", "key-takeaways",
-    # 結構與根因拆解 (7)
+    # 結構與根因拆解 (7 + 2 = 9)
     "hex-swarm", "mind-map", "pyramid-layers",
     "fishbone-cause", "venn-diagram", "org-tree", "sankey-flow",
-    # 互動裝置與推播 (4)
+    # 互動裝置與推播 (4 + 2 = 6)
     "chat-bubbles", "browser-mockup", "phone-mockup", "notification-feed",
+    # 新增 28 個全類別標準積木（總計達 80 個極限邊界值）
+    *EXTRA_STANDARD_TYPES,
 ]
+
+# 合法的總積木集合（80 標準 + custom-svg 自由繪圖逃生門 = 81）
+ALLOWED_VISUAL_TYPES: set[str] = set(ALL_VISUAL_TYPES) | CUSTOM_ESCAPE_TYPES
 
 # 語意相近替換優先順序表（當 AI 不小心重複使用同一積木時，優先挑選同語意家族中尚未使用的積木）
 SEMANTIC_SIBLINGS: dict[str, list[str]] = {
@@ -117,6 +134,7 @@ SEMANTIC_SIBLINGS: dict[str, list[str]] = {
     "browser-mockup": ["gauge-meter", "kanban-board", "phone-mockup", "stat-counter"],
     "phone-mockup": ["notification-feed", "browser-mockup", "chat-bubbles", "feature-grid"],
     "notification-feed": ["log-stream", "phone-mockup", "chat-bubbles", "warning-pitfall"],
+    **EXTRA_SEMANTIC_SIBLINGS,
 }
 
 DEFAULT_AI_CONFIG: dict[str, Any] = {
@@ -209,11 +227,13 @@ SCRIPT_SYSTEM_INSTRUCTION = f"""你是台灣頂尖的 2D 動態圖解科技解�
 
 【語言、節奏與嚴格不重複鐵律】
 1. 全程一律使用「繁體中文（台灣用語）」（例如：專案、檔案、終端機、權限、系統提示詞、執行緒、伺服器、資料庫、套件）。
-2. 每個分鏡（Beat）的 `narration` 口播台詞長度請控制在 28～52 個中文字（約 6～12 秒），節奏明快有懸念。
-3. `subtitleLines` 必須是 `narration` 的逐字原文切分（不可濃縮、不可改寫、不可省略任何字）：所有行依序串接後須與 `narration` 文字相同，只允許換行與保留標點。建議切為 2 行、每行約 22 字內。並在 `highlights` 挑選 2～3 個關鍵詞。
-4. **【嚴格不重複鐵律】**：下方提供多達 52 種 `visual.type`！在同一支影片（52 幕以內）中，**每一幕都必須使用不同的 `visual.type`，每種積木最多只能出現 1 次，絕對禁止重複！**
-5. `icon` 欄位只能從以下清單挑選：`star`, `wrench`, `shield`, `terminal`, `folder`, `cpu`, `zap`, `globe`, `smartphone`, `laptop`, `alert`, `check`, `x`, `bot`, `layers`, `lock`, `unlock`, `code`, `git`, `thumbs-up`, `help`, `file`, `image`, `wand`, `type`。
-6. `sfx` 只能是：`whoosh`（章節開頭）、`pop`（一般登場）、`click`（切換）、`chime`（結尾總結）。
+2. **第 1 幕（開場破題鐵律）**：必須開門見山說清楚「這個主題／工具／架構是什麼」以及「它能做到什麼核心能力或解決什麼問題」，讓觀眾 5 秒內抓到重點，嚴禁一開始就跳進細碎實作。
+3. **最後一幕（總結與感謝收看鐵律）**：禁止講完最後一個技術細節就突然結束！最後一幕必須整理本集核心總結，並以自然親切的道別收尾（例如「以上就是今天的重點解析，感謝收看，我們下次見！」），視覺優先選用 `key-takeaways`、`tldr-banner` 或 `quote-callout`，`sfx` 設為 `chime`。
+4. 每個分鏡（Beat）的 `narration` 口播台詞長度請依節奏混搭短衝擊（12～20 字）與深度講解（32～52 字），節奏明快有起伏。
+5. `subtitleLines` 必須是 `narration` 的逐字原文切分（不可濃縮、不可改寫、不可省略任何字）：所有行依序串接後須與 `narration` 文字相同，只允許換行與保留標點。建議切為 2 行、每行約 22 字內。並在 `highlights` 挑選 2～3 個關鍵詞。
+6. **【嚴格不重複鐵律】**：同一支影片（80 幕以內）中，**每一幕都必須使用不同的 `visual.type`，每種積木最多只能出現 1 次，絕對禁止重複！**
+7. `icon` 欄位只能從以下清單挑選：`star`, `wrench`, `shield`, `terminal`, `folder`, `cpu`, `zap`, `globe`, `smartphone`, `laptop`, `alert`, `check`, `x`, `bot`, `layers`, `lock`, `unlock`, `code`, `git`, `thumbs-up`, `help`, `file`, `image`, `wand`, `type`。
+8. `sfx` 只能是：`whoosh`（章節開頭）、`pop`（一般登場）、`click`（切換）、`chime`（結尾總結）。
 
 【頂層 JSON 結構】
 {{
@@ -349,6 +369,9 @@ def _extract_generic_content(vis: dict[str, Any], narration: str) -> tuple[str, 
 def convert_visual_dict(old_vis: dict[str, Any], target_type: str, narration: str) -> dict[str, Any]:
     """將任意積木字典無損轉換為指定 target_type 並通過完整校驗"""
     title, sub, pairs = _extract_generic_content(old_vis, narration)
+    extra_converted = convert_extra_visual_dict(target_type, title, sub, pairs, narration, _fix_icon)
+    if extra_converted is not None:
+        return extra_converted
     seed: dict[str, Any] = {"type": target_type, "heading": title, "headline": title, "windowTitle": title}
 
     if target_type == "quote-callout":
@@ -1427,6 +1450,10 @@ def _sanitize_visual(vis: Any, narration: str) -> dict[str, Any]:
         ] or [{"time": "剛剛", "title": "即時告警通知", "body": narration[:32], "urgent": True, "icon": "alert"}]
         return {"type": "notification-feed", "heading": str(vis.get("heading") or "即時事件推播中心"), "channelLabel": str(vis.get("channelLabel") or "LIVE FEED"), "notifications": nts}
 
+    extra_sanitized = sanitize_extra_visual(vtype, vis, narration, _fix_icon)
+    if extra_sanitized is not None:
+        return extra_sanitized
+
     return {
         "type": "prompt-template",
         "windowTitle": "核心觀點解析",
@@ -1438,8 +1465,8 @@ def _sanitize_visual(vis: Any, narration: str) -> dict[str, Any]:
 def deduplicate_script_visuals(script_obj: dict[str, Any]) -> dict[str, Any]:
     """
     嚴格不重複校驗器：
-    同一集在前 27 幕內，若出現已經使用過的 visual.type，自動挑選語意最相近且尚未登場的積木無損轉換！
-    （超過 27 幕時才重置已用集合允許第二輪）
+    同一集在前 80 幕內，若出現已經使用過的標準 visual.type，自動挑選語意最相近且尚未登場的標準積木無損轉換！
+    （custom-svg 為自由創作逃生門，允許通過並嚴格淨化，但不納入自動去重替換候選池）
     """
     beats = script_obj.get("beats")
     if not isinstance(beats, list):
@@ -1453,9 +1480,13 @@ def deduplicate_script_visuals(script_obj: dict[str, Any]) -> dict[str, Any]:
         vtype = str(vis.get("type") or "prompt-template")
         narration = str(beat.get("narration") or "")
 
+        if vtype in CUSTOM_ESCAPE_TYPES:
+            beat["visual"] = _sanitize_visual(vis, narration)
+            continue
+
         if vtype not in ALL_VISUAL_TYPES or vtype in used:
             candidates = SEMANTIC_SIBLINGS.get(vtype, []) + ALL_VISUAL_TYPES
-            chosen = next((c for c in candidates if c not in used), vtype)
+            chosen = next((c for c in candidates if c not in used and c not in CUSTOM_ESCAPE_TYPES), "prompt-template")
             beat["visual"] = convert_visual_dict(vis, chosen, narration)
             used.add(chosen)
         else:
@@ -1514,26 +1545,38 @@ def extract_and_sanitize_script(
         if sfx not in VALID_SFX:
             sfx = "pop"
 
+        raw_vis = b.get("visual")
+        if not isinstance(raw_vis, dict) and b.get("visualType"):
+            raw_vis = {"type": str(b.get("visualType"))}
+
         beat_item: dict[str, Any] = {
             "id": f"beat-{idx:02d}",
             "narration": narration,
             "subtitleLines": clean_subs,
             "highlights": clean_hl,
             "sfx": sfx,
-            "visual": _sanitize_visual(b.get("visual"), narration),
+            "visual": _sanitize_visual(raw_vis, narration),
         }
+        trans = str(b.get("transition") or "").strip().lower()
+        if trans in VALID_TRANSITIONS:
+            beat_item["transition"] = trans
+
         chap = b.get("chapter")
         if isinstance(chap, dict) and chap.get("title"):
-            beat_item["chapter"] = {
+            chap_out: dict[str, Any] = {
                 "badgeText": str(chap.get("badgeText") or str(idx))[:4],
                 "title": str(chap.get("title"))[:20],
             }
+            c_pat = str(chap.get("bgPattern") or "").strip().lower()
+            if c_pat in VALID_PATTERNS:
+                chap_out["bgPattern"] = c_pat
+            beat_item["chapter"] = chap_out
         sanitized_beats.append(beat_item)
 
     if not sanitized_beats:
         raise ValueError("校驗後無有效分鏡內容")
 
-    result = {
+    result: dict[str, Any] = {
         "episodeId": episode_id,
         "title": str(obj.get("title") or episode_id).strip(),
         "voice": voice,
@@ -1541,6 +1584,9 @@ def extract_and_sanitize_script(
         "fps": 30,
         "beats": sanitized_beats,
     }
+    top_pat = str(obj.get("bgPattern") or "").strip().lower()
+    if top_pat in VALID_PATTERNS:
+        result["bgPattern"] = top_pat
     return deduplicate_script_visuals(result)
 
 
@@ -1688,6 +1734,98 @@ async def _call_openai_compatible(
         raise RuntimeError(f"呼叫模型端點失敗 ({base}): {last_err}")
 
 
+PASS1_PLANNER_INSTRUCTION = f"""你是台灣頂尖的 2D 動態圖解科技解說影片導演與編劇（兩階段生成 — Pass 1：分鏡節奏與視覺選角規劃）。
+請輸出純 JSON 物件（不要加 Markdown ```json 外框或任何解釋文字）。
+
+【語言、節奏與選角鐵律】
+1. 全程一律使用「繁體中文（台灣用語）」。
+2. **第 1 幕（開場定義＋價值破題鐵律）**：
+   - 第 1 幕的口播與畫面必須明確交代兩件事：**「本集主題／工具／系統是什麼」** 以及 **「它能做到什麼核心功能、解決什麼痛點」**，讓觀眾一開場就掌握全片價值，切忌空泛暖場或直接跳進細部規格。
+   - 開場依主題強制分流（禁止無腦都選 `hero-orbit`）：
+     - 工具 / CLI / 斜線指令 / AI 技能 ➔ 優先 `command-palette-hook`
+     - 除錯 / 踩坑 / 資安防護 ➔ 優先 `terminal-error-hook`
+     - 效能優化 / 數據對比 / 降本增效 ➔ 優先 `kinetic-metric-hook`
+     - 痛點破冰 / 快節奏觀念翻轉 ➔ 優先 `kinetic-word-stack`
+     - 完整架構總覽 / 多章節教學 ➔ `bento-teaser-hook` 或 `hero-orbit`
+3. **最後一幕（精華總結＋感謝收看鐵律）**：
+   - **絕對禁止講完最後一個技術細節就突然切斷結束！**
+   - 最後一幕必須是完整的結尾收斂幕：口播先用 1～2 句濃縮本集關鍵重點或行動建議，**並明確加上自然收尾致謝詞（例如：「以上就是今天的完整解析，感謝收看，我們下次見！」）**。
+   - 最後一幕視覺優先選用 `key-takeaways`（編號重點回顧）、`tldr-banner`（一句話超濃縮橫幅）或 `quote-callout`（核心金句收斂），且 `sfx` 必須設為 `"chime"`。
+4. **刻意製造快慢節奏落差**：混合「短衝擊分鏡（10～18 字，約 3～4 秒）」與「深度圖解分鏡（38～52 字，約 9～12 秒）」，打破均勻節拍器感。
+5. `subtitleLines` 必須是 `narration` 的逐字原文切分（不可刪減改寫），並在 `highlights` 挑選 2～3 個關鍵詞。
+6. **禁止連續同質排版**：不得連續兩幕使用同類型的對稱多格卡片（例如 `feature-grid` 接 `three-tier-cards`）；兩段高資訊密度圖表之間，建議穿插一幕大字留白型積木（`tldr-banner`、`quote-callout`、`chapter-spotlight`、`split-headline`、`kinetic-word-stack`）。
+7. **單集嚴格不重複**：80 幕以內每一幕必須選擇不同的 `visualType`。`custom-svg` 僅在無合適標準積木或使用者明確要求原創插畫時才選用。
+8. 可為每幕選擇合適的 `transition`（`fade`、`zoom-in`、`slide-left`、`slide-up`、`blur-dissolve`，相鄰兩幕不可相同）與章節 `bgPattern`（`grid`、`dots`、`diagonal`、`plain`）。
+
+【Pass 1 輸出 JSON 結構】
+{{
+  "episodeId": "字串",
+  "title": "繁體中文影片標題",
+  "beats": [
+    {{
+      "id": "beat-01",
+      "chapter": {{ "badgeText": "1", "title": "章節短標（僅章節轉折幕需要）", "bgPattern": "grid" }},
+      "narration": "口播旁白全文...",
+      "subtitleLines": ["第一行", "第二行"],
+      "highlights": ["關鍵詞1", "關鍵詞2"],
+      "sfx": "whoosh",
+      "transition": "zoom-in",
+      "visualType": "從下方索引表挑選的 type",
+      "visualBrief": "一句話描述這幕畫面要呈現的具體資訊重點與數據"
+    }}
+  ]
+}}
+
+{VISUAL_INDEX_TABLE}
+"""
+
+
+def build_pass2_system_prompt(selected_types: list[str]) -> str:
+    subset_catalog = build_subset_schema_catalog(selected_types, VISUAL_SPECS_CATALOG)
+    return (
+        "你是台灣頂尖的 2D 動態圖解資料結構工程師（兩階段生成 — Pass 2：精準填寫 visual JSON 欄位）。\n"
+        "請根據 Pass 1 規劃好的劇本分鏡，為每一幕填入嚴格符合下方指定 `type` 規格的完整 `visual` 物件。\n"
+        "請輸出純 JSON 物件（不要加 Markdown 外框），保留 Pass 1 的 `title`、`narration`、`subtitleLines`、`highlights`、`chapter`、`sfx`、`transition`，\n"
+        "並將每幕的 `visualType` + `visualBrief` 展開為完整的 `visual` 物件。\n"
+        "注意：`icon` 僅能使用 `star`, `wrench`, `shield`, `terminal`, `folder`, `cpu`, `zap`, `globe`, `smartphone`, `laptop`, `alert`, `check`, `x`, `bot`, `layers`, `lock`, `unlock`, `code`, `git`, `thumbs-up`, `help`, `file`, `image`, `wand`, `type`。\n\n"
+        f"{subset_catalog}"
+    )
+
+
+async def _call_provider(
+    ai_cfg: dict[str, Any],
+    user_prompt: str,
+    system_prompt: str,
+    multimodal_paths: list[str] | None = None,
+) -> str:
+    provider = ai_cfg.get("provider", "local")
+    if provider == "gemini":
+        return await _call_gemini_rest(
+            api_key=ai_cfg.get("geminiApiKey", ""),
+            model=ai_cfg.get("geminiModel", "gemini-2.5-flash"),
+            user_prompt=user_prompt,
+            system_prompt=system_prompt,
+            multimodal_paths=multimodal_paths,
+        )
+    if provider == "openai_compat":
+        return await _call_openai_compatible(
+            base_url=ai_cfg.get("openaiBaseUrl", "https://api.openai.com/v1"),
+            api_key=ai_cfg.get("openaiApiKey", ""),
+            model=ai_cfg.get("openaiModel", "gpt-4o-mini"),
+            user_prompt=user_prompt,
+            system_prompt=system_prompt,
+            multimodal_paths=multimodal_paths,
+        )
+    return await _call_openai_compatible(
+        base_url=ai_cfg.get("localBaseUrl", "http://127.0.0.1:11434/v1"),
+        api_key=ai_cfg.get("localApiKey", "ollama"),
+        model=ai_cfg.get("localModel", "qwen2.5:14b"),
+        user_prompt=user_prompt,
+        system_prompt=system_prompt,
+        multimodal_paths=multimodal_paths,
+    )
+
+
 async def generate_script_direct(
     ai_cfg: dict[str, Any],
     episode_id: str,
@@ -1696,37 +1834,57 @@ async def generate_script_direct(
     brief_markdown: str,
     multimodal_paths: list[str] | None = None,
 ) -> dict[str, Any]:
-    provider = ai_cfg.get("provider", "local")
-    user_prompt = (
-        f"請根據以下製片需求書與來源素材，直接產出 `{episode_id}` 的完整 JSON 劇本物件（切記每一幕的 visual.type 不可重複）：\n\n"
+    """
+    真兩階段（Two-Pass）劇本生成管線：
+    - Pass 1：僅載入 8 大分類索引表，專注規劃旁白節奏、開場分流與每幕 visualType
+    - Pass 2：僅動態注入被選中的那 10～20 個積木完整 schema，精準填寫每幕 visual 欄位
+    - 降級保護：若 Pass 2 呼叫失敗、超時或解析錯誤，自動以 Pass 1 規劃＋sanitize/convert 無縫補齊不中斷
+    """
+    pass1_user_prompt = (
+        f"請根據以下製片需求書與來源素材，完成 `{episode_id}` 的 Pass 1 分鏡與選角規劃 JSON"
+        "（務必確保：① 第 1 幕清楚說明主題是什麼、能做到什麼；② 最後一幕做精華總結並加上感謝收看道別、`sfx` 設為 `chime`；③ 開場依主題分流、禁止連續同質排版、每幕 visualType 不可重複）：\n\n"
         f"{brief_markdown}"
     )
 
-    if provider == "gemini":
-        raw = await _call_gemini_rest(
-            api_key=ai_cfg.get("geminiApiKey", ""),
-            model=ai_cfg.get("geminiModel", "gemini-2.5-flash"),
-            user_prompt=user_prompt,
-            multimodal_paths=multimodal_paths,
-        )
-    elif provider == "openai_compat":
-        raw = await _call_openai_compatible(
-            base_url=ai_cfg.get("openaiBaseUrl", "https://api.openai.com/v1"),
-            api_key=ai_cfg.get("openaiApiKey", ""),
-            model=ai_cfg.get("openaiModel", "gpt-4o-mini"),
-            user_prompt=user_prompt,
-            multimodal_paths=multimodal_paths,
-        )
-    else:
-        raw = await _call_openai_compatible(
-            base_url=ai_cfg.get("localBaseUrl", "http://127.0.0.1:11434/v1"),
-            api_key=ai_cfg.get("localApiKey", "ollama"),
-            model=ai_cfg.get("localModel", "qwen2.5:14b"),
-            user_prompt=user_prompt,
-            multimodal_paths=multimodal_paths,
-        )
+    raw_pass1 = await _call_provider(
+        ai_cfg=ai_cfg,
+        user_prompt=pass1_user_prompt,
+        system_prompt=PASS1_PLANNER_INSTRUCTION,
+        multimodal_paths=multimodal_paths,
+    )
+    plan_obj = _parse_json_object_loose(raw_pass1)
+    plan_beats = plan_obj.get("beats") if isinstance(plan_obj.get("beats"), list) else []
 
-    return extract_and_sanitize_script(raw, episode_id, voice, rate)
+    selected_types: list[str] = []
+    for b in plan_beats:
+        if not isinstance(b, dict):
+            continue
+        vt = str(b.get("visualType") or (b.get("visual") or {}).get("type") or "").strip()
+        if vt in ALLOWED_VISUAL_TYPES and vt not in selected_types:
+            selected_types.append(vt)
+
+    # 若 Pass 1 已回傳完整 visual 且沒有未展開的 visualType，或找不到合法選角，直接走校驗
+    if selected_types:
+        try:
+            pass2_sys = build_pass2_system_prompt(selected_types)
+            pass2_user = (
+                f"以下是 Pass 1 規劃好的 `{episode_id}` 分鏡與選角草案：\n"
+                f"```json\n{json.dumps(plan_obj, ensure_ascii=False, indent=2)}\n```\n\n"
+                f"原始參考摘要（供精準填寫數據與細節）：\n{brief_markdown[:4000]}\n\n"
+                "請將上述每幕的 `visualType` 與 `visualBrief` 展開為完整的 `visual` 物件，直接輸出完整單集 JSON："
+            )
+            raw_pass2 = await _call_provider(
+                ai_cfg=ai_cfg,
+                user_prompt=pass2_user,
+                system_prompt=pass2_sys,
+                multimodal_paths=None,
+            )
+            return extract_and_sanitize_script(raw_pass2, episode_id, voice, rate)
+        except Exception:
+            # Pass 2 失敗時自動降級：沿用 Pass 1 規劃並透過 extract_and_sanitize_script 無損補齊
+            pass
+
+    return extract_and_sanitize_script(raw_pass1, episode_id, voice, rate)
 
 
 async def revise_script_direct(
@@ -1737,34 +1895,42 @@ async def revise_script_direct(
     episode_id = current_script["episodeId"]
     voice = current_script.get("voice", "zh-TW-HsiaoChenNeural")
     rate = current_script.get("rate", "+10%")
+
+    # 動態抽取目前劇本用到的積木＋語意鄰居＋5 個新開場＋留白呼吸積木，避免塞入 81 個完整 schema
+    focus_types: list[str] = [
+        "command-palette-hook",
+        "terminal-error-hook",
+        "kinetic-metric-hook",
+        "kinetic-word-stack",
+        "bento-teaser-hook",
+        "tldr-banner",
+    ]
+    for b in current_script.get("beats") or []:
+        if isinstance(b, dict):
+            vt = str((b.get("visual") or {}).get("type") or "")
+            if vt in ALLOWED_VISUAL_TYPES:
+                focus_types.append(vt)
+                for sib in SEMANTIC_SIBLINGS.get(vt, [])[:2]:
+                    focus_types.append(sib)
+    if "svg" in instruction.lower() or "手繪" in instruction or "原創" in instruction:
+        focus_types.append("custom-svg")
+
+    subset_sys = (
+        "你是台灣頂尖的 2D 動態圖解科技解說影片導演與編劇。\n"
+        "請依據使用者的修改指令調整劇本，輸出純 JSON 物件（全程繁體中文台灣用語，保留未被要求改動的分鏡，同一集內 visual.type 不可重複）。\n\n"
+        f"{build_subset_schema_catalog(focus_types, VISUAL_SPECS_CATALOG)}"
+    )
     user_prompt = (
         f"以下是單集 `{episode_id}` 目前的完整劇本 JSON：\n"
         f"```json\n{json.dumps(current_script, ensure_ascii=False, indent=2)}\n```\n\n"
         f"【使用者的修改指令】：\n{instruction.strip()}\n\n"
-        "請依據修改指令調整劇本，直接輸出修改後的「完整單集 JSON 物件」（保留未被要求改動的分鏡，且注意同一集內 visual.type 不重複）。"
+        "請依據修改指令調整劇本，直接輸出修改後的「完整單集 JSON 物件」。"
     )
-    provider = ai_cfg.get("provider", "local")
-    if provider == "gemini":
-        raw = await _call_gemini_rest(
-            api_key=ai_cfg.get("geminiApiKey", ""),
-            model=ai_cfg.get("geminiModel", "gemini-2.5-flash"),
-            user_prompt=user_prompt,
-        )
-    elif provider == "openai_compat":
-        raw = await _call_openai_compatible(
-            base_url=ai_cfg.get("openaiBaseUrl", "https://api.openai.com/v1"),
-            api_key=ai_cfg.get("openaiApiKey", ""),
-            model=ai_cfg.get("openaiModel", "gpt-4o-mini"),
-            user_prompt=user_prompt,
-        )
-    else:
-        raw = await _call_openai_compatible(
-            base_url=ai_cfg.get("localBaseUrl", "http://127.0.0.1:11434/v1"),
-            api_key=ai_cfg.get("localApiKey", "ollama"),
-            model=ai_cfg.get("localModel", "qwen2.5:14b"),
-            user_prompt=user_prompt,
-        )
-
+    raw = await _call_provider(
+        ai_cfg=ai_cfg,
+        user_prompt=user_prompt,
+        system_prompt=subset_sys,
+    )
     return extract_and_sanitize_script(raw, episode_id, voice, rate)
 
 
@@ -1775,13 +1941,14 @@ async def regenerate_single_beat_visual(
     episode_title: str = "",
 ) -> dict[str, Any]:
     """針對單一分鏡的口播台詞，請 AI 重新量身撰寫指定 target_type 的 visual JSON 物件"""
-    if target_type not in ALL_VISUAL_TYPES:
+    if target_type not in ALLOWED_VISUAL_TYPES:
         raise ValueError(f"不支援的視覺積木類型: {target_type}")
 
+    target_schema = build_subset_schema_catalog([target_type], VISUAL_SPECS_CATALOG)
     sys_p = (
         "你是台灣繁體中文 2D 動態圖解設計師。請根據使用者提供的單幕口播台詞，"
         f"產出嚴格符合 `{target_type}` 規格的單一 JSON 物件（直接輸出 `visual` 物件本身，不要包外層 markdown，全程繁體中文台灣用語）。\n\n"
-        f"{VISUAL_SPECS_CATALOG}"
+        f"{target_schema}"
     )
     usr_p = (
         f"影片主題：{episode_title}\n"

@@ -9,12 +9,13 @@ import {
   useVideoConfig,
 } from 'remotion';
 import { Zap, Settings } from 'lucide-react';
-import { ThemeTokens } from '../theme/tokens';
+import { ThemePattern, ThemeTokens } from '../theme/tokens';
 
 export interface ChapterInfo {
   badgeText: string; // 例如 "1"、"2"、"3" 或 "GEAR"
   title: string;     // 例如 "權限與沙盒"
   startFrame: number;
+  bgPattern?: ThemePattern;
 }
 
 interface StageCanvasProps {
@@ -22,8 +23,15 @@ interface StageCanvasProps {
   channelName: string;
   showBranding: boolean;
   chapter?: ChapterInfo;
+  /** 目前章節索引（0 起算），用於預設主題的光暈位移與紋理輪替 */
+  chapterIndex?: number;
+  /** 劇本層明確指定的背景紋理（優先度高於預設輪替，低於章節 bgPattern） */
+  bgPattern?: ThemePattern;
   children: React.ReactNode;
 }
+
+// 預設科技舞台的章節背景紋理輪替表
+const CHAPTER_ROTATE_PATTERNS: ThemePattern[] = ['grid', 'dots', 'diagonal'];
 
 // 決定論式粒子參數（避免多執行緒渲染閃爍）
 const PARTICLES = Array.from({ length: 24 }, (_, i) => {
@@ -39,14 +47,13 @@ const PARTICLES = Array.from({ length: 24 }, (_, i) => {
   };
 });
 
-// 群創簡報底部放射光電光束角度（對應企業識別手冊 p.20–23 內頁底圖意象）
-const BEAM_ANGLES = [-74, -60, -47, -35, -24, -14, -5, 5, 14, 24, 35, 47, 60, 74];
-
 export const StageCanvas: React.FC<StageCanvasProps> = ({
   theme,
   channelName,
   showBranding,
   chapter,
+  chapterIndex = -1,
+  bgPattern,
   children,
 }) => {
   const frame = useCurrentFrame();
@@ -61,6 +68,40 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
       })
     : 0;
 
+  // 章節平滑過渡進度（0 -> 1）與緩慢呼吸偏移，讓舞台隨章節自然換氣
+  const glowShiftProgress = chapter
+    ? spring({
+        frame: Math.max(0, frame - chapter.startFrame),
+        fps,
+        config: { damping: 24, stiffness: 60 },
+      })
+    : 1;
+  const safeChapterIdx = Math.max(0, chapterIndex);
+  const isEvenChapter = safeChapterIdx % 2 === 0;
+  const breatheX = Math.sin(frame * 0.014) * 3.2;
+  const breatheY = Math.cos(frame * 0.011) * 2.4;
+
+  // 偶數章光暈偏向左上／右下；奇數章偏向右上／左下，並在換章時平滑過渡
+  const primaryX =
+    interpolate(glowShiftProgress, [0, 1], isEvenChapter ? [68, 26] : [26, 70]) + breatheX;
+  const primaryY =
+    interpolate(glowShiftProgress, [0, 1], isEvenChapter ? [36, 28] : [28, 34]) + breatheY;
+  const secondaryX =
+    interpolate(glowShiftProgress, [0, 1], isEvenChapter ? [24, 76] : [76, 24]) - breatheX * 0.8;
+  const secondaryY =
+    interpolate(glowShiftProgress, [0, 1], isEvenChapter ? [72, 74] : [74, 72]) - breatheY * 0.8;
+  const primaryRadius = 54 + 4 * Math.sin(frame * 0.018);
+
+  // 決定實際背景紋理：章節指定 > 劇本指定 > 預設主題依章節輪替 > 主題原預設
+  const explicitPattern = chapter?.bgPattern ?? bgPattern;
+  const activePattern: ThemePattern = explicitPattern
+    ? explicitPattern
+    : isInnolux
+      ? theme.pattern
+      : chapterIndex >= 0 && theme.pattern !== 'scanline' && theme.pattern !== 'plain'
+        ? CHAPTER_ROTATE_PATTERNS[safeChapterIdx % CHAPTER_ROTATE_PATTERNS.length]
+        : theme.pattern;
+
   return (
     <AbsoluteFill
       style={{
@@ -70,102 +111,31 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
         overflow: 'hidden',
       }}
     >
-      {/* 背景底層：依預設科技舞台風或群創 16:9 簡報內頁版型切換 */}
+      {/* 背景底層：依預設科技舞台風或群創純淨簡報版型切換 */}
       {isInnolux ? (
-        <AbsoluteFill style={{ pointerEvents: 'none' }}>
-          {/* 頂部純淨簡報背景（白底一般版／深邃黑底版） */}
-          <AbsoluteFill
-            style={{
-              background: theme.isLight
-                ? 'linear-gradient(180deg, #FFFFFF 0%, #FFFFFF 74%, #EEF7FF 90%, #CBE6FF 100%)'
-                : 'linear-gradient(180deg, #02050A 0%, #040913 70%, #071C38 90%, #0E3766 100%)',
-            }}
-          />
-
-          {/* 底部光電藍放射光束與透視幾何光暈（還原手冊 p.20–23 簡報內頁底部視覺） */}
-          <div
-            style={{
-              position: 'absolute',
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: 240,
-              overflow: 'hidden',
-            }}
-          >
-            {/* 柔和基底藍光漸層 */}
-            <AbsoluteFill
-              style={{
-                background: theme.isLight
-                  ? `
-                    radial-gradient(ellipse 46% 85% at 50% 108%, rgba(255, 255, 255, 0.95) 0%, rgba(125, 208, 255, 0.58) 34%, rgba(25, 101, 162, 0.34) 68%, transparent 92%),
-                    linear-gradient(to top, rgba(25, 101, 162, 0.52) 0%, rgba(56, 148, 218, 0.2) 42%, rgba(255, 255, 255, 0) 100%)
-                  `
-                  : `
-                    radial-gradient(ellipse 52% 88% at 50% 110%, rgba(71, 168, 245, 0.42) 0%, rgba(25, 101, 162, 0.32) 42%, transparent 82%),
-                    linear-gradient(to top, rgba(25, 101, 162, 0.46) 0%, rgba(12, 48, 92, 0.22) 48%, transparent 100%)
-                  `,
-              }}
-            />
-
-            {/* 中心向外展開的透視放射光束 SVG */}
-            <svg
-              width="1920"
-              height="240"
-              viewBox="0 0 1920 240"
-              style={{ position: 'absolute', inset: 0 }}
-            >
-              <defs>
-                <linearGradient id="inx-beam-grad" x1="0%" y1="100%" x2="0%" y2="0%">
-                  <stop
-                    offset="0%"
-                    stopColor={theme.isLight ? '#FFFFFF' : '#58B4FF'}
-                    stopOpacity={theme.isLight ? 0.65 : 0.26}
-                  />
-                  <stop
-                    offset="55%"
-                    stopColor={theme.isLight ? '#3898EC' : '#1965A2'}
-                    stopOpacity={theme.isLight ? 0.18 : 0.12}
-                  />
-                  <stop offset="100%" stopColor="#1965A2" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              {BEAM_ANGLES.map((deg, idx) => {
-                const rad1 = ((deg - 2.4) * Math.PI) / 180;
-                const rad2 = ((deg + 2.4) * Math.PI) / 180;
-                const originX = 960;
-                const originY = 262;
-                const len = 980;
-                const x1 = originX + Math.sin(rad1) * len;
-                const y1 = originY - Math.cos(rad1) * 255;
-                const x2 = originX + Math.sin(rad2) * len;
-                const y2 = originY - Math.cos(rad2) * 255;
-                return (
-                  <polygon
-                    key={idx}
-                    points={`${originX},${originY} ${x1.toFixed(1)},${y1.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`}
-                    fill="url(#inx-beam-grad)"
-                  />
-                );
-              })}
-            </svg>
-          </div>
-        </AbsoluteFill>
+        <AbsoluteFill
+          style={{
+            pointerEvents: 'none',
+            background: theme.isLight
+              ? '#FFFFFF'
+              : 'linear-gradient(180deg, #03070E 0%, #050D1A 100%)',
+          }}
+        />
       ) : (
-        /* 預設科技風環境光暈 */
+        /* 預設科技風環境光暈（隨章節平滑位移＋微幅呼吸） */
         <AbsoluteFill
           style={{
             background: `
-              radial-gradient(circle at 68% 36%, ${theme.bgGlow} 0%, transparent 58%),
-              radial-gradient(circle at 24% 72%, ${theme.bgGlow} 0%, transparent 52%),
-              linear-gradient(180deg, ${theme.bgBase} 0%, #120D09 52%, ${theme.bgBase} 100%)
+              radial-gradient(circle at ${primaryX.toFixed(1)}% ${primaryY.toFixed(1)}%, ${theme.bgGlow} 0%, transparent ${primaryRadius.toFixed(1)}%),
+              radial-gradient(circle at ${secondaryX.toFixed(1)}% ${secondaryY.toFixed(1)}%, ${theme.bgGlow} 0%, transparent 52%),
+              linear-gradient(180deg, ${theme.bgBase} 0%, ${theme.isLight ? theme.bgBase : '#120D09'} 52%, ${theme.bgBase} 100%)
             `,
           }}
         />
       )}
 
-      {/* 背景圖樣：依主題類型切換（網格／點陣／掃描線／純色） */}
-      {theme.pattern === 'grid' && (
+      {/* 背景圖樣：依章節輪替或劇本指定切換（網格／微點陣／極細斜線／掃描線／純色） */}
+      {activePattern === 'grid' && (
         <AbsoluteFill
           style={{
             backgroundImage: `
@@ -181,11 +151,11 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
         />
       )}
 
-      {theme.pattern === 'dots' && (
+      {activePattern === 'dots' && (
         <AbsoluteFill
           style={{
             backgroundImage: `radial-gradient(circle, ${theme.gridLine} 1.8px, transparent 2.4px)`,
-            backgroundSize: '48px 48px',
+            backgroundSize: '44px 44px',
             maskImage:
               'radial-gradient(ellipse 90% 85% at 50% 50%, rgba(0,0,0,1) 40%, rgba(0,0,0,0.15) 100%)',
             WebkitMaskImage:
@@ -194,7 +164,19 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
         />
       )}
 
-      {theme.pattern === 'scanline' && (
+      {activePattern === 'diagonal' && (
+        <AbsoluteFill
+          style={{
+            backgroundImage: `repeating-linear-gradient(135deg, ${theme.gridLine} 0px, ${theme.gridLine} 1px, transparent 1px, transparent 28px)`,
+            maskImage:
+              'radial-gradient(ellipse 90% 85% at 50% 50%, rgba(0,0,0,0.92) 32%, rgba(0,0,0,0.14) 100%)',
+            WebkitMaskImage:
+              'radial-gradient(ellipse 90% 85% at 50% 50%, rgba(0,0,0,0.92) 32%, rgba(0,0,0,0.14) 100%)',
+          }}
+        />
+      )}
+
+      {activePattern === 'scanline' && (
         <AbsoluteFill style={{ pointerEvents: 'none' }}>
           <AbsoluteFill
             style={{
@@ -242,19 +224,18 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
         </AbsoluteFill>
       )}
 
-      {/* 頂部章節標題區：群創簡報置中標題＋三色比例分隔線 vs 預設左上角徽章 */}
+      {/* 頂部章節標題區：群創簡報左上角標題＋三色比例分隔線 vs 預設左上角徽章 */}
       {chapter &&
         (isInnolux ? (
           <div
             style={{
               position: 'absolute',
-              top: 34,
-              left: 260,
-              right: 260,
+              top: 38,
+              left: 64,
               display: 'flex',
               flexDirection: 'column',
-              alignItems: 'center',
-              gap: 12,
+              alignItems: 'flex-start',
+              gap: 10,
               opacity: chapterProgress,
               transform: `translateY(${interpolate(chapterProgress, [0, 1], [-14, 0])}px)`,
               zIndex: 20,
@@ -265,7 +246,7 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
               style={{
                 display: 'flex',
                 alignItems: 'center',
-                justifyContent: 'center',
+                justifyContent: 'flex-start',
                 gap: 14,
               }}
             >
@@ -295,7 +276,7 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
               </div>
               <span
                 style={{
-                  fontSize: 40,
+                  fontSize: 38,
                   fontWeight: 800,
                   letterSpacing: 1.2,
                   color: theme.isLight ? '#1965A2' : '#FFFFFF',
@@ -306,11 +287,11 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
               </span>
             </div>
 
-            {/* 簡報內頁橫向標題底線＋群創標準藍・綠・紅三原色比例點綴 */}
+            {/* 左上角橫向標題底線＋群創標準藍・綠・紅三原色比例點綴 */}
             <div
               style={{
-                width: 1080,
-                height: 2,
+                width: 460,
+                height: 2.5,
                 display: 'flex',
                 alignItems: 'center',
                 backgroundColor: theme.isLight

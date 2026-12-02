@@ -223,6 +223,7 @@ class CreateJobBody(BaseModel):
     channelName: str = "YuKai AI影片"
     autoRenderMp4: bool = False
     clearStagedAfterSubmit: bool = True
+    overwriteExisting: bool = False
 
 
 class UpdateScriptBody(BaseModel):
@@ -600,7 +601,7 @@ def _build_brief_and_prompt(
         f"- **目標片長設定**：{DURATION_DESC.get(body.durationPreset, DURATION_DESC['auto'])}",
         f"- **受眾與口吻**：{TONE_DESC.get(body.tonePreset, TONE_DESC['popular'])}",
         f"- **視覺積木選用傾向**：{VISUAL_STYLE_DESC.get(body.visualStylePreset, VISUAL_STYLE_DESC['mixed'])}",
-        "- **【嚴格不重複鐵律】**：專案現已內建 52 種 `visual.type`，同一支影片在 52 幕以內，**每一幕都必須選用不同的 `visual.type`，每種積木最多只能出現 1 次！**",
+        "- **【嚴格不重複鐵律】**：專案現已內建 80+1 種 `visual.type`，同一支影片在 80 幕以內，**每一幕都必須選用不同的 `visual.type`，每種積木最多只能出現 1 次！**",
         "",
         "## 2. 使用者需求說明",
         body.prompt.strip() or "（請依據下方掛載的來源素材，自動提煉最具吸引力的主題標題與解說脈絡）",
@@ -777,10 +778,14 @@ async def api_create_job(body: CreateJobBody) -> dict[str, Any]:
     if not body.prompt.strip() and not selected:
         raise HTTPException(status_code=400, detail="請至少輸入需求描述或掛載一項來源素材")
 
-    hint = body.episodeId.strip() or body.prompt.strip()[:30] or (
-        selected[0]["title"] if selected else "episode"
-    )
-    episode_id = slugify_episode_id(hint)
+    raw_ep_id = body.episodeId.strip()
+    if body.overwriteExisting and re.match(r"^[A-Za-z0-9_-]{1,64}$", raw_ep_id):
+        episode_id = raw_ep_id
+    else:
+        hint = raw_ep_id or body.prompt.strip()[:30] or (
+            selected[0]["title"] if selected else "episode"
+        )
+        episode_id = slugify_episode_id(hint)
     comp_id = to_composition_id(episode_id)
 
     ep_brief_dir = os.path.join(BRIEFS_DIR, episode_id)
@@ -791,14 +796,20 @@ async def api_create_job(body: CreateJobBody) -> dict[str, Any]:
     multimodal_paths: list[str] = []
     for s in selected:
         copied = dict(s)
-        orig = s.get("originalPath")
+        orig = s.get("originalPath") or s.get("packagedOriginalPath")
         if orig and os.path.exists(orig):
             dest_orig = os.path.join(ep_sources_dir, f"{s['id']}_{os.path.basename(orig)}")
-            shutil.copyfile(orig, dest_orig)
+            if os.path.abspath(orig) != os.path.abspath(dest_orig):
+                shutil.copyfile(orig, dest_orig)
             copied["packagedOriginalPath"] = dest_orig
             if s.get("keepOriginalForMultimodal"):
                 multimodal_paths.append(dest_orig)
         packaged_sources.append(copied)
+
+    # 保存完整素材快照，供日後「立即重新產生」與「回填拆解輸入畫面」100% 還原
+    sources_snapshot_path = os.path.join(ep_brief_dir, "sources.json")
+    with open(sources_snapshot_path, "w", encoding="utf-8") as sf:
+        json.dump(packaged_sources, sf, ensure_ascii=False, indent=2)
 
     brief_path = os.path.join(ep_brief_dir, "BRIEF.md")
     agent_prompt = _build_brief_and_prompt(
@@ -839,6 +850,7 @@ async def api_create_job(body: CreateJobBody) -> dict[str, Any]:
         "sourceMode": body.sourceMode,
         "durationPreset": body.durationPreset,
         "tonePreset": body.tonePreset,
+        "visualStylePreset": body.visualStylePreset,
         "model": body.model,
         "themeName": body.themeName,
         "voice": body.voice,
@@ -853,6 +865,8 @@ async def api_create_job(body: CreateJobBody) -> dict[str, Any]:
     }
 
     jobs = load_jobs()
+    if body.overwriteExisting:
+        jobs = [j for j in jobs if j.get("episodeId") != episode_id]
     jobs.insert(0, job_record)
     save_jobs(jobs)
 
@@ -865,6 +879,285 @@ async def api_create_job(body: CreateJobBody) -> dict[str, Any]:
 
     if body.clearStagedAfterSubmit:
         await api_clear_sources()
+
+    return {"ok": True, "job": job_record}
+
+
+async def _load_episode_saved_sources(episode_id: str) -> list[dict[str, Any]]:
+    """
+    讀取單集當初建立任務時的來源素材清單：
+    1. 優先讀取 briefs/<episodeId>/sources.json 完整快照
+    2. 向下相容舊任務：從 briefs/<episodeId>/sources/ 原始檔或 BRIEF.md 智慧還原
+    """
+    ep_brief_dir = os.path.join(BRIEFS_DIR, episode_id)
+    snapshot_path = os.path.join(ep_brief_dir, "sources.json")
+    if os.path.exists(snapshot_path):
+        try:
+            with open(snapshot_path, "r", encoding="utf-8") as sf:
+                data = json.load(sf)
+                if isinstance(data, list):
+                    return data
+        except Exception:
+            pass
+
+    restored: list[dict[str, Any]] = []
+    ep_sources_dir = os.path.join(ep_brief_dir, "sources")
+    if os.path.isdir(ep_sources_dir):
+        for fname in sorted(os.listdir(ep_sources_dir)):
+            fpath = os.path.join(ep_sources_dir, fname)
+            if not os.path.isfile(fpath):
+                continue
+            # 還原原始檔名（去掉 src-xxxx_ 前綴）
+            display_name = re.sub(r"^src-[0-9a-f]+_", "", fname) or fname
+            with open(fpath, "rb") as rf:
+                raw_bytes = rf.read()
+            tmp_dir = os.path.join(ep_brief_dir, "_reparse", uuid.uuid4().hex[:8])
+            item = await ingest_uploaded_file(display_name, raw_bytes, tmp_dir)
+            item["id"] = f"src-{uuid.uuid4().hex[:8]}"
+            item["enabled"] = True
+            item["packagedOriginalPath"] = fpath
+            item["originalPath"] = fpath
+            item["createdAt"] = int(time.time() * 1000)
+            restored.append(item)
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+        if restored:
+            return restored
+
+    # 若沒有檔案素材（例如純貼文字或網址），嘗試從 BRIEF.md 萃取來源區塊
+    brief_path = os.path.join(ep_brief_dir, "BRIEF.md")
+    if os.path.exists(brief_path):
+        try:
+            with open(brief_path, "r", encoding="utf-8") as bf:
+                brief_txt = bf.read()
+            matches = re.findall(
+                r"### 來源 \d+：\[([A-Z]+)\]\s*(.+?)\n([\s\S]*?)```markdown\n([\s\S]*?)\n```",
+                brief_txt,
+            )
+            for kind_upper, title, meta_block, body_txt in matches:
+                kind = kind_upper.lower()
+                if kind not in ("url", "youtube", "file", "image", "text"):
+                    kind = "text"
+                url_m = re.search(r"- 原始連結：(.+)", meta_block)
+                clean_body = body_txt.strip()
+                restored.append({
+                    "id": f"src-{uuid.uuid4().hex[:8]}",
+                    "kind": kind,
+                    "title": title.strip(),
+                    **({"url": url_m.group(1).strip()} if url_m else {}),
+                    "enabled": True,
+                    "status": "ready",
+                    "warning": "",
+                    "charCount": len(clean_body),
+                    "estimatedSec": max(1, round(len(clean_body) / 4.3)),
+                    "content": clean_body,
+                    "createdAt": int(time.time() * 1000),
+                })
+        except Exception:
+            pass
+    return restored
+
+
+def _build_draft_from_episode(
+    episode_id: str,
+    job: dict[str, Any] | None,
+    script: dict[str, Any] | None,
+) -> dict[str, Any]:
+    j = job or {}
+    s = script or {}
+    return {
+        "episodeId": episode_id,
+        "prompt": str(j.get("prompt") or ""),
+        "sourceMode": j.get("sourceMode") or "rewrite",
+        "durationPreset": j.get("durationPreset") or "auto",
+        "tonePreset": j.get("tonePreset") or "popular",
+        "visualStylePreset": j.get("visualStylePreset") or "mixed",
+        "model": j.get("model") or "flash",
+        "themeName": j.get("themeName") or "innoluxDark",
+        "voice": j.get("voice") or s.get("voice") or "zh-TW-HsiaoChenNeural",
+        "rate": j.get("rate") or s.get("rate") or "+10%",
+        "channelName": j.get("channelName") or "YuKai AI影片",
+        "autoRenderMp4": bool(j.get("autoRenderMp4", False)),
+    }
+
+
+@app.post("/api/episodes/{episode_id}/restore-to-composer")
+async def api_restore_episode_to_composer(episode_id: str) -> dict[str, Any]:
+    """將指定單集當初的輸入條件與參考素材還原回拆解畫面（取代目前暫存區素材）"""
+    if not re.match(r"^[A-Za-z0-9_-]{1,64}$", episode_id):
+        raise HTTPException(status_code=400, detail="無效的單集 ID")
+
+    jobs = load_jobs()
+    job = next((j for j in jobs if j.get("episodeId") == episode_id), None)
+    script_path = os.path.join(EPISODES_DIR, f"{episode_id}-script.json")
+    script_data = None
+    if os.path.exists(script_path):
+        try:
+            with open(script_path, "r", encoding="utf-8") as sf:
+                script_data = json.load(sf)
+        except Exception:
+            script_data = None
+
+    saved_sources = await _load_episode_saved_sources(episode_id)
+
+    # 清空目前暫存區，改以該任務當初的素材覆蓋還原
+    await api_clear_sources()
+    restored_staged: list[dict[str, Any]] = []
+    for src in saved_sources:
+        new_id = f"src-{uuid.uuid4().hex[:8]}"
+        src_dir = os.path.join(STAGING_DIR, new_id)
+        os.makedirs(src_dir, exist_ok=True)
+        item = dict(src)
+        item["id"] = new_id
+        item["enabled"] = True
+
+        orig = src.get("packagedOriginalPath") or src.get("originalPath")
+        if orig and os.path.exists(orig):
+            orig_name = src.get("filename") or re.sub(r"^src-[0-9a-f]+_", "", os.path.basename(orig)) or os.path.basename(orig)
+            dest = os.path.join(src_dir, orig_name)
+            shutil.copyfile(orig, dest)
+            item["originalPath"] = dest
+            item.pop("packagedOriginalPath", None)
+
+        md_path = os.path.join(src_dir, "extracted.md")
+        with open(md_path, "w", encoding="utf-8") as mf:
+            mf.write(str(item.get("content") or ""))
+        item["extractedPath"] = md_path
+        restored_staged.append(item)
+
+    save_staged_sources(restored_staged)
+    draft = _build_draft_from_episode(episode_id, job, script_data)
+    return {
+        "ok": True,
+        "sources": restored_staged,
+        "draft": draft,
+    }
+
+
+@app.post("/api/episodes/{episode_id}/regenerate")
+async def api_regenerate_episode(episode_id: str) -> dict[str, Any]:
+    """沿用原任務條件與原始素材，直接覆蓋原單集重新生成劇本與配音（不動用目前暫存區）"""
+    if not re.match(r"^[A-Za-z0-9_-]{1,64}$", episode_id):
+        raise HTTPException(status_code=400, detail="無效的單集 ID")
+
+    jobs = load_jobs()
+    job = next((j for j in jobs if j.get("episodeId") == episode_id), None)
+    if job and job.get("runState") == "RUN_STATE_RUNNING":
+        raise HTTPException(status_code=409, detail="此單集正在生成中，請稍候完成再重跑")
+
+    script_path = os.path.join(EPISODES_DIR, f"{episode_id}-script.json")
+    script_data = None
+    if os.path.exists(script_path):
+        try:
+            with open(script_path, "r", encoding="utf-8") as sf:
+                script_data = json.load(sf)
+        except Exception:
+            script_data = None
+
+    saved_sources = await _load_episode_saved_sources(episode_id)
+    draft = _build_draft_from_episode(episode_id, job, script_data)
+
+    if not draft["prompt"].strip() and not saved_sources:
+        raise HTTPException(status_code=400, detail="找不到此單集的原始需求或來源素材，建議改用「重新編輯條件」補充")
+
+    body = CreateJobBody(
+        prompt=draft["prompt"],
+        episodeId=episode_id,
+        sourceMode=draft["sourceMode"],
+        durationPreset=draft["durationPreset"],
+        tonePreset=draft["tonePreset"],
+        visualStylePreset=draft["visualStylePreset"],
+        model=draft["model"],
+        themeName=draft["themeName"],
+        voice=draft["voice"],
+        rate=draft["rate"],
+        channelName=draft["channelName"],
+        autoRenderMp4=draft["autoRenderMp4"],
+        clearStagedAfterSubmit=False,
+        overwriteExisting=True,
+    )
+
+    comp_id = to_composition_id(episode_id)
+    ep_brief_dir = os.path.join(BRIEFS_DIR, episode_id)
+    ep_sources_dir = os.path.join(ep_brief_dir, "sources")
+    os.makedirs(ep_sources_dir, exist_ok=True)
+
+    multimodal_paths: list[str] = []
+    packaged_sources: list[dict[str, Any]] = []
+    for s in saved_sources:
+        copied = dict(s)
+        orig = s.get("packagedOriginalPath") or s.get("originalPath")
+        if orig and os.path.exists(orig):
+            copied["packagedOriginalPath"] = orig
+            if s.get("keepOriginalForMultimodal"):
+                multimodal_paths.append(orig)
+        packaged_sources.append(copied)
+
+    with open(os.path.join(ep_brief_dir, "sources.json"), "w", encoding="utf-8") as sf:
+        json.dump(packaged_sources, sf, ensure_ascii=False, indent=2)
+
+    brief_path = os.path.join(ep_brief_dir, "BRIEF.md")
+    agent_prompt = _build_brief_and_prompt(
+        episode_id, comp_id, body, packaged_sources, brief_path
+    )
+
+    short_title = (
+        body.prompt.strip().splitlines()[0][:26]
+        if body.prompt.strip()
+        else (packaged_sources[0]["title"][:26] if packaged_sources else episode_id)
+    )
+
+    ai_cfg = load_ai_config(PROJECT_ROOT)
+    provider = ai_cfg.get("provider", "antigravity")
+    job_id = f"job-{uuid.uuid4().hex[:8]}"
+
+    if provider in ("local", "gemini", "openai_compat"):
+        conv_info = {
+            "runner": provider,
+            "conversationId": f"direct-llm-{job_id}",
+            "runState": "RUN_STATE_RUNNING",
+        }
+    else:
+        conv_info = await bridge.create_conversation(
+            title=f"🔄 重跑：{short_title}",
+            prompt_text=agent_prompt,
+            model=body.model,
+            tags=["tech-explainer-workbench", episode_id],
+        )
+
+    job_record = {
+        "jobId": job_id,
+        "episodeId": episode_id,
+        "compositionId": comp_id,
+        "titleHint": short_title,
+        "prompt": body.prompt,
+        "sourceCount": len(packaged_sources),
+        "sourceMode": body.sourceMode,
+        "durationPreset": body.durationPreset,
+        "tonePreset": body.tonePreset,
+        "visualStylePreset": body.visualStylePreset,
+        "model": body.model,
+        "themeName": body.themeName,
+        "voice": body.voice,
+        "rate": body.rate,
+        "channelName": body.channelName,
+        "autoRenderMp4": body.autoRenderMp4,
+        "briefPath": brief_path,
+        "runner": conv_info["runner"],
+        "conversationId": conv_info["conversationId"],
+        "runState": conv_info["runState"],
+        "createdAt": int(time.time() * 1000),
+    }
+
+    jobs = [j for j in load_jobs() if j.get("episodeId") != episode_id]
+    jobs.insert(0, job_record)
+    save_jobs(jobs)
+
+    if provider in ("local", "gemini", "openai_compat"):
+        asyncio.create_task(
+            _run_direct_llm_job(
+                job_id, episode_id, body, brief_path, multimodal_paths, ai_cfg
+            )
+        )
 
     return {"ok": True, "job": job_record}
 
@@ -1228,6 +1521,23 @@ def _write_visual_patch(episode_id: str, body: PatchVisualsBody) -> dict[str, An
                 sb["highlights"] = p["highlights"]
             if "sfx" in p:
                 sb["sfx"] = p["sfx"]
+            if "transition" in p:
+                if p["transition"]:
+                    sb["transition"] = p["transition"]
+                else:
+                    sb.pop("transition", None)
+            if "visualScale" in p:
+                vs = p["visualScale"]
+                if isinstance(vs, (int, float)) and abs(float(vs) - 1.0) > 1e-4:
+                    sb["visualScale"] = max(0.75, min(1.4, round(float(vs), 2)))
+                else:
+                    sb.pop("visualScale", None)
+            if "fontScale" in p:
+                fs = p["fontScale"]
+                if isinstance(fs, (int, float)) and abs(float(fs) - 1.0) > 1e-4:
+                    sb["fontScale"] = max(0.75, min(1.5, round(float(fs), 2)))
+                else:
+                    sb.pop("fontScale", None)
             if "chapter" in p:
                 if p["chapter"]:
                     sb["chapter"] = p["chapter"]
@@ -1247,6 +1557,23 @@ def _write_visual_patch(episode_id: str, body: PatchVisualsBody) -> dict[str, An
                 tb["highlights"] = p["highlights"]
             if "sfx" in p:
                 tb["sfx"] = p["sfx"]
+            if "transition" in p:
+                if p["transition"]:
+                    tb["transition"] = p["transition"]
+                else:
+                    tb.pop("transition", None)
+            if "visualScale" in p:
+                vs = p["visualScale"]
+                if isinstance(vs, (int, float)) and abs(float(vs) - 1.0) > 1e-4:
+                    tb["visualScale"] = max(0.75, min(1.4, round(float(vs), 2)))
+                else:
+                    tb.pop("visualScale", None)
+            if "fontScale" in p:
+                fs = p["fontScale"]
+                if isinstance(fs, (int, float)) and abs(float(fs) - 1.0) > 1e-4:
+                    tb["fontScale"] = max(0.75, min(1.5, round(float(fs), 2)))
+                else:
+                    tb.pop("fontScale", None)
             if "chapter" in p:
                 if p["chapter"]:
                     tb["chapter"] = p["chapter"]

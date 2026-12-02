@@ -17,6 +17,8 @@ import re
 import subprocess
 import time
 import uuid
+import xml.etree.ElementTree as ET
+import zipfile
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
@@ -302,6 +304,104 @@ def _decode_bytes_fallback(raw: bytes) -> str:
     return raw.decode("utf-8", errors="replace")
 
 
+def _parse_html_bytes(raw_bytes: bytes) -> str:
+    """從本地 HTML 檔去除 script/style/svg 雜訊，乾淨萃取標題、段落、程式碼與表格"""
+    raw_html = _decode_bytes_fallback(raw_bytes)
+    soup = BeautifulSoup(raw_html, "html.parser")
+    page_title = soup.title.get_text(" ", strip=True) if soup.title else ""
+
+    for tag in soup(["script", "style", "noscript", "template", "iframe"]):
+        tag.decompose()
+
+    # 將表格轉為易讀的 Markdown/管線列，避免儲存格文字黏在一起
+    for table in soup.find_all("table"):
+        row_lines: list[str] = []
+        for tr in table.find_all("tr"):
+            cells = [
+                " ".join(td.get_text(" ", strip=True).split())
+                for td in tr.find_all(["th", "td"])
+            ]
+            if any(cells):
+                row_lines.append(" | ".join(cells))
+        if row_lines:
+            table.replace_with("\n" + "\n".join(row_lines) + "\n")
+
+    root = soup.body or soup
+    raw_text = root.get_text("\n", strip=True)
+    lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
+    body = "\n".join(lines)
+    if page_title and page_title not in body[:120]:
+        return f"## {page_title}\n\n{body}"
+    return body
+
+
+def _extract_xml_paragraphs(xml_bytes: bytes) -> list[str]:
+    """從 PPTX Slide / Notes XML 萃取段落與表格文字（不重複抓取表格儲存格）"""
+    root = ET.fromstring(xml_bytes)
+    a_ns = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    blocks: list[str] = []
+
+    table_elems: set[ET.Element] = set()
+    for tbl in root.iter(f"{a_ns}tbl"):
+        for desc in tbl.iter():
+            table_elems.add(desc)
+        for tr in tbl.findall(f"{a_ns}tr"):
+            row_cells: list[str] = []
+            for tc in tr.findall(f"{a_ns}tc"):
+                cell_txt = " ".join(
+                    t.text.strip()
+                    for t in tc.iter(f"{a_ns}t")
+                    if t.text and t.text.strip()
+                )
+                row_cells.append(cell_txt)
+            if any(row_cells):
+                blocks.append(" | ".join(row_cells))
+
+    for p in root.iter(f"{a_ns}p"):
+        if p in table_elems:
+            continue
+        line = "".join(t.text for t in p.iter(f"{a_ns}t") if t.text).strip()
+        if line:
+            blocks.append(line)
+
+    return blocks
+
+
+def _parse_pptx_bytes(raw_bytes: bytes) -> str:
+    """使用內建 zipfile + ElementTree 逐頁萃取 PPTX 投影片文字、表格與講者備忘稿"""
+    slides_out: list[str] = []
+    with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
+        names = set(zf.namelist())
+        slide_entries: list[tuple[int, str]] = []
+        for name in names:
+            m = re.match(r"^ppt/slides/slide(\d+)\.xml$", name)
+            if m:
+                slide_entries.append((int(m.group(1)), name))
+        slide_entries.sort(key=lambda item: item[0])
+
+        for slide_num, slide_path in slide_entries:
+            lines = _extract_xml_paragraphs(zf.read(slide_path))
+            notes_path = f"ppt/notesSlides/notesSlide{slide_num}.xml"
+            note_lines: list[str] = []
+            if notes_path in names:
+                try:
+                    raw_notes = _extract_xml_paragraphs(zf.read(notes_path))
+                    # 過濾掉只有頁碼的純數字行
+                    note_lines = [ln for ln in raw_notes if not ln.isdigit()]
+                except Exception:
+                    note_lines = []
+
+            if lines or note_lines:
+                section = [f"## 第 {slide_num} 頁"]
+                if lines:
+                    section.append("\n".join(lines))
+                if note_lines:
+                    section.append("> 講者備忘：" + " ".join(note_lines))
+                slides_out.append("\n".join(section))
+
+    return "\n\n".join(slides_out)
+
+
 async def ingest_uploaded_file(
     filename: str,
     raw_bytes: bytes,
@@ -371,6 +471,22 @@ async def ingest_uploaded_file(
             return "\n\n".join(blocks)
 
         extracted_text = await asyncio.to_thread(_parse_docx)
+
+    elif ext == ".pptx":
+        try:
+            extracted_text = await asyncio.to_thread(_parse_pptx_bytes, raw_bytes)
+        except Exception as exc:
+            warning = f"PPTX 結構解析異常（{str(exc)[:60]}），已保留原始檔案供代理讀取"
+            extracted_text = ""
+        if len(extracted_text.strip()) < 20:
+            keep_multimodal = True
+            if not warning:
+                warning = "此 PPTX 多為圖片排版、文字較少，已保留原始檔案供代理參考"
+            if not extracted_text.strip():
+                extracted_text = "（純圖片型 PPTX 簡報，請參考原始簡報檔案內容）"
+
+    elif ext in (".html", ".htm"):
+        extracted_text = await asyncio.to_thread(_parse_html_bytes, raw_bytes)
 
     else:
         extracted_text = _decode_bytes_fallback(raw_bytes).strip()

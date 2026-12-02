@@ -10,10 +10,11 @@ export type BlockCategoryKey =
   | 'tech'
   | 'callout'
   | 'structure'
-  | 'mockup';
+  | 'mockup'
+  | 'custom';
 
 export const BLOCK_CATEGORIES: Array<{ key: BlockCategoryKey; label: string }> = [
-  { key: 'all', label: '全部 (52)' },
+  { key: 'all', label: '全部 (81)' },
   { key: 'intro', label: '🌟 開場破題' },
   { key: 'compare', label: '⚖️ 對比決策' },
   { key: 'flow', label: '🔄 流程看板' },
@@ -22,6 +23,7 @@ export const BLOCK_CATEGORIES: Array<{ key: BlockCategoryKey; label: string }> =
   { key: 'callout', label: '💡 重點踩坑' },
   { key: 'structure', label: '🏛️ 結構根因' },
   { key: 'mockup', label: '📱 互動推播' },
+  { key: 'custom', label: '🎨 自由繪圖' },
 ];
 
 export const ICON_OPTIONS: Array<{ value: IconName; label: string }> = [
@@ -931,6 +933,491 @@ export const VISUAL_CATALOG: VisualCatalogItem[] = [
       ],
     },
   },
+  // === 新增 5 個開場與破題積木 ===
+  {
+    type: 'command-palette-hook',
+    label: '指令面板喚醒開場',
+    category: 'intro',
+    desc: '擬真輸入框打字喚出 Command Palette 選單，最適合 CLI／快捷鍵／AI 技能教學開場',
+    sampleVisual: {
+      type: 'command-palette-hook',
+      headline: '一個斜線指令，啟動全自動工作流',
+      triggerKey: '/deploy',
+      commands: [
+        { cmd: '/deploy staging', desc: '一鍵部署至測試環境並跑煙霧測試', tag: 'FAST' },
+        { cmd: '/review diff', desc: '自動掃描 PR 變更與潛在資安風險', tag: 'AI' },
+        { cmd: '/rollback --last', desc: '3 秒無感回滾至上一個穩定版本', tag: 'SAFE' },
+      ],
+    },
+  },
+  {
+    type: 'terminal-error-hook',
+    label: '終端機報錯痛點開場',
+    category: 'intro',
+    desc: '深色終端機印出紅色 ERR! 警報，最後彈出解決方案膠囊破題，適合除錯與避坑主題',
+    sampleVisual: {
+      type: 'terminal-error-hook',
+      windowTitle: 'zsh — prod-api-gateway',
+      commandLine: 'npm run deploy:prod',
+      errorLines: [
+        'ERR! ECONNREFUSED 10.0.4.12:5432 (Connection pool exhausted)',
+        'at Pool.acquire (pg-pool/index.js:142:18)',
+        'Fatal: 342 pending requests dropped in 1.2s',
+      ],
+      headline: '半夜三點上線炸鍋？別再硬撐了',
+      solutionBadge: '3 招建立零停機連線池護欄',
+    },
+  },
+  {
+    type: 'kinetic-metric-hook',
+    label: '巨型數據衝擊開場',
+    category: 'intro',
+    desc: '佔滿焦點的跳動大數字＋動態發光環，最適合效能優化、成本下降開場',
+    sampleVisual: {
+      type: 'kinetic-metric-hook',
+      metricValue: '10x',
+      metricLabel: '查詢吞吐量實測提升',
+      headline: '只改一行索引策略，延遲直接砍九成',
+      subheadline: '從 1,240ms 降到 118ms 的底層原理全解析',
+      accentBadge: 'PERFORMANCE BENCHMARK',
+    },
+  },
+  {
+    type: 'kinetic-word-stack',
+    label: '動態關鍵字快閃堆疊',
+    category: 'intro',
+    desc: '痛點短詞依序堆疊退灰，最後以主題亮色放大定格核心主張，節奏明快',
+    sampleVisual: {
+      type: 'kinetic-word-stack',
+      words: ['檔案散落各處', '版本互相覆蓋', '環境設定被洗掉'],
+      punchline: '一次鎖定單一真相來源',
+      subheadline: '用宣告式配置徹底告別人工維運噩夢',
+    },
+  },
+  {
+    type: 'bento-teaser-hook',
+    label: '多格縮圖預告開場',
+    category: 'intro',
+    desc: '不對稱 Bento 預覽格依序點亮，適合大型功能總覽與多章節完整教學',
+    sampleVisual: {
+      type: 'bento-teaser-hook',
+      headline: '五分鐘掌握次世代監控架構全貌',
+      badge: 'EPISODE ROADMAP',
+      teasers: [
+        { title: '邊緣採集零遺漏', tag: 'CH 01', icon: 'cpu' },
+        { title: '毫秒級時序壓縮', tag: 'CH 02', icon: 'zap' },
+        { title: 'AI 異常根因定位', tag: 'CH 03', icon: 'bot' },
+        { title: '自動自癒與告警降噪', tag: 'CH 04', icon: 'shield' },
+      ],
+    },
+  },
+  // === 新增 4 個對比與決策積木 ===
+  {
+    type: 'slider-spectrum',
+    label: '連續光譜定位軸',
+    category: 'compare',
+    desc: '左右極端光譜漸層軌道＋上下交錯標記點，適合展示技術選型的連續光譜',
+    sampleVisual: {
+      type: 'slider-spectrum',
+      heading: '一致性與延遲的架構光譜定位',
+      leftPole: '極致低延遲（最終一致）',
+      rightPole: '強一致性（交易保證）',
+      markers: [
+        { label: 'Redis Cache', position: 15, desc: '毫秒讀取、容許短暫過期' },
+        { label: 'Eventual MQ', position: 42, desc: '非同步解耦、高吞吐' },
+        { label: 'Hybrid CQRS', position: 68, desc: '讀寫分離最佳平衡', highlight: true },
+        { label: 'ACID RDBMS', position: 90, desc: '金融帳務零容錯' },
+      ],
+    },
+  },
+  {
+    type: 'tradeoff-triangle',
+    label: '不可能三角取捨圖',
+    category: 'compare',
+    desc: '三頂點架構張力圖＋高亮取捨邊線與決策卡，適合 CAP 定理與工程權衡',
+    sampleVisual: {
+      type: 'tradeoff-triangle',
+      heading: '分散式系統的不可能三角權衡',
+      vertices: [
+        { label: '強一致性 (C)', desc: '所有節點讀到最新值' },
+        { label: '高可用性 (A)', desc: '每個請求皆即時回應' },
+        { label: '分區容錯 (P)', desc: '斷網仍持續運作' },
+      ],
+      focusEdge: 'top-right',
+      focusNote: '雲端跨區架構必選 P；若屬金流帳務選 CP，若屬電商目錄則選 AP 搭配非同步補償。',
+    },
+  },
+  {
+    type: 'matrix-feature-map',
+    label: '多維功能打勾矩陣',
+    category: 'compare',
+    desc: '多方案 × 多能力維度支援矩陣（打勾／部分／無），適合方案選型評比',
+    sampleVisual: {
+      type: 'matrix-feature-map',
+      heading: '三大向量資料庫能力對照矩陣',
+      columns: ['方案 A', '方案 B', '混合架構 (推薦)'],
+      highlightColIndex: 2,
+      rows: [
+        { feature: '十億級毫秒檢索', values: ['yes', 'partial', 'yes'] },
+        { feature: '結構化欄位混合過濾', values: ['no', 'yes', 'yes'] },
+        { feature: '離線內網一鍵部署', values: ['partial', 'no', 'yes'] },
+        { feature: '零停機線上擴容', values: ['yes', 'yes', 'yes'] },
+      ],
+    },
+  },
+  {
+    type: 'versus-scoreboard',
+    label: '多回合 PK 計分板',
+    category: 'compare',
+    desc: '雙方總分計分板＋多回合雙向分數條對決，適合框架／方案實測評比',
+    sampleVisual: {
+      type: 'versus-scoreboard',
+      heading: 'REST vs GraphQL 實戰五回合評比',
+      leftName: 'REST API',
+      rightName: 'GraphQL',
+      rounds: [
+        { criterion: '上手門檻與快取', leftScore: 9, rightScore: 6, note: 'HTTP 原生快取' },
+        { criterion: '避免過度抓資料', leftScore: 5, rightScore: 9, note: '按需查詢欄位' },
+        { criterion: '強型別契約檢查', leftScore: 7, rightScore: 9, note: 'Schema 驅動' },
+        { criterion: '檔案串流傳輸', leftScore: 9, rightScore: 6, note: '原生二進位友善' },
+      ],
+      verdictBadge: '結論：內部複雜聚合選 GraphQL，對外公開 API 選 REST',
+    },
+  },
+  // === 新增 4 個流程、看板與狀態積木 ===
+  {
+    type: 'cicd-pipeline',
+    label: 'CI/CD 自動化品質管線',
+    category: 'flow',
+    desc: '橫向交付階段＋每個關卡的品質門檻與狀態燈，適合 DevOps 與發版流程',
+    sampleVisual: {
+      type: 'cicd-pipeline',
+      heading: '零失誤自動化發版品質門檻',
+      triggerLabel: 'PR Merged → main',
+      stages: [
+        { name: 'Lint & Type', gateLabel: '0 錯誤', status: 'pass', duration: '18s' },
+        { name: 'Unit Tests', gateLabel: '覆蓋率 ≥ 85%', status: 'pass', duration: '42s' },
+        { name: 'Sec Scan', gateLabel: '無高危漏洞', status: 'running', duration: '31s' },
+        { name: 'Canary 5%', gateLabel: '錯誤率 < 0.1%', status: 'blocked', duration: '待機' },
+      ],
+    },
+  },
+  {
+    type: 'branch-merge-flow',
+    label: 'Git 分支與合併動線',
+    category: 'flow',
+    desc: '多泳道 Git 分支樹與合併曲線，適合版控協作策略與熱修復流程',
+    sampleVisual: {
+      type: 'branch-merge-flow',
+      heading: 'Trunk-Based 短分支高效協作動線',
+      mainBranchLabel: 'main',
+      nodes: [
+        { branchName: 'v1.0', commitLabel: '基準上線', lane: 'main' },
+        { branchName: 'feat/auth', commitLabel: '登入模組', lane: 'feature', merged: true },
+        { branchName: 'v1.1', commitLabel: '合併發布', lane: 'main' },
+        { branchName: 'hotfix/502', commitLabel: '緊急修補', lane: 'hotfix', merged: true },
+        { branchName: 'v1.1.1', commitLabel: '穩定回收', lane: 'main' },
+      ],
+    },
+  },
+  {
+    type: 'retry-backoff-loop',
+    label: '指數退避重試迴圈',
+    category: 'flow',
+    desc: '等待時間呈指數階梯拉長的重試柱狀圖，適合講解網路韌性與雪崩防護',
+    sampleVisual: {
+      type: 'retry-backoff-loop',
+      heading: '為什麼重試一定要加指數退避與隨機抖動？',
+      policyBadge: 'EXPONENTIAL BACKOFF + JITTER',
+      attempts: [
+        { attempt: '第 1 次', delayLabel: '0.2s', result: 'fail', detail: '503 忙碌' },
+        { attempt: '第 2 次', delayLabel: '0.5s', result: 'fail', detail: '503 忙碌' },
+        { attempt: '第 3 次', delayLabel: '1.2s', result: 'fail', detail: '逾時' },
+        { attempt: '第 4 次', delayLabel: '2.6s', result: 'success', detail: '200 恢復' },
+      ],
+    },
+  },
+  {
+    type: 'event-bus-stream',
+    label: '發布／訂閱事件匯流排',
+    category: 'flow',
+    desc: '左側發布者 ➔ 中央動態流動封包匯流排 ➔ 右側多訂閱者解耦架構',
+    sampleVisual: {
+      type: 'event-bus-stream',
+      heading: '事件驅動架構如何徹底解除服務耦合',
+      publishers: ['訂單服務', '付款閘道', '倉儲系統'],
+      busTopic: 'topic://orders.events',
+      subscribers: ['即時通知推播', '財務對帳帳本', 'BI 數據分析'],
+      eventPayload: 'order.paid #88412',
+    },
+  },
+  // === 新增 4 個數據與趨勢看板積木 ===
+  {
+    type: 'flamegraph-profile',
+    label: '效能火焰圖耗時分析',
+    category: 'data',
+    desc: '多層呼叫堆疊橫條＋紅色瓶頸區段高亮，適合剖析 CPU 與請求延遲熱點',
+    sampleVisual: {
+      type: 'flamegraph-profile',
+      heading: 'API 回應耗時 420ms 火焰圖剖析',
+      totalDurationLabel: 'Total: 420ms',
+      spans: [
+        { label: 'handleRequest()', depth: 0, startPct: 0, widthPct: 100, durationMs: '420ms' },
+        { label: 'verifyJWT()', depth: 1, startPct: 2, widthPct: 14, durationMs: '58ms' },
+        { label: 'queryOrders()', depth: 1, startPct: 18, widthPct: 68, durationMs: '286ms', isBottleneck: true },
+        { label: 'renderJSON()', depth: 1, startPct: 88, widthPct: 12, durationMs: '50ms' },
+        { label: 'N+1 SQL Scan', depth: 2, startPct: 22, widthPct: 58, durationMs: '245ms', isBottleneck: true },
+      ],
+    },
+  },
+  {
+    type: 'cohort-retention',
+    label: '留存率階梯熱表',
+    category: 'data',
+    desc: '同期群（Cohort）逐週留存階梯熱力表，適合產品成長與版本成效追蹤',
+    sampleVisual: {
+      type: 'cohort-retention',
+      heading: '改版前後新用戶 4 週留存階梯熱表',
+      periods: ['W0', 'W1', 'W2', 'W3', 'W4'],
+      rows: [
+        { cohortLabel: '1 月批次 (舊版)', values: [100, 48, 34, 26, 21] },
+        { cohortLabel: '2 月批次 (舊版)', values: [100, 51, 36, 29] },
+        { cohortLabel: '3 月批次 (新版)', values: [100, 72, 61] },
+        { cohortLabel: '4 月批次 (新版)', values: [100, 76] },
+      ],
+    },
+  },
+  {
+    type: 'sparkline-kpi-strip',
+    label: '迷你趨勢線 KPI 橫條',
+    category: 'data',
+    desc: '多張關鍵 KPI 指標卡各附一條動態折線，一眼看穿數字與近期走勢',
+    sampleVisual: {
+      type: 'sparkline-kpi-strip',
+      heading: '系統升級後四大核心指標即時走勢',
+      items: [
+        { label: '每秒請求數 QPS', value: '18.4K', delta: '+142%', positive: true, series: [7, 9, 11, 14, 16, 18.4] },
+        { label: '錯誤率 Error Rate', value: '0.03%', delta: '-88%', positive: true, series: [0.35, 0.28, 0.19, 0.11, 0.05, 0.03] },
+        { label: '平均回應時間', value: '42ms', delta: '-64%', positive: true, series: [118, 96, 82, 61, 49, 42] },
+        { label: '月度雲端成本', value: '$1.8K', delta: '-41%', positive: true, series: [3.1, 2.9, 2.5, 2.2, 1.9, 1.8] },
+      ],
+    },
+  },
+  {
+    type: 'latency-percentile',
+    label: 'P50/P95/P99 延遲分布',
+    category: 'data',
+    desc: '含 SLA 警戒虛線的長尾延遲橫條圖，適合講解為什麼不能只看平均值',
+    sampleVisual: {
+      type: 'latency-percentile',
+      heading: '別被平均延遲騙了！長尾 P99 才是元兇',
+      slaTargetMs: 200,
+      buckets: [
+        { percentile: 'P50', valueMs: 38, status: 'good', note: '多數用戶極快' },
+        { percentile: 'P90', valueMs: 112, status: 'good', note: '仍在 SLA 內' },
+        { percentile: 'P95', valueMs: 215, status: 'warn', note: '略超警戒線' },
+        { percentile: 'P99', valueMs: 680, status: 'critical', note: 'GC 停頓引發長尾' },
+      ],
+    },
+  },
+  // === 新增 4 個系統、API 與日誌積木 ===
+  {
+    type: 'json-payload-inspector',
+    label: 'JSON 欄位高亮剖析器',
+    category: 'tech',
+    desc: '深色程式風巢狀 JSON 結構＋關鍵欄位高亮與右側白話註解',
+    sampleVisual: {
+      type: 'json-payload-inspector',
+      heading: 'Webhook 事件封包關鍵欄位拆解',
+      endpointBadge: 'POST /hooks/payment',
+      fields: [
+        { keyPath: 'event_id', valuePreview: '"evt_9f82a1"', annotation: '冪等去重主鍵', highlight: true, depth: 0 },
+        { keyPath: 'type', valuePreview: '"invoice.paid"', annotation: '事件類型', depth: 0 },
+        { keyPath: 'data.amount', valuePreview: '4900', annotation: '金額（單位：分）', depth: 1 },
+        { keyPath: 'signature', valuePreview: '"sha256=8c1a..."', annotation: 'HMAC 防偽簽章', highlight: true, depth: 0 },
+      ],
+    },
+  },
+  {
+    type: 'dns-tls-handshake',
+    label: '網路請求握手多跳圖',
+    category: 'tech',
+    desc: '逐跳展示 DNS、TCP、TLS 與 HTTP 往返耗時，適合網路底層原理解說',
+    sampleVisual: {
+      type: 'dns-tls-handshake',
+      heading: '輸入網址到首字節抵達的 4 次握手',
+      totalLatencyBadge: 'Total TTFB: 118ms',
+      hops: [
+        { stepName: 'DNS Lookup', fromNode: '瀏覽器', toNode: 'DNS 解析器', latencyLabel: '18ms' },
+        { stepName: 'TCP 3-Way SYN/ACK', fromNode: '瀏覽器', toNode: '邊緣節點', latencyLabel: '24ms' },
+        { stepName: 'TLS 1.3 Handshake', fromNode: '瀏覽器', toNode: '邊緣節點', latencyLabel: '32ms', highlight: true },
+        { stepName: 'HTTP/3 GET /app', fromNode: '邊緣節點', toNode: '源站伺服器', latencyLabel: '44ms' },
+      ],
+    },
+  },
+  {
+    type: 'memory-heap-layout',
+    label: '記憶體／快取分層圖',
+    category: 'tech',
+    desc: '由快到慢展示 L1/L2、RAM、Redis、SSD 等容量與速度分層對比',
+    sampleVisual: {
+      type: 'memory-heap-layout',
+      heading: '多級快取架構的容量與速度金字塔',
+      tiers: [
+        { tierName: 'L1 本機快取', capacityLabel: '256 MB', speedLabel: '0.05 ms', usagePct: 86, highlight: true },
+        { tierName: 'Redis 分散式快取', capacityLabel: '64 GB', speedLabel: '1.2 ms', usagePct: 72 },
+        { tierName: 'PostgreSQL 主庫', capacityLabel: '4 TB', speedLabel: '18 ms', usagePct: 54 },
+        { tierName: '物件儲存冷資料', capacityLabel: '120 TB', speedLabel: '140 ms', usagePct: 38 },
+      ],
+    },
+  },
+  {
+    type: 'docker-compose-stack',
+    label: '容器微服務拓撲卡',
+    category: 'tech',
+    desc: '虛線容器網路框內並列展示各微服務映像、連接埠與依賴關係',
+    sampleVisual: {
+      type: 'docker-compose-stack',
+      heading: '一鍵啟動本機微服務容器堆疊',
+      networkLabel: 'bridge: app-mesh',
+      services: [
+        { name: 'gateway', image: 'nginx:1.27-alpine', port: '8080', icon: 'globe', dependsOn: 'api-core' },
+        { name: 'api-core', image: 'node:22-slim', port: '3000', icon: 'cpu', dependsOn: 'postgres, redis' },
+        { name: 'redis', image: 'redis:7-alpine', port: '6379', icon: 'zap' },
+        { name: 'postgres', image: 'postgres:16', port: '5432', icon: 'layers' },
+      ],
+    },
+  },
+  // === 新增 3 個重點、踩坑與問答積木 ===
+  {
+    type: 'myth-vs-reality',
+    label: '常見迷思 vs 現實真相',
+    category: 'callout',
+    desc: '左紅迷思 ➔ 右綠真相成對破除，適合觀念翻轉與技術糾偏',
+    sampleVisual: {
+      type: 'myth-vs-reality',
+      heading: '關於微服務架構的三大常見迷思',
+      pairs: [
+        { myth: '拆得越細，團隊開發就越快', reality: '過度拆分會讓跨服務除錯與部署成本倍增' },
+        { myth: '加上快取就一定會變快', reality: '快取失效風暴反而可能打垮底層資料庫' },
+        { myth: '只有大公司才需要可觀測性', reality: '中小團隊更需要結構化日誌來省下排錯工時' },
+      ],
+    },
+  },
+  {
+    type: 'tldr-banner',
+    label: '一句話超濃縮橫幅',
+    category: 'callout',
+    desc: '大字留白衝擊型橫幅，最適合穿插在兩張高密度圖表之間當視覺呼吸點',
+    sampleVisual: {
+      type: 'tldr-banner',
+      badge: 'TL;DR · 一句話帶走',
+      statement: '先讓資料流單向透明，再談自動化擴容',
+      supportingLine: '複雜度一旦失控，再多硬體資源也救不回可維護性。',
+      icon: 'zap',
+    },
+  },
+  {
+    type: 'glossary-cards',
+    label: '核心術語快查詞典卡',
+    category: 'callout',
+    desc: '雙欄術語定義＋白話比喻卡，適合快速建立觀眾共同詞彙背景',
+    sampleVisual: {
+      type: 'glossary-cards',
+      heading: '開講前先搞懂這 4 個核心名詞',
+      terms: [
+        { term: 'Idempotency', tag: '冪等性', definition: '同一請求執行一次與十次結果完全相同', analogy: '按電梯按鈕按十下也只會叫來一台電梯' },
+        { term: 'Backpressure', tag: '背壓控制', definition: '下游處理不及時主動通知上游減速', analogy: '高速公路入口匝道儀控避免全線塞死' },
+        { term: 'Circuit Breaker', tag: '熔斷器', definition: '依賴異常時暫停呼叫以保護系統', analogy: '家裡跳電先切斷保險絲避免燒毀電器' },
+        { term: 'Cold Start', tag: '冷啟動', definition: '休眠實例首次喚醒時的初始化延遲', analogy: '停在車庫很久的車冬天發動需要暖車' },
+      ],
+    },
+  },
+  // === 新增 2 個結構與根因拆解積木 ===
+  {
+    type: 'dependency-chord',
+    label: '模組依賴弧線圖',
+    category: 'structure',
+    desc: '圓環模組節點＋中心貝茲依賴弧線與紅色循環依賴告警，適合架構解耦剖析',
+    sampleVisual: {
+      type: 'dependency-chord',
+      heading: '揪出隱藏在專案裡的循環依賴地雷',
+      modules: ['Auth', 'Orders', 'Billing', 'Notify', 'Users'],
+      links: [
+        { fromIndex: 1, toIndex: 0, label: '驗證權限 Token' },
+        { fromIndex: 1, toIndex: 2, label: '建立請款單' },
+        { fromIndex: 2, toIndex: 1, label: '反向回查訂單（循環依賴！）', critical: true },
+        { fromIndex: 2, toIndex: 3, label: '觸發帳單通知' },
+      ],
+    },
+  },
+  {
+    type: 'layer-onion-rings',
+    label: '同心圓洋蔥架構圖',
+    category: 'structure',
+    desc: '由核心領域層逐層向外包覆的同心圓架構圖，適合 Clean / Hexagonal 架構解說',
+    sampleVisual: {
+      type: 'layer-onion-rings',
+      heading: 'Clean Architecture 洋蔥分層依賴鐵律',
+      rings: [
+        { name: 'Domain 核心領域', desc: '純商業規則與實體，不依賴任何外部框架' },
+        { name: 'Use Cases 應用層', desc: '編排核心流程與權限驗證' },
+        { name: 'Adapters 介面轉接層', desc: 'API Controller、Repository 實作' },
+        { name: 'Frameworks 外圍基礎設施', desc: '資料庫、網頁框架、第三方 SDK' },
+      ],
+    },
+  },
+  // === 新增 2 個互動裝置與推播積木 ===
+  {
+    type: 'ide-inline-diff',
+    label: '編輯器行內 AI 建議氣泡',
+    category: 'mockup',
+    desc: '模擬 IDE 行內 diff 紅刪綠增＋浮動 AI 建議氣泡與 Tab 自動套用動畫',
+    sampleVisual: {
+      type: 'ide-inline-diff',
+      fileName: 'src/api/client.ts',
+      contextBefore: 'export async function fetchUser(id: string) {',
+      removedLine: 'const res = await fetch(`/users/${id}`);',
+      suggestedLine: 'const res = await fetchWithTimeout(`/users/${id}`, { timeoutMs: 3000 });',
+      aiPromptNote: '已自動補上 3 秒逾時保護，防止請求無限掛起',
+      acceptLabel: 'Tab 接受建議',
+    },
+  },
+  {
+    type: 'toast-alert-stack',
+    label: '多層系統狀態 Toast 堆疊',
+    category: 'mockup',
+    desc: '由上而下錯峰滑入的 Info／Success／Warn／Error 狀態通知卡堆疊',
+    sampleVisual: {
+      type: 'toast-alert-stack',
+      heading: '自動擴容觸發期間的即時事件流',
+      toasts: [
+        { level: 'warn', title: 'CPU 使用率突破 85%', message: '華東叢集 Pod 負載接近上限', timestamp: '14:02:01' },
+        { level: 'info', title: '啟動 HPA 水平擴容', message: '正在拉起 4 個新實例並預熱快取', timestamp: '14:02:08' },
+        { level: 'success', title: '流量分流平衡完成', message: 'P95 延遲已回落至 45ms 健康區間', timestamp: '14:02:29' },
+      ],
+    },
+  },
+  // === 第 81 個：自由繪圖逃生門 ===
+  {
+    type: 'custom-svg',
+    label: '自由繪圖分層 SVG 圖卡',
+    category: 'custom',
+    desc: '自由創作逃生門：直接用分層 SVG 繪製原創不對稱構圖，自動賦予錯峰動畫與微浮動',
+    sampleVisual: {
+      type: 'custom-svg',
+      title: '客製化原創向量圖解範例',
+      subtitle: '無需修改元件程式碼，直接以分層 SVG 自由發揮構圖',
+      viewBox: '0 0 1600 760',
+      motion: 'stagger-up',
+      svgLayers: [
+        '<rect x="140" y="90" width="1320" height="560" rx="32" fill="rgba(25,101,162,0.16)" stroke="#47A8F5" stroke-width="3" stroke-dasharray="10 8" />',
+        '<rect x="240" y="190" width="380" height="340" rx="24" fill="rgba(14,33,58,0.92)" stroke="#47A8F5" stroke-width="2.5" /><text x="430" y="340" text-anchor="middle" fill="#FFFFFF" font-size="34" font-weight="900">輸入資料源</text><text x="430" y="395" text-anchor="middle" fill="#9EA8B3" font-size="22">原始文件 / 數據 / 程式碼</text>',
+        '<path d="M 640 360 L 940 360" stroke="#5CC932" stroke-width="6" stroke-linecap="round" /><polygon points="940,346 972,360 940,374" fill="#5CC932" />',
+        '<rect x="980" y="190" width="380" height="340" rx="24" fill="rgba(25,101,162,0.32)" stroke="#5CC932" stroke-width="3" /><text x="1170" y="340" text-anchor="middle" fill="#FFFFFF" font-size="34" font-weight="900">原創動態畫面</text><text x="1170" y="395" text-anchor="middle" fill="#DCE6F0" font-size="22">自動分層錯峰彈出</text>',
+      ],
+    },
+  },
 ];
 
 export const CATALOG_BY_TYPE: Record<VisualBlockType, VisualCatalogItem> = Object.fromEntries(
@@ -1673,5 +2160,324 @@ export function convertVisualBlock(
           icon: x.icon,
         })),
       };
+    case 'command-palette-hook':
+      return {
+        type: 'command-palette-hook',
+        headline: title,
+        triggerKey: '/run',
+        commands: extractedItems.slice(0, 3).map((x, i) => ({
+          cmd: `/step-${i + 1}`,
+          desc: x.title,
+          tag: i === 0 ? 'CORE' : 'AUTO',
+        })),
+      };
+    case 'terminal-error-hook':
+      return {
+        type: 'terminal-error-hook',
+        windowTitle: 'terminal — production',
+        commandLine: 'run check --strict',
+        errorLines: extractedItems.slice(0, 3).map((x) => `ERR! ${x.title}`),
+        headline: title,
+        solutionBadge: sub || '一套規則徹底根治問題',
+      };
+    case 'kinetic-metric-hook':
+      return {
+        type: 'kinetic-metric-hook',
+        metricValue: '10x',
+        metricLabel: extractedItems[0].title,
+        headline: title,
+        subheadline: sub || narration.slice(0, 32),
+        accentBadge: 'KEY IMPACT',
+      };
+    case 'kinetic-word-stack':
+      return {
+        type: 'kinetic-word-stack',
+        words: extractedItems.slice(0, 3).map((x) => x.title.slice(0, 12)),
+        punchline: title,
+        subheadline: sub || narration.slice(0, 32),
+      };
+    case 'bento-teaser-hook':
+      return {
+        type: 'bento-teaser-hook',
+        headline: title,
+        badge: 'OVERVIEW',
+        teasers: extractedItems.slice(0, 4).map((x, i) => ({
+          title: x.title,
+          tag: `0${i + 1}`,
+          icon: x.icon,
+        })),
+      };
+    case 'slider-spectrum':
+      return {
+        type: 'slider-spectrum',
+        heading: title,
+        leftPole: '保守穩健',
+        rightPole: '極致彈性',
+        markers: extractedItems.slice(0, 4).map((x, i, arr) => ({
+          label: x.title.slice(0, 12),
+          position: Math.round(16 + (i / Math.max(1, arr.length - 1)) * 68),
+          desc: x.desc.slice(0, 18),
+          highlight: i === arr.length - 1,
+        })),
+      };
+    case 'tradeoff-triangle':
+      return {
+        type: 'tradeoff-triangle',
+        heading: title,
+        vertices: extractedItems.slice(0, 3).map((x) => ({
+          label: x.title.slice(0, 10),
+          desc: x.desc.slice(0, 16),
+        })),
+        focusEdge: 'top-right',
+        focusNote: sub || narration.slice(0, 48),
+      };
+    case 'matrix-feature-map':
+      return {
+        type: 'matrix-feature-map',
+        heading: title,
+        columns: ['傳統方案', '過渡方案', '升級架構'],
+        highlightColIndex: 2,
+        rows: extractedItems.slice(0, 4).map((x) => ({
+          feature: x.title,
+          values: ['no', 'partial', 'yes'],
+        })),
+      };
+    case 'versus-scoreboard':
+      return {
+        type: 'versus-scoreboard',
+        heading: title,
+        leftName: '舊方案',
+        rightName: '新方案',
+        rounds: extractedItems.slice(0, 4).map((x) => ({
+          criterion: x.title.slice(0, 12),
+          leftScore: 5,
+          rightScore: 9,
+          note: x.desc.slice(0, 14),
+        })),
+        verdictBadge: sub || '新架構在關鍵指標全面領先',
+      };
+    case 'cicd-pipeline':
+      return {
+        type: 'cicd-pipeline',
+        heading: title,
+        triggerLabel: 'git push main',
+        stages: extractedItems.slice(0, 4).map((x, i) => ({
+          name: x.title.slice(0, 12),
+          gateLabel: x.desc.slice(0, 14) || '自動校驗通過',
+          status: i < 2 ? 'pass' : i === 2 ? 'running' : 'blocked',
+          duration: `${15 + i * 12}s`,
+        })),
+      };
+    case 'branch-merge-flow':
+      return {
+        type: 'branch-merge-flow',
+        heading: title,
+        mainBranchLabel: 'main',
+        nodes: extractedItems.slice(0, 4).map((x, i) => ({
+          branchName: i % 2 === 0 ? 'main' : `feat/0${i}`,
+          commitLabel: x.title.slice(0, 10),
+          lane: i % 2 === 0 ? 'main' : 'feature',
+          merged: i % 2 === 1,
+        })),
+      };
+    case 'retry-backoff-loop':
+      return {
+        type: 'retry-backoff-loop',
+        heading: title,
+        policyBadge: 'EXPONENTIAL BACKOFF',
+        attempts: extractedItems.slice(0, 4).map((x, i, arr) => ({
+          attempt: `第 ${i + 1} 次`,
+          delayLabel: `${(0.2 * Math.pow(2, i)).toFixed(1)}s`,
+          result: i === arr.length - 1 ? 'success' : 'fail',
+          detail: x.title.slice(0, 12),
+        })),
+      };
+    case 'event-bus-stream':
+      return {
+        type: 'event-bus-stream',
+        heading: title,
+        publishers: [extractedItems[0].title, extractedItems[1].title],
+        busTopic: 'topic://core.events',
+        subscribers: [extractedItems[2].title, extractedItems[3].title],
+        eventPayload: 'event.dispatched',
+      };
+    case 'flamegraph-profile':
+      return {
+        type: 'flamegraph-profile',
+        heading: title,
+        totalDurationLabel: 'Total: 100%',
+        spans: [
+          { label: title.slice(0, 18), depth: 0, startPct: 0, widthPct: 100, durationMs: '320ms' },
+          { label: extractedItems[0].title.slice(0, 14), depth: 1, startPct: 4, widthPct: 24, durationMs: '76ms' },
+          { label: extractedItems[1].title.slice(0, 14), depth: 1, startPct: 30, widthPct: 62, durationMs: '198ms', isBottleneck: true },
+        ],
+      };
+    case 'cohort-retention':
+      return {
+        type: 'cohort-retention',
+        heading: title,
+        periods: ['W0', 'W1', 'W2', 'W3'],
+        rows: extractedItems.slice(0, 3).map((x, i) => ({
+          cohortLabel: x.title.slice(0, 12),
+          values: [100, 62 + i * 8, 48 + i * 8, 38 + i * 8],
+        })),
+      };
+    case 'sparkline-kpi-strip':
+      return {
+        type: 'sparkline-kpi-strip',
+        heading: title,
+        items: extractedItems.slice(0, 3).map((x, i) => ({
+          label: x.title,
+          value: `${85 + i * 5}%`,
+          delta: `+${18 + i * 9}%`,
+          positive: true,
+          series: [40, 52, 60, 74, 85 + i * 5],
+        })),
+      };
+    case 'latency-percentile':
+      return {
+        type: 'latency-percentile',
+        heading: title,
+        slaTargetMs: 200,
+        buckets: [
+          { percentile: 'P50', valueMs: 42, status: 'good', note: extractedItems[0].title.slice(0, 12) },
+          { percentile: 'P95', valueMs: 185, status: 'warn', note: extractedItems[1].title.slice(0, 12) },
+          { percentile: 'P99', valueMs: 460, status: 'critical', note: extractedItems[2].title.slice(0, 12) },
+        ],
+      };
+    case 'json-payload-inspector':
+      return {
+        type: 'json-payload-inspector',
+        heading: title,
+        endpointBadge: 'application/json',
+        fields: extractedItems.slice(0, 4).map((x, i) => ({
+          keyPath: `field_${i + 1}`,
+          valuePreview: `"${x.title.slice(0, 16)}"`,
+          annotation: x.desc.slice(0, 18) || '關鍵欄位',
+          highlight: i === 0,
+          depth: i > 1 ? 1 : 0,
+        })),
+      };
+    case 'dns-tls-handshake':
+      return {
+        type: 'dns-tls-handshake',
+        heading: title,
+        totalLatencyBadge: 'Total: 96ms',
+        hops: extractedItems.slice(0, 4).map((x, i) => ({
+          stepName: x.title.slice(0, 16),
+          fromNode: i === 0 ? 'Client' : `Node ${i}`,
+          toNode: `Node ${i + 1}`,
+          latencyLabel: `${18 + i * 12}ms`,
+          highlight: i === 2,
+        })),
+      };
+    case 'memory-heap-layout':
+      return {
+        type: 'memory-heap-layout',
+        heading: title,
+        tiers: extractedItems.slice(0, 4).map((x, i) => ({
+          tierName: x.title.slice(0, 14),
+          capacityLabel: `${Math.pow(4, i + 1)} GB`,
+          speedLabel: `${(0.2 * Math.pow(5, i)).toFixed(1)} ms`,
+          usagePct: Math.max(30, 88 - i * 16),
+          highlight: i === 0,
+        })),
+      };
+    case 'docker-compose-stack':
+      return {
+        type: 'docker-compose-stack',
+        heading: title,
+        networkLabel: 'bridge: app-network',
+        services: extractedItems.slice(0, 4).map((x, i) => ({
+          name: x.title.slice(0, 14),
+          image: `service/node:22`,
+          port: `${3000 + i * 100}`,
+          icon: x.icon,
+        })),
+      };
+    case 'myth-vs-reality':
+      return {
+        type: 'myth-vs-reality',
+        heading: title,
+        pairs: [
+          { myth: extractedItems[0].title, reality: extractedItems[1].title },
+          { myth: extractedItems[2].title, reality: extractedItems[3].title },
+        ],
+      };
+    case 'tldr-banner':
+      return {
+        type: 'tldr-banner',
+        badge: 'TL;DR · 核心結論',
+        statement: title,
+        supportingLine: sub || narration.slice(0, 42),
+        icon: 'zap',
+      };
+    case 'glossary-cards':
+      return {
+        type: 'glossary-cards',
+        heading: title,
+        terms: extractedItems.slice(0, 4).map((x) => ({
+          term: x.title,
+          tag: 'CORE',
+          definition: x.desc || narration.slice(0, 28),
+        })),
+      };
+    case 'dependency-chord':
+      return {
+        type: 'dependency-chord',
+        heading: title,
+        modules: extractedItems.slice(0, 4).map((x) => x.title.slice(0, 10)),
+        links: [
+          { fromIndex: 0, toIndex: 1, label: '核心呼叫' },
+          { fromIndex: 1, toIndex: 2, label: '資料流轉' },
+          { fromIndex: 2, toIndex: 0, label: '回饋閉環', critical: true },
+        ],
+      };
+    case 'layer-onion-rings':
+      return {
+        type: 'layer-onion-rings',
+        heading: title,
+        rings: extractedItems.slice(0, 4).map((x) => ({
+          name: x.title.slice(0, 14),
+          desc: x.desc || '分層職責邊界',
+        })),
+      };
+    case 'ide-inline-diff':
+      return {
+        type: 'ide-inline-diff',
+        fileName: 'src/workflow.ts',
+        contextBefore: `// ${title}`,
+        removedLine: extractedItems[0].title,
+        suggestedLine: extractedItems[1].title,
+        aiPromptNote: sub || narration.slice(0, 36),
+        acceptLabel: 'Tab 接受建議',
+      };
+    case 'toast-alert-stack':
+      return {
+        type: 'toast-alert-stack',
+        heading: title,
+        toasts: extractedItems.slice(0, 3).map((x, i) => ({
+          level: i === 0 ? 'warn' : i === 1 ? 'info' : 'success',
+          title: x.title,
+          message: x.desc || narration.slice(0, 28),
+          timestamp: `00:0${i + 1}`,
+        })),
+      };
+    case 'custom-svg': {
+      const sample = CATALOG_BY_TYPE['custom-svg'].sampleVisual;
+      return {
+        type: 'custom-svg',
+        title,
+        subtitle: sub || narration.slice(0, 36),
+        viewBox: '0 0 1600 760',
+        motion: 'stagger-up',
+        svgLayers:
+          sample.type === 'custom-svg'
+            ? sample.svgLayers
+            : [
+                '<rect x="200" y="140" width="1200" height="480" rx="28" fill="rgba(25,101,162,0.18)" stroke="#47A8F5" stroke-width="3" />',
+              ],
+      };
+    }
   }
 }
