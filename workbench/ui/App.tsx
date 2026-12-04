@@ -713,14 +713,16 @@ export const App: React.FC = () => {
                 : '引擎：本機 CLI 備援'
               : aiConfig.provider === 'local'
                 ? `本機 AI：${aiConfig.localModel}`
-                : aiConfig.provider === 'gemini'
-                  ? `Gemini：${aiConfig.geminiModel}`
+                : aiConfig.provider === 'innolux'
+                  ? `INNOLUX：${aiConfig.innoluxModel}`
                   : `自訂 API：${aiConfig.openaiModel}`}
-            {aiConfig?.ttsProvider === 'openai_tts'
-              ? ' · 內網TTS'
-              : aiConfig?.ttsProvider === 'windows_sapi'
-                ? ' · 離線TTS'
-                : ''}
+            {aiConfig?.ttsProvider === 'innolux_tts'
+              ? ' · INNOLUX語音'
+              : aiConfig?.ttsProvider === 'openai_tts'
+                ? ' · 內網TTS'
+                : aiConfig?.ttsProvider === 'windows_sapi'
+                  ? ' · 離線TTS'
+                  : ''}
           </span>
           <Settings size={14} style={{ color: 'var(--text-muted)', flexShrink: 0 }} />
         </button>
@@ -735,6 +737,7 @@ export const App: React.FC = () => {
           <QuickComposer
             sources={sources}
             prefs={prefs}
+            aiConfig={aiConfig}
             initialDraft={composerDraft}
             onChangePrefs={handlePrefsChange}
             onAddUrl={handleAddUrl}

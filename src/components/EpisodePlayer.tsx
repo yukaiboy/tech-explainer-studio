@@ -80,6 +80,7 @@ import {
   TerminalErrorHookScene,
 } from './blocks/IntroHookBlocks';
 import { CustomSvgScene } from './blocks/CustomSvgScene';
+import { ImageSplitScene, ImageSpotlightScene } from './blocks/ImageExplainBlocks';
 import {
   MatrixFeatureMapScene,
   SliderSpectrumScene,
@@ -899,6 +900,30 @@ export const VisualBlockDispatcher: React.FC<{
           theme={theme}
         />
       );
+    case 'image-spotlight':
+      return (
+        <ImageSpotlightScene
+          heading={visual.heading}
+          imagePath={visual.imagePath}
+          caption={visual.caption}
+          zoomScale={visual.zoomScale}
+          focuses={visual.focuses}
+          durationInFrames={durationInFrames}
+          theme={theme}
+        />
+      );
+    case 'image-split':
+      return (
+        <ImageSplitScene
+          heading={visual.heading}
+          imagePath={visual.imagePath}
+          imageCaption={visual.imageCaption}
+          badge={visual.badge}
+          layout={visual.layout}
+          points={visual.points}
+          theme={theme}
+        />
+      );
     case 'custom-svg':
       return (
         <CustomSvgScene
@@ -935,6 +960,8 @@ const AUTO_TRANSITIONS: Exclude<TransitionType, 'none'>[] = [
   'blur-dissolve',
 ];
 
+const DEFAULT_FONT_SCALE = 1.15;
+
 const BeatVisualRenderer: React.FC<{
   durationInFrames: number;
   visual: VisualBlockSpec;
@@ -964,8 +991,8 @@ const BeatVisualRenderer: React.FC<{
       : 1;
   const userFontScale =
     typeof fontScale === 'number' && Number.isFinite(fontScale)
-      ? Math.max(0.75, Math.min(1.5, fontScale))
-      : 1;
+      ? Math.max(0.75, Math.min(1.6, fontScale))
+      : DEFAULT_FONT_SCALE;
 
   // 純字體大小倍率：僅乘算各元素 inline fontSize 與 SVG <text> font-size，不更動卡片外框與圖示尺寸
   useLayoutEffect(() => {
@@ -1049,14 +1076,6 @@ const BeatVisualRenderer: React.FC<{
     extrapolateRight: 'clamp',
   });
 
-  // 保守幅度持續微動態（Ken Burns 1.00 -> 1.016），避免進場後畫面完全定格
-  const kenBurnsScale = interpolate(
-    frame,
-    [0, Math.max(1, durationInFrames)],
-    [1, 1.016],
-    { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }
-  );
-
   let opacity = Math.min(
     interpolate(frame, [0, 8], [0, 1], {
       extrapolateLeft: 'clamp',
@@ -1106,13 +1125,19 @@ const BeatVisualRenderer: React.FC<{
       break;
   }
 
-  const totalScale = transScale * kenBurnsScale * userScale;
+  const totalScale = transScale * userScale;
+  const isStaticTransform =
+    Math.abs(translateX) < 0.05 &&
+    Math.abs(translateY) < 0.05 &&
+    Math.abs(totalScale - 1) < 1e-4;
 
   return (
     <AbsoluteFill
       style={{
         opacity,
-        transform: `translate3d(${translateX.toFixed(1)}px, ${translateY.toFixed(1)}px, 0) scale(${totalScale.toFixed(4)})`,
+        transform: isStaticTransform
+          ? undefined
+          : `translate3d(${translateX.toFixed(1)}px, ${translateY.toFixed(1)}px, 0) scale(${totalScale.toFixed(4)})`,
         transformOrigin: 'center center',
         filter: blurPx > 0.1 ? `blur(${blurPx.toFixed(1)}px)` : undefined,
         overflow: 'hidden',

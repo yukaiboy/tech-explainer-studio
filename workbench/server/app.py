@@ -26,7 +26,7 @@ from typing import Any
 # 略過未安裝 PySocks 時 urllib3 的例行提示警告，保持啟動終端機畫面乾淨
 warnings.filterwarnings("ignore", message=".*SOCKS support in urllib3.*")
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -60,6 +60,7 @@ from workbench.server.ingest import (
 from workbench.server.llm_runner import (
     _sanitize_visual,
     generate_script_direct,
+    generate_single_beat_draft,
     list_local_models,
     load_ai_config,
     regenerate_single_beat_visual,
@@ -99,12 +100,62 @@ def get_active_out_dir() -> str:
     return d
 
 
-# 掛載公開音檔目錄方便瀏覽器直接預覽（/out 改由下方動態路由解析，以即時支援切換自訂輸出資料夾）
+# 掛載公開音檔與圖片媒體目錄方便瀏覽器直接預覽（/out 改由下方動態路由解析，以即時支援切換自訂輸出資料夾）
 app.mount("/public", StaticFiles(directory=PUBLIC_DIR), name="public")
+MEDIA_DIR = os.path.join(PUBLIC_DIR, "media")
+os.makedirs(MEDIA_DIR, exist_ok=True)
+app.mount("/media", StaticFiles(directory=MEDIA_DIR), name="media")
 if os.path.isdir(os.path.join(PUBLIC_DIR, "audio")):
     app.mount("/audio", StaticFiles(directory=os.path.join(PUBLIC_DIR, "audio")), name="audio")
 if os.path.isdir(os.path.join(PUBLIC_DIR, "sfx")):
     app.mount("/sfx", StaticFiles(directory=os.path.join(PUBLIC_DIR, "sfx")), name="sfx")
+
+
+_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
+
+
+def _list_episode_media(episode_id: str) -> list[str]:
+    ep_media_dir = os.path.join(MEDIA_DIR, episode_id)
+    if not os.path.isdir(ep_media_dir):
+        return []
+    return [
+        f"media/{episode_id}/{fn}"
+        for fn in sorted(os.listdir(ep_media_dir))
+        if os.path.splitext(fn)[1].lower() in _IMAGE_EXTS
+    ]
+
+
+def _sync_media_for_episode(episode_id: str, file_paths: list[str]) -> dict[str, str]:
+    """將來源與附件中的圖片同步至 public/media/<episodeId>/，回傳 {原始絕對路徑: 'media/<episodeId>/檔名'}"""
+    ep_media_dir = os.path.join(MEDIA_DIR, episode_id)
+    os.makedirs(ep_media_dir, exist_ok=True)
+    mapping: dict[str, str] = {}
+    used_names: set[str] = set(os.listdir(ep_media_dir))
+
+    for src in file_paths:
+        if not src or not os.path.isfile(src):
+            continue
+        ext = os.path.splitext(src)[1].lower()
+        if ext not in _IMAGE_EXTS:
+            continue
+        raw_base = os.path.basename(src)
+        safe_stem = re.sub(r"[^a-zA-Z0-9._-]+", "-", os.path.splitext(raw_base)[0]).strip("-") or "image"
+        candidate = f"{safe_stem}{ext}"
+        # 若檔名已存在且為不同檔案，自動加上序號避免覆寫
+        src_size = os.path.getsize(src)
+        idx = 2
+        while candidate in used_names:
+            dest_check = os.path.join(ep_media_dir, candidate)
+            if os.path.isfile(dest_check) and os.path.getsize(dest_check) == src_size:
+                break
+            candidate = f"{safe_stem}-{idx}{ext}"
+            idx += 1
+        dest = os.path.join(ep_media_dir, candidate)
+        if not os.path.isfile(dest) or os.path.getsize(dest) != src_size:
+            shutil.copyfile(src, dest)
+        used_names.add(candidate)
+        mapping[src] = f"media/{episode_id}/{candidate}"
+    return mapping
 
 
 @app.get("/out/{filename}")
@@ -267,8 +318,8 @@ class AiConfigBody(BaseModel):
     localBaseUrl: str = "http://127.0.0.1:11434/v1"
     localModel: str = "qwen2.5:14b"
     localApiKey: str = "ollama"
-    geminiApiKey: str = ""
-    geminiModel: str = "gemini-2.5-flash"
+    innoluxApiKey: str = ""
+    innoluxModel: str = "gemini-3-flash-preview"
     openaiBaseUrl: str = "https://api.openai.com/v1"
     openaiApiKey: str = ""
     openaiModel: str = "gpt-4o-mini"
@@ -277,6 +328,9 @@ class AiConfigBody(BaseModel):
     ttsApiKey: str = ""
     ttsModel: str = "kokoro"
     ttsVoice: str = "zf_xiaoxiao"
+    innoluxTtsEndpoint: str = "http://innoai.cminl.oa/agency/proxy/google/v1beta/models/gemini-3.1-flash-tts-preview:generateContent"
+    innoluxTtsApiKey: str = ""
+    innoluxTtsVoice: str = "Kore"
     ttsOfflineVoice: str = ""
     ttsFallbackOffline: str = "true"
     defaultChannelName: str = "YuKai AI影片"
@@ -391,11 +445,16 @@ async def api_test_tts(body: AiConfigBody) -> dict[str, Any]:
     from scripts.build_audio import synthesize_beat
 
     cfg_dict = {k: str(v) for k, v in body.model_dump().items()}
+    if cfg_dict.get("ttsProvider") == "innolux_tts":
+        if not cfg_dict.get("innoluxTtsApiKey", "").strip():
+            return {"ok": False, "message": "❌ 請先填寫 INNOLUX 語音 API Key"}
+        # 試聽測試時不自動降級，確保回報 INNOLUX TTS 真實連線結果
+        cfg_dict["ttsFallbackOffline"] = "false"
     with tempfile.TemporaryDirectory() as tmpdir:
         out_base = os.path.join(tmpdir, "tts_test")
         try:
             saved_fname = await synthesize_beat(
-                text="語音引擎測試成功，台灣繁中動態解說系統已準備就緒。",
+                text="歡迎使用 Tech Explainer Studio！目前透過 Innolux AI 的 Gemini TTS API 合成語音，中英文夾雜與專有名詞發音測試正常。",
                 voice="zh-TW-HsiaoChenNeural",
                 rate="+10%",
                 out_base_path=out_base,
@@ -549,6 +608,23 @@ async def api_source_raw(source_id: str) -> FileResponse:
     return FileResponse(target["originalPath"])
 
 
+@app.get("/api/sources/{source_id}/media/{filename}")
+async def api_source_media(source_id: str, filename: str) -> FileResponse:
+    safe_name = os.path.basename(filename)
+    if not safe_name or safe_name != filename or ".." in safe_name:
+        raise HTTPException(status_code=400, detail="無效的圖片檔名")
+    staged = load_staged_sources()
+    target = next((s for s in staged if s["id"] == source_id), None)
+    if not target:
+        raise HTTPException(status_code=404, detail="找不到指定來源")
+    imgs = target.get("extractedImages") or []
+    hit = next((img for img in imgs if img.get("filename") == safe_name), None)
+    img_path = hit.get("path") if hit else os.path.join(STAGING_DIR, source_id, "media", safe_name)
+    if not img_path or not os.path.isfile(img_path):
+        raise HTTPException(status_code=404, detail="找不到萃取出的圖片檔案")
+    return FileResponse(img_path)
+
+
 # ============================================================================
 # 任務打包與派發 Antigravity 製片管線
 # ============================================================================
@@ -621,6 +697,7 @@ def _build_brief_and_prompt(
         f"- **受眾與口吻**：{TONE_DESC.get(body.tonePreset, TONE_DESC['popular'])}",
         f"- **視覺積木選用傾向**：{VISUAL_STYLE_DESC.get(body.visualStylePreset, VISUAL_STYLE_DESC['mixed'])}",
         "- **【嚴格不重複鐵律】**：專案現已內建 80+1 種 `visual.type`，同一支影片在 80 幕以內，**每一幕都必須選用不同的 `visual.type`，每種積木最多只能出現 1 次！**",
+        "- **【單行字幕與標點規範】**：每條 `subtitleLines` 請落在自然單行長度（約 18～28 個中文字、中英混排不超過 29 個全形寬度），既不要過長折行到第二行，也不要切出少於 10 字的零碎短句；且 `narration` 與 `subtitleLines` **嚴禁使用分號（`；` 或 `;`）**，請一律改用逗號（`，`）或句號（`。`）。",
         "",
         "## 2. 使用者需求說明",
         body.prompt.strip() or "（請依據下方掛載的來源素材，自動提煉最具吸引力的主題標題與解說脈絡）",
@@ -643,6 +720,17 @@ def _build_brief_and_prompt(
                 lines.append(
                     f"- **多模態原檔路徑（請務必用 read_file 工具直接檢視此圖片／PDF）**：`{src['packagedOriginalPath']}`"
                 )
+            ext_imgs = src.get("extractedImages") or []
+            if ext_imgs:
+                lines.append(
+                    f"- **文件自動萃取視覺圖片（共 {len(ext_imgs)} 張，請用 read_file 工具檢視以參考畫面排版與圖表細節）**："
+                )
+                for img in ext_imgs:
+                    img_p = img.get("packagedPath") or img.get("path")
+                    if img_p:
+                        multimodal_files.append(img_p)
+                        lbl = img.get("label") or img.get("filename") or "圖片"
+                        lines.append(f"  - {lbl}：`{img_p}`")
             if src.get("needsAgentFetch") and src.get("url"):
                 agent_fetch_urls.append(src["url"])
                 lines.append(
@@ -651,6 +739,19 @@ def _build_brief_and_prompt(
             lines.append("\n```markdown")
             lines.append((src.get("content") or "").strip())
             lines.append("```")
+
+    lines.extend([
+        "",
+        "## 4. 可直接置入影片的圖片素材路徑（供 `image-spotlight` 與 `image-split` 使用）",
+    ])
+    synced_media = _sync_media_for_episode(episode_id, multimodal_files)
+    all_media = _list_episode_media(episode_id)
+    if all_media:
+        lines.append("以下圖片已同步至 `public/media/`，可直接使用 `image-spotlight`（局部縮放聚光燈標註）或 `image-split`（原圖＋重點圖文並列）將原圖放入影片動畫解說，並將 `imagePath` 設為下方路徑：")
+        for m_rel in all_media:
+            lines.append(f"- `{m_rel}`")
+    else:
+        lines.append("（本次無可直接置入的點陣圖片）")
 
     os.makedirs(os.path.dirname(brief_path), exist_ok=True)
     with open(brief_path, "w", encoding="utf-8") as bf:
@@ -699,6 +800,26 @@ def _update_job_fields(job_id: str, **updates: Any) -> None:
     save_jobs(jobs)
 
 
+def _fix_script_media_paths(episode_id: str, script_obj: dict[str, Any]) -> None:
+    """確保所有 image-spotlight / image-split 的 imagePath 指向本集真實存在的 media 檔案，杜絕 LLM 幻覺路徑破圖"""
+    available = _list_episode_media(episode_id)
+    if not available:
+        return
+    avail_set = set(available)
+    fallback_idx = 0
+    for beat in script_obj.get("beats") or []:
+        if not isinstance(beat, dict):
+            continue
+        vis = beat.get("visual")
+        if not isinstance(vis, dict):
+            continue
+        if vis.get("type") in ("image-spotlight", "image-split"):
+            cur = str(vis.get("imagePath") or "").strip()
+            if cur not in avail_set:
+                vis["imagePath"] = available[fallback_idx % len(available)]
+                fallback_idx += 1
+
+
 async def _run_direct_llm_job(
     job_id: str,
     episode_id: str,
@@ -725,6 +846,7 @@ async def _run_direct_llm_job(
             brief_markdown=brief_md,
             multimodal_paths=multimodal_paths,
         )
+        _fix_script_media_paths(episode_id, script_obj)
         script_path = os.path.join(EPISODES_DIR, f"{episode_id}-script.json")
         with open(script_path, "w", encoding="utf-8") as sf:
             json.dump(script_obj, sf, ensure_ascii=False, indent=2)
@@ -760,6 +882,8 @@ async def _run_direct_llm_revision(
     episode_id: str,
     instruction: str,
     ai_cfg: dict[str, Any],
+    attachment_markdown: str = "",
+    multimodal_paths: list[str] | None = None,
 ) -> None:
     try:
         script_path = os.path.join(EPISODES_DIR, f"{episode_id}-script.json")
@@ -771,7 +895,14 @@ async def _run_direct_llm_revision(
             runState="RUN_STATE_RUNNING",
             summary="正在呼叫 AI 模型修改劇本 JSON...",
         )
-        updated_script = await revise_script_direct(ai_cfg, cur_script, instruction)
+        updated_script = await revise_script_direct(
+            ai_cfg,
+            cur_script,
+            instruction,
+            attachment_markdown=attachment_markdown,
+            multimodal_paths=multimodal_paths,
+        )
+        _fix_script_media_paths(episode_id, updated_script)
         with open(script_path, "w", encoding="utf-8") as sf:
             json.dump(updated_script, sf, ensure_ascii=False, indent=2)
 
@@ -823,6 +954,27 @@ async def api_create_job(body: CreateJobBody) -> dict[str, Any]:
             copied["packagedOriginalPath"] = dest_orig
             if s.get("keepOriginalForMultimodal"):
                 multimodal_paths.append(dest_orig)
+
+        raw_imgs = s.get("extractedImages") or []
+        if raw_imgs:
+            pkg_media_dir = os.path.join(ep_sources_dir, f"{s['id']}_media")
+            os.makedirs(pkg_media_dir, exist_ok=True)
+            pkg_imgs: list[dict[str, Any]] = []
+            for img in raw_imgs:
+                img_src = img.get("packagedPath") or img.get("path")
+                if not img_src or not os.path.isfile(img_src):
+                    continue
+                fname = os.path.basename(img.get("filename") or img_src)
+                dest_img = os.path.join(pkg_media_dir, fname)
+                if os.path.abspath(img_src) != os.path.abspath(dest_img):
+                    shutil.copyfile(img_src, dest_img)
+                img_copy = dict(img)
+                img_copy["packagedPath"] = dest_img
+                pkg_imgs.append(img_copy)
+                if len(multimodal_paths) < 12:
+                    multimodal_paths.append(dest_img)
+            copied["extractedImages"] = pkg_imgs
+
         packaged_sources.append(copied)
 
     # 保存完整素材快照，供日後「立即重新產生」與「回填拆解輸入畫面」100% 還原
@@ -845,7 +997,7 @@ async def api_create_job(body: CreateJobBody) -> dict[str, Any]:
     provider = ai_cfg.get("provider", "antigravity")
     job_id = f"job-{uuid.uuid4().hex[:8]}"
 
-    if provider in ("local", "gemini", "openai_compat"):
+    if provider in ("local", "innolux", "gemini", "openai_compat"):
         conv_info = {
             "runner": provider,
             "conversationId": f"direct-llm-{job_id}",
@@ -890,7 +1042,7 @@ async def api_create_job(body: CreateJobBody) -> dict[str, Any]:
     jobs.insert(0, job_record)
     save_jobs(jobs)
 
-    if provider in ("local", "gemini", "openai_compat"):
+    if provider in ("local", "innolux", "gemini", "openai_compat"):
         asyncio.create_task(
             _run_direct_llm_job(
                 job_id, episode_id, body, brief_path, multimodal_paths, ai_cfg
@@ -1039,6 +1191,24 @@ async def api_restore_episode_to_composer(episode_id: str) -> dict[str, Any]:
             item["originalPath"] = dest
             item.pop("packagedOriginalPath", None)
 
+        saved_imgs = src.get("extractedImages") or []
+        if saved_imgs:
+            restored_media_dir = os.path.join(src_dir, "media")
+            os.makedirs(restored_media_dir, exist_ok=True)
+            restored_imgs: list[dict[str, Any]] = []
+            for img in saved_imgs:
+                img_orig = img.get("packagedPath") or img.get("path")
+                if not img_orig or not os.path.isfile(img_orig):
+                    continue
+                fname = os.path.basename(img.get("filename") or img_orig)
+                dest_img = os.path.join(restored_media_dir, fname)
+                shutil.copyfile(img_orig, dest_img)
+                img_item = dict(img)
+                img_item["path"] = dest_img
+                img_item.pop("packagedPath", None)
+                restored_imgs.append(img_item)
+            item["extractedImages"] = restored_imgs
+
         md_path = os.path.join(src_dir, "extracted.md")
         with open(md_path, "w", encoding="utf-8") as mf:
             mf.write(str(item.get("content") or ""))
@@ -1112,6 +1282,10 @@ async def api_regenerate_episode(episode_id: str) -> dict[str, Any]:
             copied["packagedOriginalPath"] = orig
             if s.get("keepOriginalForMultimodal"):
                 multimodal_paths.append(orig)
+        for img in s.get("extractedImages") or []:
+            img_p = img.get("packagedPath") or img.get("path")
+            if img_p and os.path.isfile(img_p) and len(multimodal_paths) < 12:
+                multimodal_paths.append(img_p)
         packaged_sources.append(copied)
 
     with open(os.path.join(ep_brief_dir, "sources.json"), "w", encoding="utf-8") as sf:
@@ -1132,7 +1306,7 @@ async def api_regenerate_episode(episode_id: str) -> dict[str, Any]:
     provider = ai_cfg.get("provider", "antigravity")
     job_id = f"job-{uuid.uuid4().hex[:8]}"
 
-    if provider in ("local", "gemini", "openai_compat"):
+    if provider in ("local", "innolux", "gemini", "openai_compat"):
         conv_info = {
             "runner": provider,
             "conversationId": f"direct-llm-{job_id}",
@@ -1175,7 +1349,7 @@ async def api_regenerate_episode(episode_id: str) -> dict[str, Any]:
     jobs.insert(0, job_record)
     save_jobs(jobs)
 
-    if provider in ("local", "gemini", "openai_compat"):
+    if provider in ("local", "innolux", "gemini", "openai_compat"):
         asyncio.create_task(
             _run_direct_llm_job(
                 job_id, episode_id, body, brief_path, multimodal_paths, ai_cfg
@@ -1644,6 +1818,104 @@ async def api_regenerate_beat_visual(
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
 
+@app.get("/api/episodes/{episode_id}/media")
+async def api_list_episode_media(episode_id: str) -> dict[str, Any]:
+    return {"images": _list_episode_media(episode_id)}
+
+
+@app.post("/api/episodes/{episode_id}/media")
+async def api_upload_episode_media(
+    episode_id: str,
+    file: UploadFile = File(...),
+) -> dict[str, Any]:
+    raw = await file.read()
+    if len(raw) <= 64:
+        raise HTTPException(status_code=400, detail="圖片檔案過小或無效")
+
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    if ext not in _IMAGE_EXTS:
+        raise HTTPException(status_code=400, detail="僅支援 PNG / JPG / WEBP / GIF / BMP 圖片格式")
+
+    ep_media_dir = os.path.join(MEDIA_DIR, episode_id)
+    os.makedirs(ep_media_dir, exist_ok=True)
+    stem = re.sub(r"[^a-zA-Z0-9._-]+", "-", os.path.splitext(file.filename or "image")[0]).strip("-") or "image"
+    fname = f"{stem}-{uuid.uuid4().hex[:6]}{ext}"
+    with open(os.path.join(ep_media_dir, fname), "wb") as f:
+        f.write(raw)
+
+    rel_path = f"media/{episode_id}/{fname}"
+    return {"ok": True, "imagePath": rel_path, "images": _list_episode_media(episode_id)}
+
+
+@app.post("/api/episodes/{episode_id}/beats/generate-draft")
+async def api_generate_single_beat_draft(
+    episode_id: str, request: Request
+) -> dict[str, Any]:
+    """根據一句話或圖片，生成單一新分鏡草稿（供插入新幕使用，不立即覆寫時間軸）"""
+    form = await request.form()
+    prompt_text = str(form.get("prompt") or "").strip()
+    episode_title = str(form.get("episodeTitle") or episode_id).strip()
+    prev_narration = str(form.get("prevNarration") or "").strip()
+    next_narration = str(form.get("nextNarration") or "").strip()
+    used_types_raw = str(form.get("usedTypes") or "[]")
+    try:
+        used_types = json.loads(used_types_raw)
+        if not isinstance(used_types, list):
+            used_types = []
+    except Exception:
+        used_types = []
+
+    uploaded_files: list[UploadFile] = []
+    for item in form.getlist("files"):
+        if hasattr(item, "read") and getattr(item, "filename", None):
+            uploaded_files.append(item)  # type: ignore[arg-type]
+
+    if not prompt_text and not uploaded_files:
+        raise HTTPException(status_code=400, detail="請輸入想插入的內容說明或附加圖片")
+
+    multimodal_paths: list[str] = []
+    synced_media: list[str] = []
+    if uploaded_files:
+        tmp_dir = os.path.join(BRIEFS_DIR, episode_id, "_insert_tmp", f"ins-{uuid.uuid4().hex[:8]}")
+        os.makedirs(tmp_dir, exist_ok=True)
+        for idx, uf in enumerate(uploaded_files, start=1):
+            raw_bytes = await uf.read()
+            if not raw_bytes:
+                continue
+            item_dir = os.path.join(tmp_dir, f"att-{idx:02d}")
+            parsed = await ingest_uploaded_file(
+                uf.filename or f"insert-{idx}.png",
+                raw_bytes,
+                item_dir,
+            )
+            if parsed.get("keepOriginalForMultimodal") and parsed.get("originalPath"):
+                multimodal_paths.append(parsed["originalPath"])
+            for img in parsed.get("extractedImages") or []:
+                img_p = img.get("path")
+                if img_p and os.path.isfile(img_p):
+                    multimodal_paths.append(img_p)
+
+        if multimodal_paths:
+            mapping = _sync_media_for_episode(episode_id, multimodal_paths)
+            synced_media = list(mapping.values())
+
+    ai_cfg = load_ai_config(PROJECT_ROOT)
+    try:
+        beat = await generate_single_beat_draft(
+            ai_cfg=ai_cfg,
+            episode_title=episode_title,
+            prompt_text=prompt_text,
+            prev_narration=prev_narration,
+            next_narration=next_narration,
+            used_types=[str(x) for x in used_types],
+            available_media=synced_media or None,
+            multimodal_paths=multimodal_paths or None,
+        )
+        return {"ok": True, "beat": beat}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
 @app.post("/api/episodes/{episode_id}/beats/{beat_id}/audio")
 async def api_upload_custom_beat_audio(
     episode_id: str,
@@ -1693,26 +1965,107 @@ async def api_delete_custom_beat_audio(episode_id: str, beat_id: str) -> dict[st
 
 @app.post("/api/episodes/{episode_id}/revise")
 async def api_revise_episode(
-    episode_id: str, body: ReviseEpisodeBody
+    episode_id: str, request: Request
 ) -> dict[str, Any]:
-    if not body.instruction.strip():
-        raise HTTPException(status_code=400, detail="請輸入修改指令")
+    content_type = (request.headers.get("content-type") or "").lower()
+    instruction = ""
+    model = "flash"
+    uploaded_files: list[UploadFile] = []
+
+    if "multipart/form-data" in content_type:
+        form = await request.form()
+        instruction = str(form.get("instruction") or "").strip()
+        model = str(form.get("model") or "flash").strip() or "flash"
+        for item in form.getlist("files"):
+            if hasattr(item, "read") and getattr(item, "filename", None):
+                uploaded_files.append(item)  # type: ignore[arg-type]
+    else:
+        payload = await request.json()
+        body = ReviseEpisodeBody(**payload)
+        instruction = body.instruction.strip()
+        model = body.model
+
+    if not instruction and not uploaded_files:
+        raise HTTPException(status_code=400, detail="請輸入修改指令或附加參考檔案")
+    if not instruction and uploaded_files:
+        instruction = "請根據附加的參考檔案內容，為本集補充或新增合適的分鏡畫面。"
 
     script_path = os.path.join(EPISODES_DIR, f"{episode_id}-script.json")
     if not os.path.exists(script_path):
         raise HTTPException(status_code=404, detail="找不到此單集的劇本檔")
 
+    # 解析附加參考檔案（複用多模態解析管線：HTML 整頁截圖、DOCX/PPTX 內嵌圖、PDF、圖片、純文字）
+    attachment_sections: list[str] = []
+    multimodal_paths: list[str] = []
+    attachment_brief_path = ""
+    if uploaded_files:
+        rev_dir = os.path.join(BRIEFS_DIR, episode_id, "revisions", f"rev-{uuid.uuid4().hex[:8]}")
+        os.makedirs(rev_dir, exist_ok=True)
+        for idx, uf in enumerate(uploaded_files, start=1):
+            raw_bytes = await uf.read()
+            if not raw_bytes:
+                continue
+            item_dir = os.path.join(rev_dir, f"att-{idx:02d}")
+            parsed = await ingest_uploaded_file(
+                uf.filename or f"attachment-{idx}.bin",
+                raw_bytes,
+                item_dir,
+            )
+            sec_lines = [f"### 附加參考檔案 {idx}：{parsed['title']}"]
+            if parsed.get("keepOriginalForMultimodal") and parsed.get("originalPath"):
+                if len(multimodal_paths) < 8:
+                    multimodal_paths.append(parsed["originalPath"])
+                sec_lines.append(
+                    f"- **多模態原檔路徑（請用 read_file 檢視）**：`{parsed['originalPath']}`"
+                )
+            for img in parsed.get("extractedImages") or []:
+                img_p = img.get("path")
+                if img_p and os.path.isfile(img_p):
+                    if len(multimodal_paths) < 8:
+                        multimodal_paths.append(img_p)
+                    sec_lines.append(
+                        f"- **自動萃取視覺圖（請用 read_file 檢視）**：{img.get('label') or img.get('filename')} → `{img_p}`"
+                    )
+            sec_lines.append("\n```markdown")
+            sec_lines.append((parsed.get("content") or "").strip())
+            sec_lines.append("```")
+            attachment_sections.append("\n".join(sec_lines))
+
+        if attachment_sections:
+            attachment_brief_path = os.path.join(rev_dir, "REVISION_ATTACHMENTS.md")
+            with open(attachment_brief_path, "w", encoding="utf-8") as af:
+                af.write("# 本次修改附加參考檔案\n\n" + "\n\n".join(attachment_sections) + "\n")
+
+    if multimodal_paths:
+        _sync_media_for_episode(episode_id, multimodal_paths)
+    available_media = _list_episode_media(episode_id)
+    if available_media:
+        media_block = (
+            "### 本集可用的影片內嵌圖片路徑（可供 `image-spotlight` 與 `image-split` 積木的 `imagePath` 使用）\n"
+            + "\n".join(f"- `{m}`" for m in available_media)
+        )
+        attachment_sections.append(media_block)
+
+    attachment_markdown = "\n\n".join(attachment_sections)
+    attach_prompt_notice = ""
+    if attachment_brief_path:
+        mm_lines = "\n".join(f"  - `{p}`" for p in multimodal_paths)
+        mm_hint = f"\n若有圖片或 PDF 檔案，請一併用 `read_file` 檢視：\n{mm_lines}\n" if multimodal_paths else ""
+        attach_prompt_notice = (
+            f"\n3. 本次修改附加參考檔案包：`{attachment_brief_path}`{mm_hint}"
+        )
+
     prompt_text = f"""請在工作區 `d:\\Git\\tech-explainer-studio` 修改既有單集 `{episode_id}`：
 
 請先同時讀取：
 1. 技能規範：`{SKILL_PATH}`
-2. 現有劇本：`{script_path}`
+2. 現有劇本：`{script_path}`{attach_prompt_notice}
 
 【使用者的修改要求】：
-{body.instruction.strip()}
+{instruction}
 
 請直接完成以下步驟（全程繁體中文台灣用語，無須反問）：
-1. 依要求更新 `{script_path}`（若使用者要求新的圖表效果，可挑選更適合的內建視覺積木或依規範擴充新積木元件）。
+1. 依要求更新 `{script_path}`（若使用者提供新檔案要求新增畫面，請結合新檔案內容與圖片新增合適分鏡，同一集 80 幕內不可重複 visual.type，每條字幕控制在單行 18～28 字內且禁用分號 `；` / `;`）。
 2. 執行 `.\\.venv\\Scripts\\python.exe scripts/build_audio.py --script src/episodes/{episode_id}-script.json` 重新合成變更段落的語音與精準時間軸。
 3. 執行 `npm run typecheck` 確保零型別錯誤。
 """
@@ -1724,7 +2077,7 @@ async def api_revise_episode(
     existing = next((j for j in jobs if j.get("episodeId") == episode_id), None)
     target_job_id = existing["jobId"] if existing else f"rev-{uuid.uuid4().hex[:8]}"
 
-    if provider in ("local", "gemini", "openai_compat"):
+    if provider in ("local", "innolux", "gemini", "openai_compat"):
         conv_info = {
             "runner": provider,
             "conversationId": f"direct-llm-{target_job_id}",
@@ -1732,9 +2085,9 @@ async def api_revise_episode(
         }
     else:
         conv_info = await bridge.create_conversation(
-            title=f"✏️ 修改單集 ({episode_id})：{body.instruction.strip()[:22]}",
+            title=f"✏️ 修改單集 ({episode_id})：{instruction[:22]}",
             prompt_text=prompt_text,
-            model=body.model,
+            model=model,
             tags=["tech-explainer-workbench", episode_id, "revision"],
         )
 
@@ -1742,7 +2095,7 @@ async def api_revise_episode(
         existing["conversationId"] = conv_info["conversationId"]
         existing["runner"] = conv_info["runner"]
         existing["runState"] = conv_info["runState"]
-        existing["lastInstruction"] = body.instruction.strip()
+        existing["lastInstruction"] = instruction
     else:
         jobs.insert(
             0,
@@ -1751,7 +2104,7 @@ async def api_revise_episode(
                 "episodeId": episode_id,
                 "compositionId": to_composition_id(episode_id),
                 "titleHint": episode_id,
-                "prompt": body.instruction.strip(),
+                "prompt": instruction,
                 "runner": conv_info["runner"],
                 "conversationId": conv_info["conversationId"],
                 "runState": conv_info["runState"],
@@ -1760,10 +2113,15 @@ async def api_revise_episode(
         )
     save_jobs(jobs)
 
-    if provider in ("local", "gemini", "openai_compat"):
+    if provider in ("local", "innolux", "gemini", "openai_compat"):
         asyncio.create_task(
             _run_direct_llm_revision(
-                target_job_id, episode_id, body.instruction.strip(), ai_cfg
+                target_job_id,
+                episode_id,
+                instruction,
+                ai_cfg,
+                attachment_markdown=attachment_markdown,
+                multimodal_paths=multimodal_paths,
             )
         )
 

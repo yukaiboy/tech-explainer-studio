@@ -232,6 +232,7 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
               position: 'absolute',
               top: 38,
               left: 64,
+              maxWidth: 1380,
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'flex-start',
@@ -248,6 +249,7 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
                 alignItems: 'center',
                 justifyContent: 'flex-start',
                 gap: 14,
+                maxWidth: '100%',
               }}
             >
               <div
@@ -263,6 +265,7 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
                   justifyContent: 'center',
                   fontSize: 22,
                   fontWeight: 900,
+                  flexShrink: 0,
                   boxShadow: theme.isLight
                     ? '0 4px 12px rgba(25, 101, 162, 0.24)'
                     : '0 4px 16px rgba(25, 101, 162, 0.45)',
@@ -281,6 +284,7 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
                   letterSpacing: 1.2,
                   color: theme.isLight ? '#1965A2' : '#FFFFFF',
                   textShadow: theme.isLight ? 'none' : '0 3px 14px rgba(0, 0, 0, 0.65)',
+                  whiteSpace: 'nowrap',
                 }}
               >
                 {chapter.title}
@@ -290,7 +294,8 @@ export const StageCanvas: React.FC<StageCanvasProps> = ({
             {/* 左上角橫向標題底線＋群創標準藍・綠・紅三原色比例點綴 */}
             <div
               style={{
-                width: 460,
+                minWidth: 460,
+                width: '100%',
                 height: 2.5,
                 display: 'flex',
                 alignItems: 'center',

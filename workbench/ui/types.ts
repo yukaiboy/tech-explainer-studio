@@ -1,6 +1,12 @@
 import { CompiledEpisodeTimeline, EpisodeScriptInput } from '../../src/types/episode';
 import { ThemeName } from '../../src/theme/tokens';
 
+export interface ExtractedSourceImage {
+  filename: string;
+  label?: string;
+  kind?: 'screenshot' | 'embedded' | 'remote' | string;
+}
+
 export interface StagedSource {
   id: string;
   kind: 'url' | 'youtube' | 'file' | 'image' | 'text';
@@ -15,6 +21,7 @@ export interface StagedSource {
   extractionMethod?: string;
   needsAgentFetch?: boolean;
   keepOriginalForMultimodal?: boolean;
+  extractedImages?: ExtractedSourceImage[];
   charCount: number;
   estimatedSec: number;
   content: string;
@@ -102,16 +109,70 @@ export interface EpisodeDetailResponse {
   renders: RenderTask[];
 }
 
-export type AiProviderType = 'antigravity' | 'local' | 'gemini' | 'openai_compat';
-export type TtsProviderType = 'edge' | 'openai_tts' | 'windows_sapi';
+export type AiProviderType = 'antigravity' | 'local' | 'innolux' | 'openai_compat';
+export type TtsProviderType = 'edge' | 'innolux_tts' | 'openai_tts' | 'windows_sapi';
+
+export interface InnoluxLlmModelOption {
+  platform: 'google' | 'azure';
+  name: string;
+  label: string;
+}
+
+export const INNOLUX_LLM_MODELS: ReadonlyArray<InnoluxLlmModelOption> = [
+  { platform: 'google', name: 'gemini-3.1-pro-preview', label: 'gemini-3.1-pro-preview' },
+  { platform: 'google', name: 'gemini-3-flash-preview', label: 'gemini-3-flash-preview' },
+  { platform: 'google', name: 'gemini-3.5-flash-lite', label: 'gemini-3.5-flash-lite' },
+  { platform: 'google', name: 'gemini-3.8-flash', label: 'gemini-3.8-flash' },
+  { platform: 'google', name: 'gemini-3.1-flash-lite', label: 'gemini-3.1-flash-lite' },
+  { platform: 'azure', name: 'gpt-5.4-mini', label: 'gpt-5.4-mini' },
+  { platform: 'azure', name: 'gpt-6-luna', label: 'gpt-6-luna' },
+  { platform: 'azure', name: 'gpt-5.1', label: 'Azure gpt-5.1' },
+  { platform: 'azure', name: 'gpt-5-mini', label: 'Azure gpt-5-mini' },
+  { platform: 'azure', name: 'gpt-5.4-nano', label: 'gpt-5.4-nano' },
+];
+
+export const INNOLUX_TTS_VOICES: ReadonlyArray<readonly [string, string]> = [
+  // 核心常用聲線（含繁中實測聽感）
+  ['Kore', 'Kore（Firm · 清晰自然女聲 · 預設）'],
+  ['Zephyr', 'Zephyr（Bright · 明亮流暢女聲）'],
+  ['Aoede', 'Aoede（Breezy · 溫潤柔和女聲）'],
+  ['Leda', 'Leda（Youthful · 知性清亮女聲）'],
+  ['Puck', 'Puck（Upbeat · 低沉穩重男聲）'],
+  ['Enceladus', 'Enceladus（Breathy · 柔和磁性男聲）'],
+  ['Orus', 'Orus（Firm · 沉穩理性男聲）'],
+  ['Iapetus', 'Iapetus（Clear · 清晰自然男聲）'],
+  ['Charon', 'Charon（Informative · 清爽中性聲線）'],
+  ['Fenrir', 'Fenrir（Excitable · 活潑高昂聲線）'],
+  // 完整 30 種 Gemini TTS 官方預建聲線（其餘 20 種）
+  ['Callirrhoe', 'Callirrhoe（Easy-going · 輕鬆隨和）'],
+  ['Autonoe', 'Autonoe（Bright · 明亮開朗）'],
+  ['Umbriel', 'Umbriel（Easy-going · 沉著平緩）'],
+  ['Algieba', 'Algieba（Smooth · 流暢圓潤）'],
+  ['Despina', 'Despina（Smooth · 溫柔順滑）'],
+  ['Erinome', 'Erinome（Clear · 清晰俐落）'],
+  ['Algenib', 'Algenib（Gravelly · 低沉微沙啞）'],
+  ['Rasalgethi', 'Rasalgethi（Informative · 專業解說旁白）'],
+  ['Laomedeia', 'Laomedeia（Upbeat · 輕快有朝氣）'],
+  ['Achernar', 'Achernar（Soft · 輕柔細膩）'],
+  ['Alnilam', 'Alnilam（Firm · 堅定有力）'],
+  ['Schedar', 'Schedar（Even · 平穩均勻）'],
+  ['Gacrux', 'Gacrux（Mature · 成熟穩健）'],
+  ['Pulcherrima', 'Pulcherrima（Forward · 直接鮮明）'],
+  ['Achird', 'Achird（Friendly · 親切友善）'],
+  ['Zubenelgenubi', 'Zubenelgenubi（Casual · 自然口語）'],
+  ['Vindemiatrix', 'Vindemiatrix（Gentle · 溫和優雅）'],
+  ['Sadachbia', 'Sadachbia（Lively · 生動活潑）'],
+  ['Sadaltager', 'Sadaltager（Knowledgeable · 博學知性）'],
+  ['Sulafat', 'Sulafat（Warm · 溫暖厚實）'],
+];
 
 export interface AiEngineConfig {
   provider: AiProviderType;
   localBaseUrl: string;
   localModel: string;
   localApiKey: string;
-  geminiApiKey: string;
-  geminiModel: string;
+  innoluxApiKey: string;
+  innoluxModel: string;
   openaiBaseUrl: string;
   openaiApiKey: string;
   openaiModel: string;
@@ -120,6 +181,9 @@ export interface AiEngineConfig {
   ttsApiKey: string;
   ttsModel: string;
   ttsVoice: string;
+  innoluxTtsEndpoint?: string;
+  innoluxTtsApiKey?: string;
+  innoluxTtsVoice?: string;
   ttsOfflineVoice: string;
   ttsFallbackOffline: string;
   defaultChannelName?: string;

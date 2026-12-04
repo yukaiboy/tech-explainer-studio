@@ -24,8 +24,8 @@ EXTRA_STANDARD_TYPES: list[str] = [
     "myth-vs-reality", "tldr-banner", "glossary-cards",
     # 7. 結構與根因拆解 (+2)
     "dependency-chord", "layer-onion-rings",
-    # 8. 互動裝置與推播 (+2)
-    "ide-inline-diff", "toast-alert-stack",
+    # 8. 互動裝置與推播 (+4)
+    "ide-inline-diff", "toast-alert-stack", "image-spotlight", "image-split",
 ]
 
 CUSTOM_ESCAPE_TYPES: set[str] = {"custom-svg"}
@@ -59,6 +59,8 @@ EXTRA_SEMANTIC_SIBLINGS: dict[str, list[str]] = {
     "layer-onion-rings": ["architecture-layers", "pyramid-layers", "memory-heap-layout", "venn-diagram"],
     "ide-inline-diff": ["code-diff", "browser-mockup", "system-prompt", "chat-bubbles"],
     "toast-alert-stack": ["notification-feed", "log-stream", "phone-mockup", "warning-pitfall"],
+    "image-spotlight": ["image-split", "browser-mockup", "architecture-layers", "topology-flow"],
+    "image-split": ["image-spotlight", "feature-grid", "split-headline", "browser-mockup"],
 }
 
 # Pass 1 專用：精簡 8 大分類索引表（僅列 type + 一句話用途，避免 81 個完整 schema 稀釋注意力）
@@ -144,7 +146,9 @@ VISUAL_INDEX_TABLE = """【80+1 視覺積木 8 大分類索引表（Pass 1 選�
    - `venn-diagram`: 雙圓交集文氏圖
    - `org-tree`: 樹狀層級拆解圖
    - `sankey-flow`: 桑基分流比例圖
-8. 互動裝置與推播 (6):
+8. 互動裝置、推播與原圖動畫解說 (8):
+   - `image-spotlight`: 原圖聚光燈縮放標註（有 `media/...` 圖片時首選！對原圖指定百分比區域做平滑縮放與框選解說）
+   - `image-split`: 原圖＋重點圖文並列（有 `media/...` 圖片時首選！左/右展示原圖，另一側搭配條列重點卡）
    - `ide-inline-diff`: 編輯器行內 AI 建議與接受氣泡
    - `toast-alert-stack`: 多層系統狀態 Toast 堆疊
    - `chat-bubbles`: 雙向對話泡泡
@@ -183,6 +187,8 @@ EXTRA_VISUAL_SCHEMAS: dict[str, str] = {
     "layer-onion-rings": '`layer-onion-rings`（同心圓洋蔥架構）: { "type": "layer-onion-rings", "heading": "標題", "rings": [{ "name": "Domain 核心", "desc": "純商業邏輯" }, { "name": "Adapters", "desc": "介面轉接" }] }',
     "ide-inline-diff": '`ide-inline-diff`（編輯器行內AI建議）: { "type": "ide-inline-diff", "fileName": "src/api.ts", "contextBefore": "async function run() {", "removedLine": "fetch(url)", "suggestedLine": "fetchWithTimeout(url, 3000)", "aiPromptNote": "補上逾時保護", "acceptLabel": "Tab 接受" }',
     "toast-alert-stack": '`toast-alert-stack`（系統狀態Toast堆疊）: { "type": "toast-alert-stack", "heading": "標題", "toasts": [{ "level": "warn", "title": "負載過高", "message": "CPU 突破 85%", "timestamp": "14:02" }, { "level": "success", "title": "擴容完成", "message": "延遲恢復正常", "timestamp": "14:03" }] }',
+    "image-spotlight": '`image-spotlight`（原圖聚光燈縮放標註，x/y/width/height 為 0~100 百分比座標）: { "type": "image-spotlight", "heading": "圖片重點放大解說", "imagePath": "media/<episodeId>/img.png", "caption": "整體說明", "zoomScale": 1.5, "focuses": [{ "label": "焦點1", "desc": "該區域功能說明", "x": 15, "y": 20, "width": 30, "height": 35 }, { "label": "焦點2", "desc": "第二個區域說明", "x": 55, "y": 40, "width": 32, "height": 38 }] }',
+    "image-split": '`image-split`（原圖＋重點圖文並列）: { "type": "image-split", "heading": "畫面與重點解析", "imagePath": "media/<episodeId>/img.png", "imageCaption": "圖片說明", "badge": "IMAGE", "layout": "left", "points": [{ "title": "重點一", "desc": "說明", "icon": "image", "highlight": true }, { "title": "重點二", "desc": "說明", "icon": "check" }] }',
     "custom-svg": '`custom-svg`（自由繪圖分層SVG，僅於無合適標準積木時使用）: { "type": "custom-svg", "title": "主標", "subtitle": "副標", "viewBox": "0 0 1600 760", "motion": "stagger-up", "svgLayers": ["<rect .../>", "<text ...>內容</text>"] }',
 }
 
@@ -885,6 +891,80 @@ def sanitize_extra_visual(
             "type": "toast-alert-stack",
             "heading": str(vis.get("heading") or "系統狀態即時堆疊"),
             "toasts": toasts,
+        }
+
+    if vtype == "image-spotlight":
+        f_raw = vis.get("focuses") if isinstance(vis.get("focuses"), list) else []
+        focuses = []
+        for i, f in enumerate(f_raw[:5]):
+            if not isinstance(f, dict):
+                continue
+            try:
+                fx = max(0.0, min(92.0, float(f.get("x", 20))))
+            except (TypeError, ValueError):
+                fx = 20.0
+            try:
+                fy = max(0.0, min(92.0, float(f.get("y", 20))))
+            except (TypeError, ValueError):
+                fy = 20.0
+            try:
+                fw = max(6.0, min(100.0 - fx, float(f.get("width", 30))))
+            except (TypeError, ValueError):
+                fw = 30.0
+            try:
+                fh = max(6.0, min(100.0 - fy, float(f.get("height", 30))))
+            except (TypeError, ValueError):
+                fh = 30.0
+            focuses.append({
+                "label": str(f.get("label") or f"重點區域 {i + 1}"),
+                "desc": str(f.get("desc") or ""),
+                "x": round(fx, 1),
+                "y": round(fy, 1),
+                "width": round(fw, 1),
+                "height": round(fh, 1),
+            })
+        try:
+            zs = max(1.0, min(2.4, float(vis.get("zoomScale", 1.45))))
+        except (TypeError, ValueError):
+            zs = 1.45
+        return {
+            "type": "image-spotlight",
+            "heading": str(vis.get("heading") or "圖片重點放大解說"),
+            "imagePath": str(vis.get("imagePath") or "__demo__").strip() or "__demo__",
+            "caption": str(vis.get("caption") or ""),
+            "zoomScale": round(zs, 2),
+            "focuses": focuses,
+        }
+
+    if vtype == "image-split":
+        p_raw = vis.get("points") if isinstance(vis.get("points"), list) else []
+        points = []
+        for i, p in enumerate(p_raw[:4]):
+            if isinstance(p, dict):
+                points.append({
+                    "title": str(p.get("title") or f"重點 {i + 1}"),
+                    "desc": str(p.get("desc") or ""),
+                    "icon": fix_icon(p.get("icon"), "image" if i == 0 else "check"),
+                    "highlight": bool(p.get("highlight", i == 0)),
+                })
+        if not points:
+            points = [{
+                "title": "核心重點解析",
+                "desc": narration[:36] or "圖片關鍵資訊說明",
+                "icon": "image",
+                "highlight": True,
+            }]
+        layout = str(vis.get("layout") or "left").lower()
+        if layout not in ("left", "right"):
+            layout = "left"
+        return {
+            "type": "image-split",
+            "heading": str(vis.get("heading") or "畫面與重點解析"),
+            "imagePath": str(vis.get("imagePath") or "__demo__").strip() or "__demo__",
+            "imageCaption": str(vis.get("imageCaption") or ""),
+            "badge": str(vis.get("badge") or "IMAGE"),
+            "layout": layout,
+            "points": points,
         }
 
     if vtype == "custom-svg":

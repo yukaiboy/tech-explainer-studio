@@ -9,13 +9,17 @@ import {
   Loader2,
   Mic,
   Palette,
+  Paperclip,
   Play,
+  Plus,
   RotateCcw,
   Save,
   Send,
   Sparkles,
   Square,
+  Trash2,
   Upload,
+  Image as ImageIcon,
   Wand2,
   X,
 } from 'lucide-react';
@@ -30,7 +34,12 @@ import {
 } from '../../src/types/episode';
 import { ThemeName } from '../../src/theme/tokens';
 import { PreviewSettingsPanel } from './PreviewSettingsPanel';
-import { AiEngineConfig, EpisodeDetailResponse, RenderQualityPreset } from './types';
+import {
+  AiEngineConfig,
+  EpisodeDetailResponse,
+  INNOLUX_TTS_VOICES,
+  RenderQualityPreset,
+} from './types';
 import { ActiveWavRecorder, startWavRecording } from './wavRecorder';
 import { CATALOG_BY_TYPE, convertVisualBlock } from './visualCatalog';
 import { VisualBlockPickerModal } from './VisualBlockPickerModal';
@@ -47,6 +56,22 @@ interface EpisodeWorkspaceProps {
 /** 比對字幕與旁白時只看文字本身（去除空白與標點），與後端 build_audio 的 _text_key 一致 */
 const textKey = (s: string): string => s.replace(/[\s\p{P}\p{S}]/gu, '');
 
+/** 依目前各幕勾選的章節開頭，由上而下重新連續編號（1, 2, 3...） */
+const renumberChapters = (beats: ScriptBeatInput[]): ScriptBeatInput[] => {
+  let chapterNum = 0;
+  return beats.map((b) => {
+    if (!b.chapter) return b;
+    chapterNum += 1;
+    return {
+      ...b,
+      chapter: {
+        ...b.chapter,
+        badgeText: String(chapterNum),
+      },
+    };
+  });
+};
+
 /** 依實際執行的引擎（job.runner 或目前 AI 設定的 provider）顯示名稱，避免寫死成 Antigravity */
 const describeEngine = (runner: string | undefined, aiConfig: AiEngineConfig | null): string => {
   switch (runner) {
@@ -54,8 +79,9 @@ const describeEngine = (runner: string | undefined, aiConfig: AiEngineConfig | n
       return `自訂 API（${aiConfig?.openaiModel || '未設定模型'}）`;
     case 'local':
       return `本機 AI（${aiConfig?.localModel || '未設定模型'}）`;
+    case 'innolux':
     case 'gemini':
-      return `Gemini（${aiConfig?.geminiModel || '未設定模型'}）`;
+      return `INNOLUX API（${aiConfig?.innoluxModel || '未設定模型'}）`;
     case 'gemini-cli':
       return 'Gemini CLI';
     case undefined:
@@ -81,10 +107,15 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [savingScript, setSavingScript] = useState(false);
 
-  // 視覺積木挑選器彈窗與單幕 AI 重寫狀態
+  // 視覺積木挑選器彈窗、插入新幕彈窗與單幕 AI 重寫狀態
   const [pickerBeatIndex, setPickerBeatIndex] = useState<number | null>(null);
   const [regeneratingBeatId, setRegeneratingBeatId] = useState<string | null>(null);
   const [dismissedRenderIds, setDismissedRenderIds] = useState<string[]>([]);
+  const [insertAtIndex, setInsertAtIndex] = useState<number | null>(null);
+  const [insertPrompt, setInsertPrompt] = useState('');
+  const [insertFile, setInsertFile] = useState<File | null>(null);
+  const [insertPreviewUrl, setInsertPreviewUrl] = useState('');
+  const [insertingBeat, setInsertingBeat] = useState(false);
 
   // 播放器即時預覽外觀控制
   const [themeName, setThemeName] = useState<ThemeName>(
@@ -105,9 +136,11 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   const [enableVoiceover, setEnableVoiceover] = useState(true);
   const [enableSfx, setEnableSfx] = useState(true);
 
-  // AI 自然語言修改指令
+  // AI 自然語言修改指令（支援附加參考檔案／截圖）
   const [reviseInput, setReviseInput] = useState('');
   const [reviseModel, setReviseModel] = useState<'flash' | 'pro'>('flash');
+  const [reviseFiles, setReviseFiles] = useState<File[]>([]);
+  const reviseFileInputRef = useRef<HTMLInputElement | null>(null);
   const [submittingRevise, setSubmittingRevise] = useState(false);
 
   // 單段真人錄音狀態
@@ -256,6 +289,235 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
           compiled.startFrame + Math.min(40, Math.max(12, Math.floor(compiled.durationInFrames * 0.45)))
         );
       }
+    }
+  };
+
+  const handleToggleChapter = (beatIdx: number, enabled: boolean) => {
+    if (!draftScript) return;
+    visualEditSeqRef.current += 1;
+    const nextBeats = draftScript.beats.map((b, i) => {
+      if (i !== beatIdx) return b;
+      if (!enabled) {
+        const { chapter: _removed, ...rest } = b;
+        return rest;
+      }
+      return {
+        ...b,
+        chapter: {
+          badgeText: b.chapter?.badgeText || '1',
+          title: b.chapter?.title || `章節重點`,
+          ...(b.chapter?.bgPattern ? { bgPattern: b.chapter.bgPattern } : {}),
+        },
+      };
+    });
+    const renumbered = renumberChapters(nextBeats);
+    setDraftScript({ ...draftScript, beats: renumbered });
+    setIsVisualDirty(true);
+  };
+
+  const handleUpdateChapterTitle = (beatIdx: number, title: string) => {
+    if (!draftScript) return;
+    const target = draftScript.beats[beatIdx];
+    if (!target?.chapter) return;
+    updateBeatVisualField(beatIdx, {
+      chapter: { ...target.chapter, title },
+    });
+  };
+
+  const handleDeleteBeat = async (beatIdx: number) => {
+    if (!draftScript || draftScript.beats.length <= 1) return;
+    const targetBeat = draftScript.beats[beatIdx];
+    const nextBeats = renumberChapters(
+      draftScript.beats.filter((_, i) => i !== beatIdx)
+    );
+    const nextScript: EpisodeScriptInput = { ...draftScript, beats: nextBeats };
+    setDraftScript(nextScript);
+    setSavingScript(true);
+    playerRef.current?.pause();
+    try {
+      const resp = await fetch(`/api/episodes/${detail.episodeId}/script`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ script: nextScript, forceAllVoices: false }),
+      });
+      if (!resp.ok) {
+        const errJson = await resp.json().catch(() => null);
+        throw new Error(errJson?.detail || (await resp.text()) || `HTTP ${resp.status}`);
+      }
+      await onRefresh();
+      setIsAudioDirty(false);
+      setIsVisualDirty(false);
+      setAutoSaveStatus('saved');
+      showToast(`🗑️ 已刪除「#${beatIdx + 1} ${targetBeat.id}」並重算章節與時間軸`);
+    } catch (err: any) {
+      alert(`刪除分鏡失敗：${err?.message || err}`);
+      await onRefresh();
+    } finally {
+      setSavingScript(false);
+    }
+  };
+
+  const generateNextBeatId = (beats: ScriptBeatInput[]): string => {
+    const used = new Set(beats.map((b) => b.id));
+    let maxNum = beats.length;
+    for (const b of beats) {
+      const m = b.id.match(/beat-(\d+)/i);
+      if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+    }
+    let nextNum = maxNum + 1;
+    let cand = `beat-${String(nextNum).padStart(2, '0')}`;
+    while (used.has(cand)) {
+      nextNum += 1;
+      cand = `beat-${String(nextNum).padStart(2, '0')}`;
+    }
+    return cand;
+  };
+
+  const openInsertModal = (pos: number) => {
+    setInsertAtIndex(pos);
+    setInsertPrompt('');
+    if (insertPreviewUrl) URL.revokeObjectURL(insertPreviewUrl);
+    setInsertFile(null);
+    setInsertPreviewUrl('');
+  };
+
+  const closeInsertModal = () => {
+    if (insertingBeat) return;
+    if (insertPreviewUrl) URL.revokeObjectURL(insertPreviewUrl);
+    setInsertAtIndex(null);
+    setInsertPrompt('');
+    setInsertFile(null);
+    setInsertPreviewUrl('');
+  };
+
+  const attachInsertFile = (file: File | null) => {
+    if (insertPreviewUrl) URL.revokeObjectURL(insertPreviewUrl);
+    if (!file) {
+      setInsertFile(null);
+      setInsertPreviewUrl('');
+      return;
+    }
+    setInsertFile(file);
+    setInsertPreviewUrl(URL.createObjectURL(file));
+  };
+
+  const applyInsertedBeat = (pos: number, newBeat: ScriptBeatInput) => {
+    if (!draftScript) return;
+    audioEditSeqRef.current += 1;
+    const nextBeats = [...draftScript.beats];
+    nextBeats.splice(pos, 0, newBeat);
+    const renumbered = renumberChapters(nextBeats);
+    setDraftScript({ ...draftScript, beats: renumbered });
+    setIsAudioDirty(true);
+    closeInsertModal();
+    showToast(`➕ 已插入新幕（第 ${pos + 1} 幕），微調台詞與畫面後請點擊「儲存並重算語音」`);
+  };
+
+  const handleInsertBlankBeat = async () => {
+    if (!draftScript || insertAtIndex === null) return;
+    const pos = insertAtIndex;
+    const newId = generateNextBeatId(draftScript.beats);
+
+    if (insertFile) {
+      setInsertingBeat(true);
+      try {
+        const fd = new FormData();
+        fd.append('file', insertFile);
+        const r = await fetch(`/api/episodes/${encodeURIComponent(detail.episodeId)}/media`, {
+          method: 'POST',
+          body: fd,
+        });
+        if (!r.ok) throw new Error(await r.text());
+        const data = await r.json();
+        const text = insertPrompt.trim() || '補充說明這張圖片的關鍵重點與細節。';
+        applyInsertedBeat(pos, {
+          id: newId,
+          narration: text,
+          subtitleLines: [text],
+          highlights: [],
+          sfx: 'pop',
+          visual: {
+            type: 'image-spotlight',
+            heading: insertPrompt.trim().slice(0, 18) || '圖片重點解析',
+            imagePath: data.imagePath || '__demo__',
+            zoomScale: 1.5,
+            focuses: [
+              { label: '重點區域', desc: text.slice(0, 28), x: 25, y: 25, width: 40, height: 40 },
+            ],
+          },
+        });
+      } catch (err: any) {
+        alert(`圖片上傳失敗：${err?.message || err}`);
+      } finally {
+        setInsertingBeat(false);
+      }
+      return;
+    }
+
+    const text = insertPrompt.trim() || '這裡是新插入的分鏡台詞，請依需求編輯修改。';
+    applyInsertedBeat(pos, {
+      id: newId,
+      narration: text,
+      subtitleLines: [text],
+      highlights: [],
+      sfx: 'pop',
+      visual: {
+        type: 'tldr-banner',
+        badge: '補充重點',
+        statement: insertPrompt.trim().slice(0, 24) || '重點補充說明',
+        supportingLine: text.slice(0, 40),
+        icon: 'zap',
+      },
+    });
+  };
+
+  const handleInsertBeatWithAi = async () => {
+    if (!draftScript || insertAtIndex === null) return;
+    if (!insertPrompt.trim() && !insertFile) {
+      alert('請輸入想補充的內容一句話，或貼上／上傳一張圖片');
+      return;
+    }
+    const pos = insertAtIndex;
+    const prevBeat = pos > 0 ? draftScript.beats[pos - 1] : null;
+    const nextBeat = pos < draftScript.beats.length ? draftScript.beats[pos] : null;
+    const newId = generateNextBeatId(draftScript.beats);
+
+    setInsertingBeat(true);
+    try {
+      const fd = new FormData();
+      fd.append('prompt', insertPrompt.trim());
+      fd.append('episodeTitle', draftScript.title || detail.episodeId);
+      fd.append('prevNarration', prevBeat?.narration || '');
+      fd.append('nextNarration', nextBeat?.narration || '');
+      fd.append(
+        'usedTypes',
+        JSON.stringify(draftScript.beats.map((b) => b.visual.type))
+      );
+      if (insertFile) {
+        fd.append('files', insertFile);
+      }
+      const r = await fetch(
+        `/api/episodes/${encodeURIComponent(detail.episodeId)}/beats/generate-draft`,
+        { method: 'POST', body: fd }
+      );
+      if (!r.ok) {
+        const errJson = await r.json().catch(() => null);
+        throw new Error(errJson?.detail || (await r.text()) || `HTTP ${r.status}`);
+      }
+      const data = await r.json();
+      const gen = data.beat || {};
+      applyInsertedBeat(pos, {
+        id: newId,
+        narration: gen.narration || insertPrompt.trim() || '補充說明',
+        subtitleLines: gen.subtitleLines || [gen.narration || '補充說明'],
+        highlights: gen.highlights || [],
+        sfx: gen.sfx || 'pop',
+        visual: gen.visual,
+      });
+    } catch (err: any) {
+      alert(`AI 生成新幕失敗：${err?.message || err}`);
+    } finally {
+      setInsertingBeat(false);
     }
   };
 
@@ -410,18 +672,38 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   };
 
   const handleReviseSubmit = async () => {
-    if (!reviseInput.trim()) return;
+    if (!reviseInput.trim() && reviseFiles.length === 0) return;
     setSubmittingRevise(true);
     try {
-      const resp = await fetch(`/api/episodes/${detail.episodeId}/revise`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ instruction: reviseInput, model: reviseModel }),
-      });
+      let resp: Response;
+      if (reviseFiles.length > 0) {
+        const fd = new FormData();
+        fd.append('instruction', reviseInput.trim());
+        fd.append('model', reviseModel);
+        for (const f of reviseFiles) {
+          fd.append('files', f, f.name);
+        }
+        resp = await fetch(`/api/episodes/${detail.episodeId}/revise`, {
+          method: 'POST',
+          body: fd,
+        });
+      } else {
+        resp = await fetch(`/api/episodes/${detail.episodeId}/revise`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ instruction: reviseInput, model: reviseModel }),
+        });
+      }
       if (!resp.ok) throw new Error(await resp.text());
+      const fileCount = reviseFiles.length;
       setReviseInput('');
+      setReviseFiles([]);
       await onRefresh();
-      showToast(`✨ 已派發 ${describeEngine(aiConfig?.provider, aiConfig)} 修改單集，完成後將自動刷新！`);
+      showToast(
+        fileCount > 0
+          ? `✨ 已連同 ${fileCount} 個參考檔案派發 ${describeEngine(aiConfig?.provider, aiConfig)} 修改單集，完成後將自動刷新！`
+          : `✨ 已派發 ${describeEngine(aiConfig?.provider, aiConfig)} 修改單集，完成後將自動刷新！`
+      );
     } catch (err: any) {
       alert(`派發修改失敗：${err?.message || err}`);
     } finally {
@@ -677,19 +959,75 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
           </div>
 
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', fontSize: 12.5 }}>
-            <select
-              className="wb-select"
-              style={{ width: 'auto', padding: '5px 10px', fontSize: 12.5 }}
-              value={draftScript.voice || 'zh-TW-HsiaoChenNeural'}
-              onChange={(e) => {
-                audioEditSeqRef.current += 1;
-                setDraftScript({ ...draftScript, voice: e.target.value });
-                setIsAudioDirty(true);
-              }}
-            >
-              <option value="zh-TW-HsiaoChenNeural">語音：曉臻 HsiaoChen</option>
-              <option value="zh-TW-HsiaoYuNeural">語音：曉雨 HsiaoYu</option>
-            </select>
+            {aiConfig?.ttsProvider === 'innolux_tts' ? (
+              <select
+                className="wb-select"
+                style={{ width: 'auto', padding: '5px 10px', fontSize: 12.5 }}
+                value={
+                  INNOLUX_TTS_VOICES.some(([vId]) => vId === draftScript.voice)
+                    ? draftScript.voice
+                    : aiConfig.innoluxTtsVoice || 'Kore'
+                }
+                onChange={(e) => {
+                  audioEditSeqRef.current += 1;
+                  setDraftScript({ ...draftScript, voice: e.target.value });
+                  setIsAudioDirty(true);
+                }}
+                title="目前使用 INNOLUX 語音引擎，切換聲線後請點擊「儲存並重算語音」"
+              >
+                {INNOLUX_TTS_VOICES.map(([vId, vLabel]) => (
+                  <option key={vId} value={vId}>
+                    INNOLUX 語音：{vLabel}
+                  </option>
+                ))}
+              </select>
+            ) : aiConfig?.ttsProvider === 'openai_tts' ? (
+              <span
+                style={{
+                  padding: '5px 10px',
+                  borderRadius: 8,
+                  background: 'rgba(255,255,255,0.04)',
+                  border: '1px solid var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                  fontSize: 12.5,
+                }}
+                title="請至「工作台全域設定 → 語音合成引擎」修改內網 TTS 聲線"
+              >
+                內網 TTS：{aiConfig.ttsVoice || aiConfig.ttsModel || '預設聲線'}
+              </span>
+            ) : aiConfig?.ttsProvider === 'windows_sapi' ? (
+              <span
+                style={{
+                  padding: '5px 10px',
+                  borderRadius: 8,
+                  background: 'rgba(255,255,255,0.04)',
+                  border: '1px solid var(--border-subtle)',
+                  color: 'var(--text-secondary)',
+                  fontSize: 12.5,
+                }}
+                title="請至「工作台全域設定 → 語音合成引擎」修改 Windows 離線聲線"
+              >
+                離線 TTS：{aiConfig.ttsOfflineVoice || '自動挑選繁中語音'}
+              </span>
+            ) : (
+              <select
+                className="wb-select"
+                style={{ width: 'auto', padding: '5px 10px', fontSize: 12.5 }}
+                value={
+                  draftScript.voice === 'zh-TW-HsiaoYuNeural'
+                    ? 'zh-TW-HsiaoYuNeural'
+                    : 'zh-TW-HsiaoChenNeural'
+                }
+                onChange={(e) => {
+                  audioEditSeqRef.current += 1;
+                  setDraftScript({ ...draftScript, voice: e.target.value });
+                  setIsAudioDirty(true);
+                }}
+              >
+                <option value="zh-TW-HsiaoChenNeural">語音：曉臻 HsiaoChen</option>
+                <option value="zh-TW-HsiaoYuNeural">語音：曉雨 HsiaoYu</option>
+              </select>
+            )}
 
             <label
               style={{
@@ -814,6 +1152,25 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
             paddingRight: 4,
           }}
         >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '2px 0' }}>
+            <div style={{ flex: 1, height: 1, background: 'var(--border-subtle)' }} />
+            <button
+              type="button"
+              className="wb-pill"
+              style={{
+                fontSize: 11.5,
+                padding: '3px 10px',
+                borderStyle: 'dashed',
+                color: 'var(--text-secondary)',
+              }}
+              onClick={() => openInsertModal(0)}
+              title="在最前面插入新的一幕"
+            >
+              <Plus size={12} /> 在此插入新幕
+            </button>
+            <div style={{ flex: 1, height: 1, background: 'var(--border-subtle)' }} />
+          </div>
+
           {draftScript.beats.map((beat, idx) => {
             const compiled = compiledBeatMap.get(beat.id);
             const sec = compiled
@@ -824,17 +1181,18 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
             const isUploadingThis = uploadingAudioBeatId === beat.id;
 
             return (
-              <div
-                key={beat.id}
-                className="wb-card"
-                style={{
-                  padding: '12px 14px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 9,
-                }}
-              >
+              <React.Fragment key={beat.id}>
+                <div
+                  className="wb-card"
+                  style={{
+                    padding: '12px 14px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 9,
+                  }}
+                >
                 {/* 分鏡標頭：點擊編號跳轉播放器，點擊積木膠囊打開 27 種縮圖選單 */}
+                {/* 第一列：分鏡編號、轉場選擇（左）與秒數、刪除按鈕（右） */}
                 <div
                   style={{
                     display: 'flex',
@@ -844,14 +1202,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                     flexWrap: 'wrap',
                   }}
                 >
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 7,
-                      flexWrap: 'wrap',
-                    }}
-                  >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <span
                       onClick={() => {
                         if (compiled && playerRef.current) {
@@ -859,15 +1210,15 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                         }
                       }}
                       style={{
-                        padding: '3px 8px',
-                        borderRadius: 6,
+                        padding: '4px 10px',
+                        borderRadius: 7,
                         background: 'var(--accent-soft)',
                         color: 'var(--accent-bright)',
                         fontWeight: 800,
                         fontSize: 12,
                         display: 'inline-flex',
                         alignItems: 'center',
-                        gap: 4,
+                        gap: 5,
                         cursor: 'pointer',
                       }}
                       title="點擊跳轉播放器至此幕"
@@ -876,7 +1227,6 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                       #{idx + 1} {beat.id}
                     </span>
 
-                    {/* 轉場運鏡選擇下拉選單（預設依分鏡序自動輪替） */}
                     <select
                       className="wb-select"
                       value={beat.transition ?? ''}
@@ -888,9 +1238,9 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                       }}
                       title="切換此幕轉場運鏡（未指定時自動輪替）"
                       style={{
-                        padding: '2px 7px',
-                        fontSize: 11.5,
-                        height: 24,
+                        padding: '3px 8px',
+                        fontSize: 12,
+                        height: 28,
                         width: 'auto',
                       }}
                     >
@@ -902,19 +1252,119 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                       <option value="blur-dissolve">柔焦溶鏡 (blur-dissolve)</option>
                       <option value="none">無微動態 (none)</option>
                     </select>
+                  </div>
 
-                    {/* 單幕積木整體縮放控制（75% ～ 140%，預設 100%） */}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+                    {sec && (
+                      <span
+                        style={{
+                          padding: '2px 8px',
+                          borderRadius: 6,
+                          background: 'rgba(255,255,255,0.05)',
+                          fontSize: 11.5,
+                          color: 'var(--text-secondary)',
+                          fontFamily: 'var(--font-mono)',
+                        }}
+                      >
+                        {sec}s
+                      </span>
+                    )}
+                    {draftScript.beats.length > 1 && (
+                      <button
+                        type="button"
+                        className="wb-btn"
+                        style={{
+                          padding: '3px 9px',
+                          fontSize: 11.5,
+                          height: 26,
+                          color: 'var(--danger)',
+                          borderColor: 'rgba(239, 68, 68, 0.35)',
+                        }}
+                        disabled={savingScript}
+                        onClick={() => handleDeleteBeat(idx)}
+                        title="刪除此幕並自動重算章節與時間軸"
+                      >
+                        <Trash2 size={12} /> 刪除
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* 第二列：視覺積木、AI 重寫與縮放／字體微調列 */}
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    flexWrap: 'wrap',
+                    padding: '6px 10px',
+                    borderRadius: 9,
+                    background: 'rgba(255, 255, 255, 0.028)',
+                    border: '1px solid rgba(255, 255, 255, 0.06)',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (compiled && playerRef.current) {
+                          playerRef.current.seekTo(compiled.startFrame + 35);
+                        }
+                        setPickerBeatIndex(idx);
+                      }}
+                      style={{
+                        padding: '4px 10px',
+                        borderRadius: 7,
+                        background: 'rgba(255, 152, 0, 0.12)',
+                        border: '1px solid var(--border-accent)',
+                        color: 'var(--text-primary)',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        cursor: 'pointer',
+                      }}
+                      title="點擊更換此幕的 2D 動態 UI 積木（共 83 種）"
+                    >
+                      <Palette size={12} style={{ color: 'var(--accent-bright)' }} />
+                      <span>{CATALOG_BY_TYPE[beat.visual.type]?.label || beat.visual.type}</span>
+                      <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10.5, color: 'var(--text-muted)' }}>
+                        ({beat.visual.type})
+                      </span>
+                      <ChevronDown size={12} style={{ color: 'var(--accent-bright)' }} />
+                    </button>
+
+                    <button
+                      type="button"
+                      className="wb-btn"
+                      style={{ padding: '4px 9px', fontSize: 11.5, height: 27 }}
+                      onClick={() => handleAiRewriteBeatVisual(idx)}
+                      disabled={regeneratingBeatId === beat.id}
+                      title="請 AI 依此幕口播台詞重新設計填寫當前積木欄位"
+                    >
+                      {regeneratingBeatId === beat.id ? (
+                        <Loader2 size={11} className="spin" />
+                      ) : (
+                        <Wand2 size={11} style={{ color: 'var(--accent-bright)' }} />
+                      )}
+                      {regeneratingBeatId === beat.id ? '重寫中...' : 'AI 重寫畫面'}
+                    </button>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                     <label
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
-                        gap: 3,
+                        gap: 4,
                         fontSize: 11.5,
                         color: 'var(--text-muted)',
                       }}
                       title="調整此幕積木與文字的整體縮放比例（75% ～ 140%）"
                     >
-                      🔍
+                      <span>🔍 畫面</span>
                       <input
                         type="number"
                         className="wb-input"
@@ -930,9 +1380,9 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                             visualScale: pct === 100 ? undefined : Number((pct / 100).toFixed(2)),
                           });
                         }}
-                        style={{ width: 54, padding: '2px 5px', fontSize: 11.5, height: 24 }}
+                        style={{ width: 78, padding: '2px 8px', fontSize: 12, height: 26, textAlign: 'center' }}
                       />
-                      %
+                      <span>%</span>
                       <datalist id="wb-scale-presets">
                         <option value="85" />
                         <option value="100" />
@@ -942,112 +1392,92 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                       </datalist>
                     </label>
 
-                    {/* 單幕純字體大小倍率（75% ～ 150%，不縮放卡片外框） */}
                     <label
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
-                        gap: 3,
+                        gap: 4,
                         fontSize: 11.5,
                         color: 'var(--text-muted)',
                       }}
-                      title="僅調整此幕積木內的文字字體大小（75% ～ 150%，不縮放卡片外框與圖示）"
+                      title="僅調整此幕積木內的文字字體大小（75% ～ 160%，預設 115%，不縮放卡片外框與圖示）"
                     >
-                      🔤
+                      <span>🔤 字體</span>
                       <input
                         type="number"
                         className="wb-input"
                         list="wb-font-scale-presets"
                         min={75}
-                        max={150}
+                        max={160}
                         step={5}
-                        value={Math.round((beat.fontScale ?? 1) * 100)}
+                        value={Math.round((beat.fontScale ?? 1.15) * 100)}
                         onChange={(e) => {
                           const raw = parseInt(e.target.value, 10);
-                          const pct = Number.isNaN(raw) ? 100 : Math.max(75, Math.min(150, raw));
+                          const pct = Number.isNaN(raw) ? 115 : Math.max(75, Math.min(160, raw));
                           updateBeatVisualField(idx, {
-                            fontScale: pct === 100 ? undefined : Number((pct / 100).toFixed(2)),
+                            fontScale: pct === 115 ? undefined : Number((pct / 100).toFixed(2)),
                           });
                         }}
-                        style={{ width: 54, padding: '2px 5px', fontSize: 11.5, height: 24 }}
+                        style={{ width: 78, padding: '2px 8px', fontSize: 12, height: 26, textAlign: 'center' }}
                       />
-                      %
+                      <span>%</span>
                       <datalist id="wb-font-scale-presets">
-                        <option value="85" />
+                        <option value="95" />
                         <option value="100" />
                         <option value="115" />
                         <option value="125" />
                         <option value="140" />
+                        <option value="155" />
                       </datalist>
                     </label>
-
-                    {/* 可點擊的 UI 視覺積木選擇膠囊 */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (compiled && playerRef.current) {
-                          playerRef.current.seekTo(compiled.startFrame + 35);
-                        }
-                        setPickerBeatIndex(idx);
-                      }}
-                      style={{
-                        padding: '3px 9px',
-                        borderRadius: 6,
-                        background: 'rgba(255, 152, 0, 0.12)',
-                        border: '1px solid var(--border-accent)',
-                        color: 'var(--text-primary)',
-                        fontSize: 12,
-                        fontWeight: 700,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 5,
-                        cursor: 'pointer',
-                      }}
-                      title="點擊更換此幕的 2D 動態 UI 積木（共 81 種）"
-                    >
-                      <Palette size={12} style={{ color: 'var(--accent-bright)' }} />
-                      <span>{CATALOG_BY_TYPE[beat.visual.type]?.label || beat.visual.type}</span>
-                      <span style={{ fontFamily: 'var(--font-mono)', fontSize: 10.5, color: 'var(--text-muted)' }}>
-                        ({beat.visual.type})
-                      </span>
-                      <ChevronDown size={12} style={{ color: 'var(--accent-bright)' }} />
-                    </button>
-
-                    {/* 單幕 AI 畫面重寫按鈕 */}
-                    <button
-                      type="button"
-                      className="wb-btn"
-                      style={{ padding: '2px 8px', fontSize: 11.5 }}
-                      onClick={() => handleAiRewriteBeatVisual(idx)}
-                      disabled={regeneratingBeatId === beat.id}
-                      title="請 AI 依此幕口播台詞重新設計填寫當前積木欄位"
-                    >
-                      {regeneratingBeatId === beat.id ? (
-                        <Loader2 size={11} className="spin" />
-                      ) : (
-                        <Wand2 size={11} style={{ color: 'var(--accent-bright)' }} />
-                      )}
-                      {regeneratingBeatId === beat.id ? '重寫中...' : 'AI 重寫畫面'}
-                    </button>
-
-                    {beat.chapter && (
-                      <span
-                        style={{
-                          padding: '2px 8px',
-                          borderRadius: 6,
-                          background: 'rgba(56, 189, 248, 0.14)',
-                          color: '#7dd3fc',
-                          fontSize: 11.5,
-                        }}
-                      >
-                        章節 {beat.chapter.badgeText}：{beat.chapter.title}
-                      </span>
-                    )}
                   </div>
+                </div>
 
-                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                    {sec ? `${sec}s` : ''}
-                  </span>
+                {/* 第三列：章節開頭勾選與章節標題 */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <label
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      padding: '4px 10px',
+                      borderRadius: 7,
+                      background: beat.chapter ? 'rgba(56, 189, 248, 0.14)' : 'rgba(255,255,255,0.03)',
+                      border: `1px solid ${beat.chapter ? 'rgba(56, 189, 248, 0.45)' : 'var(--border-subtle)'}`,
+                      color: beat.chapter ? '#7dd3fc' : 'var(--text-muted)',
+                      fontSize: 12,
+                      fontWeight: beat.chapter ? 700 : 500,
+                      cursor: 'pointer',
+                      flexShrink: 0,
+                    }}
+                    title="勾選將此幕設為章節開頭，會自動重算全部章節編號並更新進度條分段"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={Boolean(beat.chapter)}
+                      onChange={(e) => handleToggleChapter(idx, e.target.checked)}
+                      style={{ accentColor: '#38bdf8', cursor: 'pointer' }}
+                    />
+                    <span>{beat.chapter ? `章節 ${beat.chapter.badgeText}` : '設為章節開頭'}</span>
+                  </label>
+
+                  {beat.chapter && (
+                    <input
+                      type="text"
+                      className="wb-input"
+                      value={beat.chapter.title}
+                      placeholder="輸入章節標題（將同步顯示於畫面左上角與進度條）"
+                      onChange={(e) => handleUpdateChapterTitle(idx, e.target.value)}
+                      style={{
+                        flex: 1,
+                        minWidth: 180,
+                        padding: '4px 10px',
+                        fontSize: 12,
+                        height: 28,
+                        borderColor: 'rgba(56, 189, 248, 0.35)',
+                      }}
+                    />
+                  )}
                 </div>
 
                 {/* 口播旁白與字幕斷句合一編輯框（按 Enter 換行即為字幕換頁，不影響語音念法） */}
@@ -1112,6 +1542,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                   </summary>
                   <VisualBlockEditor
                     visual={beat.visual}
+                    episodeId={detail.episodeId}
                     onChange={(nextVis) => updateBeatVisualField(idx, { visual: nextVis })}
                   />
                 </details>
@@ -1217,50 +1648,167 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                   </div>
                 </div>
               </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '2px 0' }}>
+                <div style={{ flex: 1, height: 1, background: 'var(--border-subtle)' }} />
+                <button
+                  type="button"
+                  className="wb-pill"
+                  style={{
+                    fontSize: 11.5,
+                    padding: '3px 10px',
+                    borderStyle: 'dashed',
+                    color: 'var(--text-secondary)',
+                  }}
+                  onClick={() => openInsertModal(idx + 1)}
+                  title={`在第 ${idx + 1} 幕後方插入新的一幕`}
+                >
+                  <Plus size={12} /> 在此插入新幕
+                </button>
+                <div style={{ flex: 1, height: 1, background: 'var(--border-subtle)' }} />
+              </div>
+              </React.Fragment>
             );
           })}
         </div>
 
-        {/* 底部固定：AI 自然語言修改單集框 */}
+        {/* 底部固定：AI 自然語言修改單集框（支援附加參考檔案／貼上截圖） */}
         <div
           className="wb-card"
           style={{
             padding: '11px 14px',
             display: 'flex',
+            flexDirection: 'column',
             gap: 8,
-            alignItems: 'center',
             borderColor: 'rgba(255, 167, 38, 0.35)',
           }}
         >
-          <Sparkles size={16} style={{ color: 'var(--accent-bright)', flexShrink: 0 }} />
-          <input
-            className="wb-input"
-            placeholder="對本集下修改指令（如：把第 2 幕換成對比圖、縮短結尾台詞）..."
-            value={reviseInput}
-            onChange={(e) => setReviseInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleReviseSubmit();
-            }}
-            style={{ padding: '8px 11px', fontSize: 13.5 }}
-          />
-          <select
-            className="wb-select"
-            style={{ width: 88, padding: '8px 8px', fontSize: 12.5 }}
-            value={reviseModel}
-            onChange={(e) => setReviseModel(e.target.value as 'flash' | 'pro')}
-          >
-            <option value="flash">Flash</option>
-            <option value="pro">Pro</option>
-          </select>
-          <button
-            className="wb-btn wb-btn-primary"
-            style={{ whiteSpace: 'nowrap', padding: '8px 14px' }}
-            onClick={handleReviseSubmit}
-            disabled={submittingRevise || !reviseInput.trim()}
-          >
-            {submittingRevise ? <Loader2 size={15} className="spin" /> : <Send size={15} />}
-            AI 修改
-          </button>
+          {reviseFiles.length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+              {reviseFiles.map((f, idx) => (
+                <span
+                  key={`${f.name}-${f.size}-${idx}`}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    padding: '3px 8px',
+                    borderRadius: 999,
+                    background: 'rgba(255, 152, 0, 0.14)',
+                    border: '1px solid rgba(255, 180, 90, 0.35)',
+                    color: 'var(--accent-bright)',
+                    fontSize: 11.5,
+                    fontWeight: 600,
+                    maxWidth: 220,
+                  }}
+                  title={f.name}
+                >
+                  <Paperclip size={11} style={{ flexShrink: 0 }} />
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {f.name}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setReviseFiles((prev) => prev.filter((_, i) => i !== idx))}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'inherit',
+                      cursor: 'pointer',
+                      padding: 0,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                    }}
+                    title="移除此檔案"
+                  >
+                    <X size={12} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <Sparkles size={16} style={{ color: 'var(--accent-bright)', flexShrink: 0 }} />
+            <input
+              ref={reviseFileInputRef}
+              type="file"
+              multiple
+              accept=".pdf,.docx,.pptx,.html,.htm,.md,.txt,.json,.csv,.png,.jpg,.jpeg,.webp,.gif,.bmp,.svg"
+              style={{ display: 'none' }}
+              onChange={(e) => {
+                const picked = Array.from(e.target.files || []);
+                if (picked.length > 0) {
+                  setReviseFiles((prev) => [...prev, ...picked]);
+                }
+                e.target.value = '';
+              }}
+            />
+            <button
+              type="button"
+              className="wb-btn"
+              style={{
+                padding: '8px 10px',
+                flexShrink: 0,
+                borderColor: reviseFiles.length > 0 ? 'var(--border-accent)' : undefined,
+                color: reviseFiles.length > 0 ? 'var(--accent-bright)' : undefined,
+              }}
+              onClick={() => reviseFileInputRef.current?.click()}
+              disabled={submittingRevise}
+              title="附加參考檔案（支援 HTML / PPTX / DOCX / PDF / 圖片 / 文字，亦可在輸入框 Ctrl+V 貼上截圖）"
+            >
+              <Paperclip size={15} />
+              {reviseFiles.length > 0 && (
+                <span style={{ fontSize: 11.5, fontWeight: 700 }}>{reviseFiles.length}</span>
+              )}
+            </button>
+            <input
+              className="wb-input"
+              placeholder="對本集下修改指令，或點左側 📎 上傳檔案／Ctrl+V 貼圖來新增畫面..."
+              value={reviseInput}
+              onChange={(e) => setReviseInput(e.target.value)}
+              onPaste={(e) => {
+                const items = Array.from(e.clipboardData?.items || []);
+                const pastedImgs: File[] = [];
+                for (const item of items) {
+                  if (item.type.startsWith('image/')) {
+                    const blob = item.getAsFile();
+                    if (blob) {
+                      const ext = item.type.split('/')[1]?.replace('jpeg', 'jpg') || 'png';
+                      pastedImgs.push(
+                        new File([blob], `clipboard-${Date.now()}.${ext}`, { type: item.type })
+                      );
+                    }
+                  }
+                }
+                if (pastedImgs.length > 0) {
+                  e.preventDefault();
+                  setReviseFiles((prev) => [...prev, ...pastedImgs]);
+                }
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleReviseSubmit();
+              }}
+              style={{ padding: '8px 11px', fontSize: 13.5 }}
+            />
+            <select
+              className="wb-select"
+              style={{ width: 88, padding: '8px 8px', fontSize: 12.5 }}
+              value={reviseModel}
+              onChange={(e) => setReviseModel(e.target.value as 'flash' | 'pro')}
+            >
+              <option value="flash">Flash</option>
+              <option value="pro">Pro</option>
+            </select>
+            <button
+              className="wb-btn wb-btn-primary"
+              style={{ whiteSpace: 'nowrap', padding: '8px 14px' }}
+              onClick={handleReviseSubmit}
+              disabled={submittingRevise || (!reviseInput.trim() && reviseFiles.length === 0)}
+            >
+              {submittingRevise ? <Loader2 size={15} className="spin" /> : <Send size={15} />}
+              AI 修改
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1597,6 +2145,137 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
           onSelect={(newType) => handleSelectVisualType(pickerBeatIndex, newType)}
           onClose={() => setPickerBeatIndex(null)}
         />
+      )}
+
+      {/* 插入新幕彈窗（支援文字描述／貼圖上傳，AI 自動生成或快速插入空白幕） */}
+      {insertAtIndex !== null && (
+        <div className="wb-modal-backdrop" onClick={closeInsertModal}>
+          <div
+            className="wb-modal"
+            style={{ width: 'min(540px, 94vw)' }}
+            onClick={(e) => e.stopPropagation()}
+            onPaste={(e) => {
+              const items = Array.from(e.clipboardData?.items || []);
+              const imgItem = items.find((it) => it.type.startsWith('image/'));
+              if (imgItem) {
+                const f = imgItem.getAsFile();
+                if (f) {
+                  e.preventDefault();
+                  attachInsertFile(
+                    new File([f], `insert-${Date.now()}.png`, { type: f.type || 'image/png' })
+                  );
+                }
+              }
+            }}
+          >
+            <div
+              style={{
+                padding: '14px 18px',
+                borderBottom: '1px solid var(--border-subtle)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+              }}
+            >
+              <div style={{ fontWeight: 800, fontSize: 15 }}>
+                ➕ 插入新幕（第 {insertAtIndex + 1} 幕位置）
+              </div>
+              <button className="wb-btn" onClick={closeInsertModal} disabled={insertingBeat}>
+                <X size={15} />
+              </button>
+            </div>
+
+            <div style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                輸入這幕想講的一句話或重點，也可直接 <strong>Ctrl+V 貼上截圖</strong> 或上傳圖片，交由 AI 銜接前後文生成旁白與動畫畫面。
+              </div>
+
+              <textarea
+                className="wb-textarea"
+                rows={3}
+                autoFocus
+                placeholder="例如：這張架構圖說明資料如何從機台即時傳送到異常預警中心..."
+                value={insertPrompt}
+                onChange={(e) => setInsertPrompt(e.target.value)}
+                disabled={insertingBeat}
+              />
+
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                <label className="wb-btn" style={{ padding: '5px 11px', fontSize: 12, cursor: 'pointer' }}>
+                  <ImageIcon size={13} />
+                  {insertFile ? '更換圖片' : '上傳圖片（或直接 Ctrl+V 貼圖）'}
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif,image/bmp"
+                    style={{ display: 'none' }}
+                    onChange={(e) => attachInsertFile(e.target.files?.[0] || null)}
+                    disabled={insertingBeat}
+                  />
+                </label>
+                {insertFile && (
+                  <button
+                    type="button"
+                    className="wb-pill"
+                    style={{ color: 'var(--danger)' }}
+                    onClick={() => attachInsertFile(null)}
+                    disabled={insertingBeat}
+                  >
+                    <X size={11} /> 移除圖片 ({insertFile.name})
+                  </button>
+                )}
+              </div>
+
+              {insertPreviewUrl && (
+                <div
+                  style={{
+                    borderRadius: 8,
+                    overflow: 'hidden',
+                    border: '1px solid var(--border-subtle)',
+                    maxHeight: 180,
+                    background: '#090d16',
+                    display: 'flex',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <img
+                    src={insertPreviewUrl}
+                    alt="預覽圖片"
+                    style={{ maxWidth: '100%', maxHeight: 180, objectFit: 'contain' }}
+                  />
+                </div>
+              )}
+
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'flex-end',
+                  gap: 8,
+                  paddingTop: 6,
+                  borderTop: '1px solid var(--border-subtle)',
+                }}
+              >
+                <button
+                  type="button"
+                  className="wb-btn"
+                  onClick={handleInsertBlankBeat}
+                  disabled={insertingBeat}
+                >
+                  插入空白幕（免等待）
+                </button>
+                <button
+                  type="button"
+                  className="wb-btn wb-btn-primary"
+                  onClick={handleInsertBeatWithAi}
+                  disabled={insertingBeat || (!insertPrompt.trim() && !insertFile)}
+                >
+                  {insertingBeat ? <Loader2 size={14} className="spin" /> : <Sparkles size={14} />}
+                  {insertingBeat ? 'AI 生成中...' : 'AI 生成並插入'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

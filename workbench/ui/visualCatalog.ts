@@ -14,7 +14,7 @@ export type BlockCategoryKey =
   | 'custom';
 
 export const BLOCK_CATEGORIES: Array<{ key: BlockCategoryKey; label: string }> = [
-  { key: 'all', label: '全部 (81)' },
+  { key: 'all', label: '全部 (83)' },
   { key: 'intro', label: '🌟 開場破題' },
   { key: 'compare', label: '⚖️ 對比決策' },
   { key: 'flow', label: '🔄 流程看板' },
@@ -1398,7 +1398,43 @@ export const VISUAL_CATALOG: VisualCatalogItem[] = [
       ],
     },
   },
-  // === 第 81 個：自由繪圖逃生門 ===
+  // === 原圖多模態動畫解說積木 ===
+  {
+    type: 'image-spotlight',
+    label: '原圖聚光燈縮放標註',
+    category: 'mockup',
+    desc: '將原圖放進舞台，依序對焦指定區域進行平滑放大平移、聚光燈高亮與標籤解說',
+    sampleVisual: {
+      type: 'image-spotlight',
+      heading: '系統架構圖重點放大解說',
+      imagePath: '__demo__',
+      caption: '支援上傳截圖並框選多個局部重點依序運鏡',
+      zoomScale: 1.5,
+      focuses: [
+        { label: '核心引擎', desc: '接收多模態輸入並定位重點座標', x: 38, y: 24, width: 24, height: 48 },
+        { label: '動態輸出', desc: '自動產生平滑運鏡與聚光燈遮罩', x: 69, y: 28, width: 22, height: 40 },
+      ],
+    },
+  },
+  {
+    type: 'image-split',
+    label: '原圖＋重點圖文並列',
+    category: 'mockup',
+    desc: '左側（或右側）展示原圖或文件截圖，另一側搭配條列重點卡逐條登場',
+    sampleVisual: {
+      type: 'image-split',
+      heading: '實機畫面與核心重點',
+      imagePath: '__demo__',
+      imageCaption: '原始截圖展示',
+      badge: 'SCREENSHOT',
+      layout: 'left',
+      points: [
+        { title: '原圖完整保留', desc: '直接呈現架構圖、報表或操作介面原貌', icon: 'image', highlight: true },
+        { title: '重點條列解析', desc: '搭配旁白節奏逐張彈出核心說明卡片', icon: 'check' },
+      ],
+    },
+  },
+  // === 自由繪圖逃生門 ===
   {
     type: 'custom-svg',
     label: '自由繪圖分層 SVG 圖卡',
@@ -2461,6 +2497,37 @@ export function convertVisualBlock(
           title: x.title,
           message: x.desc || narration.slice(0, 28),
           timestamp: `00:0${i + 1}`,
+        })),
+      };
+    case 'image-spotlight':
+      return {
+        type: 'image-spotlight',
+        heading: title,
+        imagePath: '__demo__',
+        caption: sub || narration.slice(0, 36),
+        zoomScale: 1.45,
+        focuses: extractedItems.slice(0, 2).map((x, i) => ({
+          label: x.title.slice(0, 14),
+          desc: x.desc || narration.slice(0, 28),
+          x: i === 0 ? 15 : 55,
+          y: 25,
+          width: 30,
+          height: 45,
+        })),
+      };
+    case 'image-split':
+      return {
+        type: 'image-split',
+        heading: title,
+        imagePath: '__demo__',
+        imageCaption: sub || '',
+        badge: 'IMAGE',
+        layout: 'left',
+        points: extractedItems.slice(0, 3).map((x, i) => ({
+          title: x.title,
+          desc: x.desc || narration.slice(0, 30),
+          icon: i === 0 ? 'image' : 'check',
+          highlight: i === 0,
         })),
       };
     case 'custom-svg': {

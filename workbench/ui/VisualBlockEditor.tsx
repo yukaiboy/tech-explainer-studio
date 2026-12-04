@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Code2, FormInput, Plus, Trash2 } from 'lucide-react';
 import { VisualBlockSpec } from '../../src/types/episode';
 import { ICON_OPTIONS } from './visualCatalog';
+import { ImageAnnotationEditor } from './ImageAnnotationEditor';
 
 const FIELD_LABELS: Record<string, string> = {
   headline: '主標題',
@@ -272,6 +273,12 @@ const FIELD_LABELS: Record<string, string> = {
   viewBox: 'SVG 安全視窗 (預設 0 0 1600 760)',
   svgLayers: '分層 SVG 圖元字串清單',
   motion: '進場動畫模式',
+  imagePath: '圖片檔案路徑 (media/...)',
+  imageCaption: '圖片下方圖說',
+  caption: '圖片說明',
+  zoomScale: '聚光燈放大倍率 (1.0~2.4)',
+  focuses: '聚光燈焦點區域清單',
+  layout: '圖片位置',
   overlapDesc: '中央交集補充說明',
   rootTitle: '頂層根節點標題',
   rootSub: '頂層英文副標',
@@ -329,6 +336,10 @@ const ENUM_OPTIONS: Record<string, Array<{ value: string; label: string }>> = {
     { value: 'FK', label: '🔗 FK 外鍵' },
     { value: 'NONE', label: '一般欄位' },
   ],
+  layout: [
+    { value: 'left', label: '◀️ 左圖右文 (left)' },
+    { value: 'right', label: '▶️ 左文右圖 (right)' },
+  ],
 };
 
 function createDefaultArrayItem(sample: Record<string, any> | undefined): Record<string, any> {
@@ -346,11 +357,13 @@ function createDefaultArrayItem(sample: Record<string, any> | undefined): Record
 
 interface VisualBlockEditorProps {
   visual: VisualBlockSpec;
+  episodeId?: string;
   onChange: (nextVisual: VisualBlockSpec) => void;
 }
 
 export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
   visual,
+  episodeId,
   onChange,
 }) => {
   const [mode, setMode] = useState<'form' | 'json'>('form');
@@ -636,6 +649,19 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {(visual.type === 'image-spotlight' || visual.type === 'image-split') && (
+            <ImageAnnotationEditor
+              episodeId={episodeId}
+              imagePath={visual.imagePath}
+              onChangeImagePath={(nextPath) => setField('imagePath', nextPath)}
+              focuses={visual.type === 'image-spotlight' ? visual.focuses : undefined}
+              onChangeFocuses={
+                visual.type === 'image-spotlight'
+                  ? (nextFocuses) => setField('focuses', nextFocuses)
+                  : undefined
+              }
+            />
+          )}
           {Object.entries(anyVis).map(([key, val]) => {
             if (key === 'type') return null;
 

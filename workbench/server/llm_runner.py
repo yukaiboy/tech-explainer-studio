@@ -137,13 +137,32 @@ SEMANTIC_SIBLINGS: dict[str, list[str]] = {
     **EXTRA_SEMANTIC_SIBLINGS,
 }
 
+INNOLUX_PROXY_BASE = "http://innoai.cminl.oa/agency/proxy"
+
+INNOLUX_LLM_MODELS: list[dict[str, str]] = [
+    {"platform": "google", "name": "gemini-3.1-pro-preview", "label": "gemini-3.1-pro-preview"},
+    {"platform": "google", "name": "gemini-3-flash-preview", "label": "gemini-3-flash-preview"},
+    {"platform": "google", "name": "gemini-3.5-flash-lite", "label": "gemini-3.5-flash-lite"},
+    {"platform": "google", "name": "gemini-3.8-flash", "label": "gemini-3.8-flash"},
+    {"platform": "google", "name": "gemini-3.1-flash-lite", "label": "gemini-3.1-flash-lite"},
+    {"platform": "azure", "name": "gpt-5.4-mini", "label": "gpt-5.4-mini"},
+    {"platform": "azure", "name": "gpt-6-luna", "label": "gpt-6-luna"},
+    {"platform": "azure", "name": "gpt-5.1", "label": "Azure gpt-5.1"},
+    {"platform": "azure", "name": "gpt-5-mini", "label": "Azure gpt-5-mini"},
+    {"platform": "azure", "name": "gpt-5.4-nano", "label": "gpt-5.4-nano"},
+]
+
+INNOLUX_MODEL_PLATFORM: dict[str, str] = {
+    m["name"]: m["platform"] for m in INNOLUX_LLM_MODELS
+}
+
 DEFAULT_AI_CONFIG: dict[str, Any] = {
     "provider": "antigravity",
     "localBaseUrl": "http://127.0.0.1:11434/v1",
     "localModel": "qwen2.5:14b",
     "localApiKey": "ollama",
-    "geminiApiKey": "",
-    "geminiModel": "gemini-2.5-flash",
+    "innoluxApiKey": "",
+    "innoluxModel": "gemini-3-flash-preview",
     "openaiBaseUrl": "https://api.openai.com/v1",
     "openaiApiKey": "",
     "openaiModel": "gpt-4o-mini",
@@ -152,6 +171,9 @@ DEFAULT_AI_CONFIG: dict[str, Any] = {
     "ttsApiKey": "",
     "ttsModel": "kokoro",
     "ttsVoice": "zf_xiaoxiao",
+    "innoluxTtsEndpoint": "http://innoai.cminl.oa/agency/proxy/google/v1beta/models/gemini-3.1-flash-tts-preview:generateContent",
+    "innoluxTtsApiKey": "",
+    "innoluxTtsVoice": "Kore",
     "ttsOfflineVoice": "",
     "ttsFallbackOffline": "true",
     "defaultChannelName": "YuKai AI影片",
@@ -230,7 +252,7 @@ SCRIPT_SYSTEM_INSTRUCTION = f"""你是台灣頂尖的 2D 動態圖解科技解�
 2. **第 1 幕（開場破題鐵律）**：必須開門見山說清楚「這個主題／工具／架構是什麼」以及「它能做到什麼核心能力或解決什麼問題」，讓觀眾 5 秒內抓到重點，嚴禁一開始就跳進細碎實作。
 3. **最後一幕（總結與感謝收看鐵律）**：禁止講完最後一個技術細節就突然結束！最後一幕必須整理本集核心總結，並以自然親切的道別收尾（例如「以上就是今天的重點解析，感謝收看，我們下次見！」），視覺優先選用 `key-takeaways`、`tldr-banner` 或 `quote-callout`，`sfx` 設為 `chime`。
 4. 每個分鏡（Beat）的 `narration` 口播台詞長度請依節奏混搭短衝擊（12～20 字）與深度講解（32～52 字），節奏明快有起伏。
-5. `subtitleLines` 必須是 `narration` 的逐字原文切分（不可濃縮、不可改寫、不可省略任何字）：所有行依序串接後須與 `narration` 文字相同，只允許換行與保留標點。建議切為 2 行、每行約 22 字內。並在 `highlights` 挑選 2～3 個關鍵詞。
+5. **單行字幕與標點鐵律**：`subtitleLines` 必須是 `narration` 的逐字原文切分（不可濃縮、不可改寫、不可省略任何字），且**每一條都應落在「自然單行」長度（約 18～28 個中文字，中英混排視覺寬度不超過 29 個全形字）**——既不要過長折行到第二行，也不要切得太碎（避免出現少於 10 字的孤兒短句）。另 **`narration` 與 `subtitleLines` 嚴禁使用分號（`；` 或 `;`）**，一律改用逗號（`，`）或句號（`。`）斷句。並在 `highlights` 挑選 2～3 個關鍵詞。
 6. **【嚴格不重複鐵律】**：同一支影片（80 幕以內）中，**每一幕都必須使用不同的 `visual.type`，每種積木最多只能出現 1 次，絕對禁止重複！**
 7. `icon` 欄位只能從以下清單挑選：`star`, `wrench`, `shield`, `terminal`, `folder`, `cpu`, `zap`, `globe`, `smartphone`, `laptop`, `alert`, `check`, `x`, `bot`, `layers`, `lock`, `unlock`, `code`, `git`, `thumbs-up`, `help`, `file`, `image`, `wand`, `type`。
 8. `sfx` 只能是：`whoosh`（章節開頭）、`pop`（一般登場）、`click`（切換）、`chime`（結尾總結）。
@@ -270,10 +292,16 @@ def load_ai_config(project_root: str) -> dict[str, Any]:
                     data.update(saved)
         except Exception:
             pass
-    if not data.get("geminiApiKey") and os.environ.get("GEMINI_API_KEY"):
-        data["geminiApiKey"] = os.environ["GEMINI_API_KEY"]
+    if data.get("provider") == "gemini":
+        data["provider"] = "innolux"
+    if not data.get("innoluxApiKey") and os.environ.get("INNOLUX_API_KEY"):
+        data["innoluxApiKey"] = os.environ["INNOLUX_API_KEY"]
+    if not data.get("innoluxModel") or data["innoluxModel"] not in INNOLUX_MODEL_PLATFORM:
+        data["innoluxModel"] = "gemini-3-flash-preview"
     if not data.get("openaiApiKey") and os.environ.get("OPENAI_API_KEY"):
         data["openaiApiKey"] = os.environ["OPENAI_API_KEY"]
+    if not data.get("innoluxTtsApiKey") and os.environ.get("INNOLUX_TTS_API_KEY"):
+        data["innoluxTtsApiKey"] = os.environ["INNOLUX_TTS_API_KEY"]
     return data
 
 
@@ -1522,18 +1550,22 @@ def extract_and_sanitize_script(
     if not isinstance(raw_beats, list) or len(raw_beats) == 0:
         raise ValueError("AI 回傳的劇本缺少 beats 分鏡陣列")
 
+    from scripts.build_audio import resolve_subtitle_lines, sanitize_no_semicolon
+
     sanitized_beats: list[dict[str, Any]] = []
     for idx, b in enumerate(raw_beats, start=1):
         if not isinstance(b, dict):
             continue
-        narration = str(b.get("narration") or "").strip()
+        narration = sanitize_no_semicolon(str(b.get("narration") or "").strip())
         if not narration:
             continue
         sub_lines = b.get("subtitleLines")
-        if isinstance(sub_lines, list) and any(str(x).strip() for x in sub_lines):
-            clean_subs = [str(x).strip() for x in sub_lines if str(x).strip()][:3]
-        else:
-            clean_subs = _split_subtitles_fallback(narration)
+        raw_subs = (
+            [str(x).strip() for x in sub_lines if str(x).strip()]
+            if isinstance(sub_lines, list)
+            else None
+        )
+        clean_subs = resolve_subtitle_lines(narration, raw_subs)
 
         hl = b.get("highlights")
         clean_hl = (
@@ -1565,7 +1597,7 @@ def extract_and_sanitize_script(
         if isinstance(chap, dict) and chap.get("title"):
             chap_out: dict[str, Any] = {
                 "badgeText": str(chap.get("badgeText") or str(idx))[:4],
-                "title": str(chap.get("title"))[:20],
+                "title": str(chap.get("title")).strip()[:48],
             }
             c_pat = str(chap.get("bgPattern") or "").strip().lower()
             if c_pat in VALID_PATTERNS:
@@ -1619,47 +1651,120 @@ async def list_local_models(base_url: str, api_key: str = "") -> list[str]:
     return []
 
 
-async def _call_gemini_rest(
+def _resolve_innolux_platform(model: str) -> str:
+    clean = (model or "").strip()
+    if clean in INNOLUX_MODEL_PLATFORM:
+        return INNOLUX_MODEL_PLATFORM[clean]
+    if clean.lower().startswith("gemini"):
+        return "google"
+    return "azure"
+
+
+async def _call_innolux_llm(
     api_key: str,
     model: str,
     user_prompt: str,
     system_prompt: str = SCRIPT_SYSTEM_INSTRUCTION,
     multimodal_paths: list[str] | None = None,
 ) -> str:
-    if not api_key:
-        raise ValueError("尚未填寫 Gemini API Key")
-    clean_model = model.strip() or "gemini-2.5-flash"
-    if clean_model.startswith("models/"):
-        clean_model = clean_model[len("models/") :]
+    key = (api_key or "").strip()
+    if not key:
+        raise ValueError("尚未填寫 INNOLUX API Key")
+    clean_model = (model or "gemini-3-flash-preview").strip() or "gemini-3-flash-preview"
+    platform = _resolve_innolux_platform(clean_model)
 
-    parts: list[dict[str, Any]] = []
+    if platform == "google":
+        parts: list[dict[str, Any]] = []
+        for p in multimodal_paths or []:
+            if not os.path.exists(p) or os.path.getsize(p) > 15 * 1024 * 1024:
+                continue
+            mime, _ = mimetypes.guess_type(p)
+            if mime and (mime.startswith("image/") or mime == "application/pdf"):
+                with open(p, "rb") as f:
+                    b64 = base64.b64encode(f.read()).decode("ascii")
+                parts.append({"inlineData": {"mimeType": mime, "data": b64}})
+
+        parts.append({"text": user_prompt})
+        url = f"{INNOLUX_PROXY_BASE}/google/v1beta/models/{clean_model}:generateContent"
+        headers = {
+            "Content-Type": "application/json",
+            "X-API-KEY": key,
+        }
+        payload = {
+            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "contents": [{"role": "user", "parts": parts}],
+            "generationConfig": {"temperature": 0.45, "responseMimeType": "application/json"},
+        }
+
+        async with httpx.AsyncClient(timeout=240.0) as client:
+            resp = await client.post(url, headers=headers, json=payload)
+            if resp.status_code >= 400:
+                raise RuntimeError(
+                    f"INNOLUX API (Google / {clean_model}) 錯誤 ({resp.status_code}): {resp.text[:300]}"
+                )
+            data = resp.json()
+            candidates = data.get("candidates") or []
+            if not candidates:
+                raise RuntimeError("INNOLUX API (Google) 未回傳候選內容")
+            c_parts = (candidates[0].get("content") or {}).get("parts") or []
+            return "\n".join(p.get("text", "") for p in c_parts if "text" in p)
+
+    # Azure 平台模型走 /azure/platform/chat/completions（OpenAI 相容格式）
+    url = f"{INNOLUX_PROXY_BASE}/azure/platform/chat/completions"
+    headers = {
+        "Content-Type": "application/json",
+        "X-API-KEY": key,
+        "Authorization": f"Bearer {key}",
+    }
+    image_blocks: list[dict[str, Any]] = []
     for p in multimodal_paths or []:
-        if not os.path.exists(p) or os.path.getsize(p) > 15 * 1024 * 1024:
+        if not os.path.exists(p) or os.path.getsize(p) > 10 * 1024 * 1024:
             continue
         mime, _ = mimetypes.guess_type(p)
-        if mime and (mime.startswith("image/") or mime == "application/pdf"):
+        if mime and mime.startswith("image/"):
             with open(p, "rb") as f:
                 b64 = base64.b64encode(f.read()).decode("ascii")
-            parts.append({"inlineData": {"mimeType": mime, "data": b64}})
+            image_blocks.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}})
 
-    parts.append({"text": user_prompt})
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{clean_model}:generateContent"
-    payload = {
-        "systemInstruction": {"parts": [{"text": system_prompt}]},
-        "contents": [{"role": "user", "parts": parts}],
-        "generationConfig": {"temperature": 0.45, "responseMimeType": "application/json"},
-    }
+    attempts: list[dict[str, Any]] = []
+    if image_blocks:
+        attempts.append({
+            "model": clean_model,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": [*image_blocks, {"type": "text", "text": user_prompt}]},
+            ],
+        })
+    attempts.append({
+        "model": clean_model,
+        "response_format": {"type": "json_object"},
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+    })
+    attempts.append({
+        "model": clean_model,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+    })
 
-    async with httpx.AsyncClient(timeout=240.0) as client:
-        resp = await client.post(url, params={"key": api_key}, json=payload)
-        if resp.status_code >= 400:
-            raise RuntimeError(f"Gemini API 錯誤 ({resp.status_code}): {resp.text[:300]}")
-        data = resp.json()
-        candidates = data.get("candidates") or []
-        if not candidates:
-            raise RuntimeError("Gemini 未回傳候選內容")
-        c_parts = (candidates[0].get("content") or {}).get("parts") or []
-        return "\n".join(p.get("text", "") for p in c_parts if "text" in p)
+    last_err = ""
+    async with httpx.AsyncClient(timeout=360.0) as client:
+        for payload in attempts:
+            try:
+                resp = await client.post(url, headers=headers, json=payload)
+                if resp.status_code >= 400:
+                    last_err = f"HTTP {resp.status_code}: {resp.text[:280]}"
+                    continue
+                msg = ((resp.json().get("choices") or [{}])[0].get("message") or {}).get("content", "")
+                if isinstance(msg, str) and msg.strip():
+                    return msg
+            except Exception as exc:
+                last_err = str(exc)
+    raise RuntimeError(f"INNOLUX API (Azure / {clean_model}) 呼叫失敗: {last_err}")
 
 
 async def _call_openai_compatible(
@@ -1752,10 +1857,11 @@ PASS1_PLANNER_INSTRUCTION = f"""你是台灣頂尖的 2D 動態圖解科技解�
    - 最後一幕必須是完整的結尾收斂幕：口播先用 1～2 句濃縮本集關鍵重點或行動建議，**並明確加上自然收尾致謝詞（例如：「以上就是今天的完整解析，感謝收看，我們下次見！」）**。
    - 最後一幕視覺優先選用 `key-takeaways`（編號重點回顧）、`tldr-banner`（一句話超濃縮橫幅）或 `quote-callout`（核心金句收斂），且 `sfx` 必須設為 `"chime"`。
 4. **刻意製造快慢節奏落差**：混合「短衝擊分鏡（10～18 字，約 3～4 秒）」與「深度圖解分鏡（38～52 字，約 9～12 秒）」，打破均勻節拍器感。
-5. `subtitleLines` 必須是 `narration` 的逐字原文切分（不可刪減改寫），並在 `highlights` 挑選 2～3 個關鍵詞。
+5. **單行字幕與禁用分號鐵律**：`subtitleLines` 必須是 `narration` 的逐字原文切分（不可刪減改寫），**每條請落在自然單行長度（約 18～28 個中文字，中英混排不超過 29 個全形寬度）**，既不折行到第二行，也不切出少於 10 字的零碎短行；且 **`narration` 與 `subtitleLines` 嚴禁出現分號（`；` 或 `;`）**，請改用逗號（`，`）或句號（`。`）斷句。並在 `highlights` 挑選 2～3 個關鍵詞。
 6. **禁止連續同質排版**：不得連續兩幕使用同類型的對稱多格卡片（例如 `feature-grid` 接 `three-tier-cards`）；兩段高資訊密度圖表之間，建議穿插一幕大字留白型積木（`tldr-banner`、`quote-callout`、`chapter-spotlight`、`split-headline`、`kinetic-word-stack`）。
 7. **單集嚴格不重複**：80 幕以內每一幕必須選擇不同的 `visualType`。`custom-svg` 僅在無合適標準積木或使用者明確要求原創插畫時才選用。
-8. 可為每幕選擇合適的 `transition`（`fade`、`zoom-in`、`slide-left`、`slide-up`、`blur-dissolve`，相鄰兩幕不可相同）與章節 `bgPattern`（`grid`、`dots`、`diagonal`、`plain`）。
+8. **原圖直接動畫解說**：若來源素材中包含「可直接置入影片的圖片素材路徑（`media/...`）」，請視需要使用 `image-spotlight`（對圖片指定 `x/y/width/height` 百分比區域做平滑縮放聚光燈標註，支援單幕多焦點依序運鏡）或 `image-split`（原圖＋重點圖文並列），並將 `imagePath` 精準填入對應的 `media/...` 路徑。
+9. 可為每幕選擇合適的 `transition`（`fade`、`zoom-in`、`slide-left`、`slide-up`、`blur-dissolve`，相鄰兩幕不可相同）與章節 `bgPattern`（`grid`、`dots`、`diagonal`、`plain`）。
 
 【Pass 1 輸出 JSON 結構】
 {{
@@ -1799,10 +1905,10 @@ async def _call_provider(
     multimodal_paths: list[str] | None = None,
 ) -> str:
     provider = ai_cfg.get("provider", "local")
-    if provider == "gemini":
-        return await _call_gemini_rest(
-            api_key=ai_cfg.get("geminiApiKey", ""),
-            model=ai_cfg.get("geminiModel", "gemini-2.5-flash"),
+    if provider in ("innolux", "gemini"):
+        return await _call_innolux_llm(
+            api_key=ai_cfg.get("innoluxApiKey", ""),
+            model=ai_cfg.get("innoluxModel", "gemini-3-flash-preview"),
             user_prompt=user_prompt,
             system_prompt=system_prompt,
             multimodal_paths=multimodal_paths,
@@ -1891,6 +1997,8 @@ async def revise_script_direct(
     ai_cfg: dict[str, Any],
     current_script: dict[str, Any],
     instruction: str,
+    attachment_markdown: str = "",
+    multimodal_paths: list[str] | None = None,
 ) -> dict[str, Any]:
     episode_id = current_script["episodeId"]
     voice = current_script.get("voice", "zh-TW-HsiaoChenNeural")
@@ -1914,24 +2022,172 @@ async def revise_script_direct(
                     focus_types.append(sib)
     if "svg" in instruction.lower() or "手繪" in instruction or "原創" in instruction:
         focus_types.append("custom-svg")
+    has_media_images = bool(multimodal_paths) or ("media/" in attachment_markdown)
+    if has_media_images:
+        focus_types.extend(["image-spotlight", "image-split"])
+
+    media_hint = (
+        "\n⚠️ 本次附帶原圖素材，請優先為新圖片新增或更新分鏡，並使用 `image-spotlight`（對圖片重點區域標註 `x/y/width/height` 百分比座標進行縮放聚光燈動畫）或 `image-split`（原圖與重點圖文並列），`imagePath` 請務必填入下方提供的 `media/...` 路徑。"
+        if has_media_images
+        else ""
+    )
 
     subset_sys = (
         "你是台灣頂尖的 2D 動態圖解科技解說影片導演與編劇。\n"
-        "請依據使用者的修改指令調整劇本，輸出純 JSON 物件（全程繁體中文台灣用語，保留未被要求改動的分鏡，同一集內 visual.type 不可重複）。\n\n"
+        "請依據使用者的修改指令調整劇本，輸出純 JSON 物件（全程繁體中文台灣用語，保留未被要求改動的分鏡，同一集內 visual.type 不可重複；每條 subtitleLines 控制在自然單行 18～28 字內，不折行也不切出過碎短句，且 narration／subtitleLines 嚴禁使用分號 ； 或 ;）。"
+        f"{media_hint}\n\n"
         f"{build_subset_schema_catalog(focus_types, VISUAL_SPECS_CATALOG)}"
+    )
+    attachment_block = (
+        f"\n\n【本次附加的新參考檔案內容（請結合以下內容與圖片新增或修改對應畫面）】：\n{attachment_markdown.strip()[:12000]}"
+        if attachment_markdown.strip()
+        else ""
     )
     user_prompt = (
         f"以下是單集 `{episode_id}` 目前的完整劇本 JSON：\n"
         f"```json\n{json.dumps(current_script, ensure_ascii=False, indent=2)}\n```\n\n"
-        f"【使用者的修改指令】：\n{instruction.strip()}\n\n"
+        f"【使用者的修改指令】：\n{instruction.strip()}{attachment_block}\n\n"
         "請依據修改指令調整劇本，直接輸出修改後的「完整單集 JSON 物件」。"
     )
     raw = await _call_provider(
         ai_cfg=ai_cfg,
         user_prompt=user_prompt,
         system_prompt=subset_sys,
+        multimodal_paths=multimodal_paths,
     )
     return extract_and_sanitize_script(raw, episode_id, voice, rate)
+
+
+async def generate_single_beat_draft(
+    ai_cfg: dict[str, Any],
+    episode_title: str,
+    prompt_text: str,
+    prev_narration: str = "",
+    next_narration: str = "",
+    used_types: list[str] | None = None,
+    available_media: list[str] | None = None,
+    multimodal_paths: list[str] | None = None,
+) -> dict[str, Any]:
+    """根據使用者輸入的一句話或圖片，結合前後幕脈絡生成單一分鏡草稿（含 narration、subtitleLines、highlights、sfx、visual）"""
+    used_set = set(used_types or [])
+    candidate_types = [
+        t for t in ALLOWED_VISUAL_TYPES
+        if t not in used_set and t != "custom-svg"
+    ]
+    if available_media or multimodal_paths:
+        for img_t in ("image-spotlight", "image-split"):
+            if img_t not in candidate_types:
+                candidate_types.insert(0, img_t)
+            else:
+                candidate_types.remove(img_t)
+                candidate_types.insert(0, img_t)
+
+    # 取精選代表積木給 LLM（避免一次塞入 80+ 個完整 schema）
+    focus_types = candidate_types[:18]
+    media_block = ""
+    if available_media:
+        media_block = (
+            "\n【可用的影片內嵌圖片路徑（請優先選用 `image-spotlight` 或 `image-split` 並將 `imagePath` 設為以下路徑）】：\n"
+            + "\n".join(f"- `{m}`" for m in available_media)
+        )
+
+    sys_p = (
+        "你是台灣頂尖的 2D 動態圖解科技解說影片導演與編劇。\n"
+        "請根據使用者想補充的內容（與附加圖片），產出一幕可直接插入影片的單一分鏡 JSON（純 JSON 物件，不要加 Markdown 外框）。\n"
+        "規範：\n"
+        "1. 全程使用繁體中文（台灣用語），`narration` 長度約 18～45 字，語氣自然銜接前後幕。\n"
+        "2. `subtitleLines` 為 `narration` 的逐字切分（每行約 16～26 字），`narration` 與 `subtitleLines` 嚴禁使用分號（`；` 或 `;`）。\n"
+        "3. `highlights` 挑選 2～3 個關鍵詞；`sfx` 從 `whoosh`, `pop`, `click`, `chime` 挑一。\n"
+        "4. `visual` 必須從下方規格挑一種最適合的 `type` 並填滿所需欄位。\n"
+        "輸出格式：\n"
+        '{ "narration": "...", "subtitleLines": ["..."], "highlights": ["..."], "sfx": "pop", "visual": { "type": "...", ... } }\n\n'
+        f"{build_subset_schema_catalog(focus_types, VISUAL_SPECS_CATALOG)}"
+    )
+
+    usr_p = (
+        f"影片主題：{episode_title}\n"
+        f"上一幕旁白：{prev_narration.strip() or '（此為片頭第一幕）'}\n"
+        f"下一幕旁白：{next_narration.strip() or '（此為片尾最後一幕）'}\n"
+        f"【使用者想在這兩幕之間插入的內容／需求】：\n{prompt_text.strip() or '請根據附加圖片生成一幕圖解說明'}"
+        f"{media_block}\n\n"
+        "請輸出這新的一幕完整 JSON 物件："
+    )
+
+    provider = ai_cfg.get("provider", "antigravity")
+    raw = ""
+    if provider in ("innolux", "gemini", "openai_compat", "local"):
+        raw = await _call_provider(
+            ai_cfg=ai_cfg,
+            user_prompt=usr_p,
+            system_prompt=sys_p,
+            multimodal_paths=multimodal_paths,
+        )
+    else:
+        # Antigravity 模式下以本機 CLI 同步生成
+        full_cli_prompt = f"{sys_p}\n\n{usr_p}"
+        def _run_fast_cli() -> str:
+            for cmd_bin in (
+                ["gemini.cmd" if os.name == "nt" else "gemini", "-p", full_cli_prompt],
+                ["claude.cmd" if os.name == "nt" else "claude", "-p", full_cli_prompt],
+            ):
+                try:
+                    proc = subprocess.run(
+                        cmd_bin,
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        timeout=45,
+                    )
+                    out = (proc.stdout or "").strip()
+                    if proc.returncode == 0 and "{" in out:
+                        return out
+                except Exception:
+                    continue
+            return ""
+        raw = await asyncio.to_thread(_run_fast_cli)
+
+    from scripts.build_audio import resolve_subtitle_lines, sanitize_no_semicolon
+
+    parsed = _parse_json_object_loose(raw) if raw else {}
+    narration = sanitize_no_semicolon(
+        str(parsed.get("narration") or prompt_text.strip() or "補充說明此處重點細節。")
+    ).strip()
+    sub_raw = parsed.get("subtitleLines")
+    sub_lines = resolve_subtitle_lines(
+        narration,
+        [str(x) for x in sub_raw] if isinstance(sub_raw, list) else None,
+    ) or [narration]
+    hl_raw = parsed.get("highlights")
+    highlights = (
+        [str(x).strip() for x in hl_raw if str(x).strip()][:4]
+        if isinstance(hl_raw, list)
+        else []
+    )
+    sfx = str(parsed.get("sfx") or "pop").strip()
+    if sfx not in ("whoosh", "pop", "click", "chime", "none"):
+        sfx = "pop"
+
+    raw_vis = parsed.get("visual") if isinstance(parsed.get("visual"), dict) else {}
+    if available_media and not raw_vis.get("type"):
+        raw_vis = {
+            "type": "image-spotlight",
+            "heading": prompt_text.strip()[:18] or "圖片重點解析",
+            "imagePath": available_media[0],
+            "focuses": [{"label": "重點區域", "desc": narration[:28], "x": 20, "y": 20, "width": 40, "height": 40}],
+        }
+    visual = _sanitize_visual(raw_vis, narration)
+    if available_media and visual.get("type") in ("image-spotlight", "image-split"):
+        if visual.get("imagePath") not in available_media:
+            visual["imagePath"] = available_media[0]
+
+    return {
+        "narration": narration,
+        "subtitleLines": sub_lines,
+        "highlights": highlights,
+        "sfx": sfx,
+        "visual": visual,
+    }
 
 
 async def regenerate_single_beat_visual(
@@ -1960,10 +2216,10 @@ async def regenerate_single_beat_visual(
     provider = ai_cfg.get("provider", "antigravity")
     raw = ""
 
-    if provider == "gemini":
-        raw = await _call_gemini_rest(
-            api_key=ai_cfg.get("geminiApiKey", ""),
-            model=ai_cfg.get("geminiModel", "gemini-2.5-flash"),
+    if provider in ("innolux", "gemini"):
+        raw = await _call_innolux_llm(
+            api_key=ai_cfg.get("innoluxApiKey", ""),
+            model=ai_cfg.get("innoluxModel", "gemini-3-flash-preview"),
             user_prompt=usr_p,
             system_prompt=sys_p,
         )
@@ -2021,21 +2277,41 @@ async def regenerate_single_beat_visual(
 
 async def test_ai_connection(ai_cfg: dict[str, Any]) -> dict[str, Any]:
     provider = ai_cfg.get("provider", "antigravity")
-    if provider == "gemini":
-        key = ai_cfg.get("geminiApiKey", "").strip()
-        model = ai_cfg.get("geminiModel", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+    if provider in ("innolux", "gemini"):
+        key = ai_cfg.get("innoluxApiKey", "").strip()
+        model = ai_cfg.get("innoluxModel", "gemini-3-flash-preview").strip() or "gemini-3-flash-preview"
         if not key:
-            return {"ok": False, "message": "請先輸入 Gemini API Key"}
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-        async with httpx.AsyncClient(timeout=15.0) as client:
-            r = await client.post(
-                url,
-                params={"key": key},
-                json={"contents": [{"parts": [{"text": "請回覆 OK"}]}]},
-            )
-            if r.status_code == 200:
-                return {"ok": True, "message": f"✅ Gemini API ({model}) 連線測試成功！"}
-            return {"ok": False, "message": f"❌ Gemini 回應錯誤 ({r.status_code}): {r.text[:160]}"}
+            return {"ok": False, "message": "請先輸入 INNOLUX API Key"}
+        platform = _resolve_innolux_platform(model)
+        if platform == "google":
+            url = f"{INNOLUX_PROXY_BASE}/google/v1beta/models/{model}:generateContent"
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                r = await client.post(
+                    url,
+                    headers={"Content-Type": "application/json", "X-API-KEY": key},
+                    json={"contents": [{"parts": [{"text": "請回覆 OK"}]}]},
+                )
+                if r.status_code == 200:
+                    return {"ok": True, "message": f"✅ INNOLUX API（Google · {model}）連線測試成功！"}
+                return {"ok": False, "message": f"❌ INNOLUX API 回應錯誤 ({r.status_code}): {r.text[:180]}"}
+        else:
+            url = f"{INNOLUX_PROXY_BASE}/azure/platform/chat/completions"
+            async with httpx.AsyncClient(timeout=25.0) as client:
+                r = await client.post(
+                    url,
+                    headers={
+                        "Content-Type": "application/json",
+                        "X-API-KEY": key,
+                        "Authorization": f"Bearer {key}",
+                    },
+                    json={
+                        "model": model,
+                        "messages": [{"role": "user", "content": "Reply OK"}],
+                    },
+                )
+                if r.status_code == 200:
+                    return {"ok": True, "message": f"✅ INNOLUX API（Azure · {model}）連線測試成功！"}
+                return {"ok": False, "message": f"❌ INNOLUX API 回應錯誤 ({r.status_code}): {r.text[:180]}"}
 
     if provider in ("local", "openai_compat"):
         base = (

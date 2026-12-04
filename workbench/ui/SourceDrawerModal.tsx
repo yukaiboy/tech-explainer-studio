@@ -124,6 +124,77 @@ export const SourceDrawerModal: React.FC<SourceDrawerModalProps> = ({
             </div>
           )}
 
+          {source.extractedImages && source.extractedImages.length > 0 && (
+            <div
+              style={{
+                background: 'rgba(255, 152, 0, 0.05)',
+                borderRadius: 12,
+                padding: '10px 12px',
+                border: '1px solid rgba(255, 180, 90, 0.22)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+              }}
+            >
+              <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--accent-bright)' }}>
+                🖼 已自動萃取視覺圖片（共 {source.extractedImages.length} 張，將連同文字送入 AI 多模態參考）
+              </div>
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))',
+                  gap: 8,
+                }}
+              >
+                {source.extractedImages.map((img) => {
+                  const mediaUrl = `/api/sources/${source.id}/media/${encodeURIComponent(img.filename)}`;
+                  return (
+                    <a
+                      key={img.filename}
+                      href={mediaUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 4,
+                        padding: 6,
+                        borderRadius: 8,
+                        background: '#0c0907',
+                        border: '1px solid rgba(255, 255, 255, 0.08)',
+                        textDecoration: 'none',
+                        color: 'var(--text-secondary)',
+                      }}
+                      title="點擊開新分頁檢視原圖"
+                    >
+                      <img
+                        src={mediaUrl}
+                        alt={img.label || img.filename}
+                        style={{
+                          width: '100%',
+                          height: 92,
+                          objectFit: 'cover',
+                          borderRadius: 5,
+                          background: '#16110d',
+                        }}
+                      />
+                      <span
+                        style={{
+                          fontSize: 11,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {img.label || img.filename}
+                      </span>
+                    </a>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <label style={{ fontSize: 13, color: 'var(--text-secondary)', fontWeight: 600 }}>
             {source.kind === 'image'
               ? '圖片補充說明（選填，將連同原圖一併交給 Antigravity 讀取）：'

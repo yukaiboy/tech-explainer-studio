@@ -89,6 +89,19 @@ import {
 } from '../components/blocks/StructureExtraBlocks';
 import { ToastAlertItem } from '../components/blocks/MockupExtraBlocks';
 
+export interface ImageSpotlightFocus {
+  label: string;
+  desc?: string;
+  /** 焦點框左上角 X 座標（0～100 百分比） */
+  x: number;
+  /** 焦點框左上角 Y 座標（0～100 百分比） */
+  y: number;
+  /** 焦點框寬度（1～100 百分比） */
+  width: number;
+  /** 焦點框高度（1～100 百分比） */
+  height: number;
+}
+
 export type SfxName = 'whoosh' | 'pop' | 'click' | 'chime' | 'none';
 
 export type TransitionType =
@@ -625,7 +638,30 @@ export type VisualBlockSpec =
       heading: string;
       toasts: ToastAlertItem[];
     }
-  // === 自由繪圖逃生門（第 81 個萬能積木） ===
+  // === 原圖多模態動畫解說積木（2 種） ===
+  | {
+      type: 'image-spotlight';
+      heading?: string;
+      imagePath: string;
+      caption?: string;
+      zoomScale?: number;
+      focuses: ImageSpotlightFocus[];
+    }
+  | {
+      type: 'image-split';
+      heading: string;
+      imagePath: string;
+      imageCaption?: string;
+      badge?: string;
+      layout?: 'left' | 'right';
+      points: Array<{
+        title: string;
+        desc?: string;
+        icon?: IconName;
+        highlight?: boolean;
+      }>;
+    }
+  // === 自由繪圖逃生門（萬能積木） ===
   | {
       type: 'custom-svg';
       title?: string;
@@ -651,7 +687,7 @@ export interface ScriptBeatInput {
   transition?: TransitionType;
   /** 單幕積木整體縮放倍率（0.75 ～ 1.4，預設 1.0），方便放大偏小的圖表／文字 */
   visualScale?: number;
-  /** 單幕純字體大小倍率（0.75 ～ 1.5，預設 1.0），僅調整文字字級不縮放卡片外框 */
+  /** 單幕純字體大小倍率（0.75 ～ 1.6，預設 1.15），僅調整文字字級不縮放卡片外框 */
   fontScale?: number;
   visual: VisualBlockSpec;
 }

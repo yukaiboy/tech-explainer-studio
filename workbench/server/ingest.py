@@ -10,15 +10,18 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import time
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
@@ -313,6 +316,12 @@ def _parse_html_bytes(raw_bytes: bytes) -> str:
     for tag in soup(["script", "style", "noscript", "template", "iframe"]):
         tag.decompose()
 
+    # 保留有意義的圖片 alt 說明文字，避免文字脈絡斷裂
+    for img in soup.find_all("img"):
+        alt = (img.get("alt") or img.get("title") or "").strip()
+        if alt and len(alt) >= 2:
+            img.replace_with(f"\n[圖片：{alt}]\n")
+
     # 將表格轉為易讀的 Markdown/管線列，避免儲存格文字黏在一起
     for table in soup.find_all("table"):
         row_lines: list[str] = []
@@ -333,6 +342,255 @@ def _parse_html_bytes(raw_bytes: bytes) -> str:
     if page_title and page_title not in body[:120]:
         return f"## {page_title}\n\n{body}"
     return body
+
+
+_MIME_TO_EXT = {
+    "image/png": ".png",
+    "image/jpeg": ".jpg",
+    "image/jpg": ".jpg",
+    "image/webp": ".webp",
+    "image/gif": ".gif",
+    "image/bmp": ".bmp",
+}
+_RASTER_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
+
+
+def _natural_sort_key(text: str) -> list[Any]:
+    return [int(tok) if tok.isdigit() else tok.lower() for tok in re.split(r"(\d+)", text)]
+
+
+def _find_headless_browser() -> str | None:
+    """尋找本機可用的 Chrome / Edge 執行檔（供 HTML 整頁視覺截圖使用）"""
+    candidates = [
+        shutil.which("chrome"),
+        shutil.which("google-chrome"),
+        shutil.which("msedge"),
+        shutil.which("chromium"),
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+    ]
+    for path in candidates:
+        if path and os.path.isfile(path):
+            return path
+    return None
+
+
+def _render_html_screenshot_sync(html_path: str, out_png_path: str) -> bool:
+    """使用本機無頭瀏覽器將本地 HTML 檔渲染為 1440×1080 PNG 視覺截圖"""
+    browser = _find_headless_browser()
+    if not browser:
+        return False
+
+    file_url = Path(os.path.abspath(html_path)).as_uri()
+    os.makedirs(os.path.dirname(out_png_path), exist_ok=True)
+
+    for headless_flag in ("--headless=new", "--headless"):
+        try:
+            if os.path.exists(out_png_path):
+                os.remove(out_png_path)
+            cmd = [
+                browser,
+                headless_flag,
+                "--disable-gpu",
+                "--no-sandbox",
+                "--hide-scrollbars",
+                "--disable-extensions",
+                "--window-size=1440,1080",
+                "--virtual-time-budget=2500",
+                f"--screenshot={out_png_path}",
+                file_url,
+            ]
+            subprocess.run(
+                cmd,
+                capture_output=True,
+                timeout=20,
+                check=False,
+            )
+            if os.path.isfile(out_png_path) and os.path.getsize(out_png_path) >= 4096:
+                return True
+        except Exception:
+            continue
+    return False
+
+
+async def _extract_html_images(
+    raw_bytes: bytes,
+    html_path: str,
+    media_dir: str,
+    max_images: int = 8,
+) -> list[dict[str, Any]]:
+    """
+    從本地 HTML 檔擷取視覺素材：
+    1. 整頁無頭渲染截圖（捕捉 CSS 排版、SVG 圖表、Canvas 與設計稿視覺）
+    2. <img src="data:image/...;base64,..."> 內嵌圖片
+    3. <img src="https://..."> 外部圖片（自動下載並過濾極小追蹤像素）
+    """
+    os.makedirs(media_dir, exist_ok=True)
+    extracted: list[dict[str, Any]] = []
+
+    # 1. 整頁視覺截圖（放在第 1 張，讓 AI 先看完整版面設計）
+    screenshot_name = "html_page_preview.png"
+    screenshot_path = os.path.join(media_dir, screenshot_name)
+    ok_shot = await asyncio.to_thread(
+        _render_html_screenshot_sync, html_path, screenshot_path
+    )
+    if ok_shot:
+        extracted.append({
+            "filename": screenshot_name,
+            "path": screenshot_path,
+            "label": "HTML 整頁視覺截圖",
+            "kind": "screenshot",
+        })
+
+    # 2. 掃描 <img> 標籤（Base64 內嵌圖 & 外部 HTTP 圖片）
+    raw_html = _decode_bytes_fallback(raw_bytes)
+    soup = BeautifulSoup(raw_html, "html.parser")
+    remote_candidates: list[tuple[str, str]] = []
+    seen_srcs: set[str] = set()
+    img_idx = 1
+
+    for img in soup.find_all("img"):
+        if len(extracted) >= max_images:
+            break
+        src = (img.get("src") or "").strip()
+        if not src or src in seen_srcs:
+            continue
+        seen_srcs.add(src)
+        alt = (img.get("alt") or img.get("title") or "").strip()[:60]
+
+        # Base64 Data URI 內嵌圖
+        m_data = re.match(
+            r"^data:(image/(?:png|jpeg|jpg|webp|gif|bmp));base64,(.+)$",
+            src,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        if m_data:
+            mime = m_data.group(1).lower()
+            b64_payload = re.sub(r"\s+", "", m_data.group(2))
+            ext = _MIME_TO_EXT.get(mime, ".png")
+            try:
+                img_bytes = base64.b64decode(b64_payload, validate=False)
+            except Exception:
+                continue
+            # 略過小於 2KB 的 1x1 像素或極小 icon，單張上限 10MB
+            if len(img_bytes) < 2048 or len(img_bytes) > 10 * 1024 * 1024:
+                continue
+            fname = f"html_img_{img_idx:02d}{ext}"
+            out_path = os.path.join(media_dir, fname)
+            with open(out_path, "wb") as f:
+                f.write(img_bytes)
+            extracted.append({
+                "filename": fname,
+                "path": out_path,
+                "label": alt or f"HTML 內嵌圖片 #{img_idx}",
+                "kind": "embedded",
+            })
+            img_idx += 1
+        elif src.startswith(("http://", "https://")):
+            lower_url = src.lower().split("?")[0]
+            if lower_url.endswith((".ico", ".svg")):
+                continue
+            remote_candidates.append((src, alt))
+
+    # 3. 並發下載外部圖片（補滿至 max_images）
+    remaining = max_images - len(extracted)
+    if remaining > 0 and remote_candidates:
+        headers = {
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            )
+        }
+        async with httpx.AsyncClient(
+            timeout=8.0, follow_redirects=True, headers=headers
+        ) as client:
+            for url, alt in remote_candidates[: remaining + 4]:
+                if len(extracted) >= max_images:
+                    break
+                try:
+                    resp = await client.get(url)
+                    if resp.status_code != 200:
+                        continue
+                    ctype = (resp.headers.get("content-type") or "").split(";")[0].strip().lower()
+                    ext = _MIME_TO_EXT.get(ctype)
+                    if not ext:
+                        url_ext = os.path.splitext(urlparse(url).path)[1].lower()
+                        if url_ext in _RASTER_EXTS:
+                            ext = url_ext
+                        else:
+                            continue
+                    data = resp.content
+                    if len(data) < 3072 or len(data) > 10 * 1024 * 1024:
+                        continue
+                    fname = f"html_img_{img_idx:02d}{ext}"
+                    out_path = os.path.join(media_dir, fname)
+                    with open(out_path, "wb") as f:
+                        f.write(data)
+                    extracted.append({
+                        "filename": fname,
+                        "path": out_path,
+                        "label": alt or f"HTML 外部圖片 #{img_idx}",
+                        "kind": "remote",
+                    })
+                    img_idx += 1
+                except Exception:
+                    continue
+
+    return extracted
+
+
+def _extract_office_media_images(
+    raw_bytes: bytes,
+    media_dir: str,
+    media_prefix: str,
+    doc_label: str,
+    max_images: int = 8,
+) -> list[dict[str, Any]]:
+    """從 DOCX (word/media/) 或 PPTX (ppt/media/) ZIP 壓縮包萃取內嵌點陣圖片"""
+    extracted: list[dict[str, Any]] = []
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
+            media_entries = [
+                name
+                for name in zf.namelist()
+                if name.startswith(media_prefix)
+                and os.path.splitext(name)[1].lower() in _RASTER_EXTS
+            ]
+            media_entries.sort(key=_natural_sort_key)
+
+            if not media_entries:
+                return []
+
+            os.makedirs(media_dir, exist_ok=True)
+            img_idx = 1
+            for entry in media_entries:
+                if len(extracted) >= max_images:
+                    break
+                try:
+                    data = zf.read(entry)
+                except Exception:
+                    continue
+                # 跳過小於 3KB 的裝飾小圖示／分隔線，單張上限 10MB
+                if len(data) < 3072 or len(data) > 10 * 1024 * 1024:
+                    continue
+                orig_base = os.path.basename(entry)
+                ext = os.path.splitext(orig_base)[1].lower() or ".png"
+                fname = f"{doc_label.lower()}_img_{img_idx:02d}{ext}"
+                out_path = os.path.join(media_dir, fname)
+                with open(out_path, "wb") as f:
+                    f.write(data)
+                extracted.append({
+                    "filename": fname,
+                    "path": out_path,
+                    "label": f"{doc_label} 內嵌圖 #{img_idx} ({orig_base})",
+                    "kind": "embedded",
+                })
+                img_idx += 1
+    except Exception:
+        return extracted
+    return extracted
 
 
 def _extract_xml_paragraphs(xml_bytes: bytes) -> list[str]:
@@ -441,6 +699,8 @@ async def ingest_uploaded_file(
     extracted_text = ""
     warning = ""
     keep_multimodal = False
+    extracted_images: list[dict[str, Any]] = []
+    media_dir = os.path.join(source_dir, "media")
 
     if ext == ".pdf":
         keep_multimodal = True
@@ -471,6 +731,13 @@ async def ingest_uploaded_file(
             return "\n\n".join(blocks)
 
         extracted_text = await asyncio.to_thread(_parse_docx)
+        extracted_images = await asyncio.to_thread(
+            _extract_office_media_images,
+            raw_bytes,
+            media_dir,
+            "word/media/",
+            "DOCX",
+        )
 
     elif ext == ".pptx":
         try:
@@ -478,15 +745,29 @@ async def ingest_uploaded_file(
         except Exception as exc:
             warning = f"PPTX 結構解析異常（{str(exc)[:60]}），已保留原始檔案供代理讀取"
             extracted_text = ""
+        extracted_images = await asyncio.to_thread(
+            _extract_office_media_images,
+            raw_bytes,
+            media_dir,
+            "ppt/media/",
+            "PPTX",
+        )
         if len(extracted_text.strip()) < 20:
-            keep_multimodal = True
-            if not warning:
-                warning = "此 PPTX 多為圖片排版、文字較少，已保留原始檔案供代理參考"
-            if not extracted_text.strip():
-                extracted_text = "（純圖片型 PPTX 簡報，請參考原始簡報檔案內容）"
+            if extracted_images:
+                if not extracted_text.strip():
+                    extracted_text = f"（圖片型 PPTX 簡報，已自動萃取 {len(extracted_images)} 張內嵌圖片供 AI 多模態視覺讀取）"
+            else:
+                keep_multimodal = True
+                if not warning:
+                    warning = "此 PPTX 多為圖片排版、文字較少，已保留原始檔案供代理參考"
+                if not extracted_text.strip():
+                    extracted_text = "（純圖片型 PPTX 簡報，請參考原始簡報檔案內容）"
 
     elif ext in (".html", ".htm"):
         extracted_text = await asyncio.to_thread(_parse_html_bytes, raw_bytes)
+        extracted_images = await _extract_html_images(
+            raw_bytes, raw_path, media_dir
+        )
 
     else:
         extracted_text = _decode_bytes_fallback(raw_bytes).strip()
@@ -494,6 +775,9 @@ async def ingest_uploaded_file(
     content = f"# 文件：{safe_name}\n"
     if note.strip():
         content += f"- 備註：{note.strip()}\n"
+    if extracted_images:
+        img_labels = "、".join(img["label"] for img in extracted_images[:6])
+        content += f"- 已自動萃取視覺圖片（共 {len(extracted_images)} 張，將一併送入 AI 多模態參考）：{img_labels}\n"
     content += f"\n{extracted_text}"
 
     md_path = os.path.join(source_dir, "extracted.md")
@@ -511,6 +795,7 @@ async def ingest_uploaded_file(
         "keepOriginalForMultimodal": keep_multimodal,
         "originalPath": raw_path,
         "extractedPath": md_path,
+        "extractedImages": extracted_images,
         "charCount": len(extracted_text),
         "estimatedSec": _estimate_speak_sec(len(extracted_text)),
         "content": content,

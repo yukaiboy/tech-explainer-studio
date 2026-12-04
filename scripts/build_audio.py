@@ -13,6 +13,7 @@
 
 import argparse
 import asyncio
+import base64
 import json
 import math
 import os
@@ -21,6 +22,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+import wave
 from typing import Any
 
 import edge_tts
@@ -147,6 +149,12 @@ def _safe_commit_mp3(tmp_mp3: str, out_mp3: str) -> str:
     return alt_name
 
 
+DEFAULT_INNOLUX_TTS_ENDPOINT = (
+    "http://innoai.cminl.oa/agency/proxy/google/v1beta/models/"
+    "gemini-3.1-flash-tts-preview:generateContent"
+)
+
+
 def _load_tts_settings(project_root: str) -> dict[str, str]:
     cfg_path = os.path.join(project_root, "workbench", ".ai_config.json")
     defaults = {
@@ -155,6 +163,9 @@ def _load_tts_settings(project_root: str) -> dict[str, str]:
         "ttsApiKey": "",
         "ttsModel": "kokoro",
         "ttsVoice": "zf_xiaoxiao",
+        "innoluxTtsEndpoint": DEFAULT_INNOLUX_TTS_ENDPOINT,
+        "innoluxTtsApiKey": "",
+        "innoluxTtsVoice": "Kore",
         "ttsOfflineVoice": "",
         "ttsFallbackOffline": "true",
     }
@@ -168,6 +179,10 @@ def _load_tts_settings(project_root: str) -> dict[str, str]:
                             defaults[k] = str(saved[k])
         except Exception:
             pass
+    if not defaults["innoluxTtsApiKey"] and os.environ.get("INNOLUX_TTS_API_KEY"):
+        defaults["innoluxTtsApiKey"] = os.environ["INNOLUX_TTS_API_KEY"]
+    if not defaults["innoluxTtsEndpoint"].strip():
+        defaults["innoluxTtsEndpoint"] = DEFAULT_INNOLUX_TTS_ENDPOINT
     return defaults
 
 
@@ -280,6 +295,128 @@ def load_word_timings(audio_dir: str, audio_fname: str) -> list[tuple[float, str
         return [(float(t), str(x)) for t, x in data.get("words", [])]
     except Exception:
         return None
+
+
+def _parse_pcm_mime_params(mime_type: str) -> tuple[int, int]:
+    """從 Gemini TTS 回傳的 mimeType（例如 audio/l16; rate=24000; channels=1）解析取樣率與聲道數"""
+    rate_match = re.search(r"rate\s*=\s*(\d+)", mime_type or "", re.IGNORECASE)
+    ch_match = re.search(r"channels\s*=\s*(\d+)", mime_type or "", re.IGNORECASE)
+    sample_rate = int(rate_match.group(1)) if rate_match else 24000
+    channels = int(ch_match.group(1)) if ch_match else 1
+    return max(8000, sample_rate), max(1, min(2, channels))
+
+
+def _resolve_innolux_voice(script_voice: str, tts_settings: dict[str, str]) -> str:
+    """若劇本指定的 voice 為 Gemini 聲線（非 Edge 的 zh-TW-...Neural），優先使用單集聲線；否則採用全域設定"""
+    cand = (script_voice or "").strip()
+    if cand and not cand.endswith("Neural") and not cand.startswith("zh-"):
+        return cand
+    return (tts_settings.get("innoluxTtsVoice") or "Kore").strip() or "Kore"
+
+
+async def _synthesize_innolux_tts(
+    text: str,
+    endpoint: str,
+    api_key: str,
+    voice_name: str,
+    tmp_wav: str,
+) -> None:
+    """
+    呼叫群創內網 Gemini 原生 Passthrough TTS 端點（gemini-3.1-flash-tts-preview:generateContent），
+    解碼 Base64 24kHz 單聲道 16-bit PCM 並補上標準 WAV 檔頭寫入 tmp_wav。
+    """
+    url = (endpoint or DEFAULT_INNOLUX_TTS_ENDPOINT).strip()
+    key = (api_key or "").strip()
+    if not key:
+        raise RuntimeError("尚未填寫 INNOLUX 語音 API Key")
+
+    headers = {
+        "Content-Type": "application/json",
+        "X-API-KEY": key,
+    }
+    payload: dict[str, Any] = {
+        "contents": [
+            {
+                "parts": [
+                    {"text": text},
+                ]
+            }
+        ],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": {
+                        "voiceName": (voice_name or "Kore").strip() or "Kore",
+                    }
+                }
+            },
+        },
+    }
+
+    last_err: Exception | None = None
+    for attempt in range(1, 3):
+        try:
+            async with httpx.AsyncClient(timeout=60.0) as client:
+                resp = await client.post(url, headers=headers, json=payload)
+            if resp.status_code >= 400:
+                raise RuntimeError(
+                    f"INNOLUX TTS API 錯誤 ({resp.status_code}): {resp.text[:260]}"
+                )
+            data = resp.json()
+            candidates = data.get("candidates") or []
+            inline_data: dict[str, Any] | None = None
+            if candidates:
+                parts = (candidates[0].get("content") or {}).get("parts") or []
+                for part in parts:
+                    cand_inline = part.get("inlineData") or part.get("inline_data")
+                    if isinstance(cand_inline, dict) and cand_inline.get("data"):
+                        inline_data = cand_inline
+                        break
+            if not inline_data:
+                raise RuntimeError(
+                    f"INNOLUX TTS 回傳缺少音訊資料 (inlineData): {str(data)[:220]}"
+                )
+
+            raw_audio = base64.b64decode(inline_data["data"])
+            if len(raw_audio) <= 256:
+                raise RuntimeError("INNOLUX TTS 回傳音訊資料過小或為空")
+
+            mime_type = str(
+                inline_data.get("mimeType")
+                or inline_data.get("mime_type")
+                or "audio/l16; rate=24000; channels=1"
+            )
+            # 若已是完整 WAV（RIFF 檔頭）直接寫入；否則視為 16-bit PCM 補上 WAV 檔頭
+            if raw_audio[:4] == b"RIFF":
+                with open(tmp_wav, "wb") as wf:
+                    wf.write(raw_audio)
+            else:
+                sample_rate, channels = _parse_pcm_mime_params(mime_type)
+                with wave.open(tmp_wav, "wb") as wav_f:
+                    wav_f.setnchannels(channels)
+                    wav_f.setsampwidth(2)  # 16-bit signed PCM (audio/l16)
+                    wav_f.setframerate(sample_rate)
+                    wav_f.writeframes(raw_audio)
+
+            if os.path.exists(tmp_wav) and os.path.getsize(tmp_wav) > 512:
+                return
+            raise RuntimeError("INNOLUX TTS 產出的 WAV 檔案異常為空")
+        except Exception as exc:
+            last_err = exc
+            if os.path.exists(tmp_wav):
+                try:
+                    os.remove(tmp_wav)
+                except OSError:
+                    pass
+            # 401/403/400 或缺少 API Key 等用戶端設定錯誤不重試
+            err_str = str(exc)
+            if any(code in err_str for code in ("(400)", "(401)", "(403)", "(404)", "API Key")):
+                break
+            if attempt < 2:
+                await asyncio.sleep(0.8 * attempt)
+
+    raise RuntimeError(f"INNOLUX TTS 連線失敗: {last_err}")
 
 
 async def _synthesize_openai_tts(
@@ -396,6 +533,33 @@ async def synthesize_beat(
         )
         return _safe_commit_mp3(tmp_wav, out_wav)
 
+    if provider == "innolux_tts":
+        tmp_wav = f"{out_wav}.{uid}.tmp"
+        active_voice = _resolve_innolux_voice(voice, cfg)
+        try:
+            await _synthesize_innolux_tts(
+                text=text,
+                endpoint=cfg.get("innoluxTtsEndpoint", DEFAULT_INNOLUX_TTS_ENDPOINT),
+                api_key=cfg.get("innoluxTtsApiKey", ""),
+                voice_name=active_voice,
+                tmp_wav=tmp_wav,
+            )
+            return _safe_commit_mp3(tmp_wav, out_wav)
+        except Exception as exc:
+            if os.path.exists(tmp_wav):
+                try:
+                    os.remove(tmp_wav)
+                except OSError:
+                    pass
+            if allow_fallback and os.name == "nt":
+                print(f"   ⚠️ INNOLUX 語音失敗 ({exc})，自動降級為 Windows 離線語音備援...")
+                fallback_wav = f"{out_wav}.{uid}.tmp"
+                await _synthesize_windows_sapi(
+                    text, cfg.get("ttsOfflineVoice", ""), rate, fallback_wav
+                )
+                return _safe_commit_mp3(fallback_wav, out_wav)
+            raise RuntimeError(f"INNOLUX 語音合成失敗 ({out_wav}): {exc}") from exc
+
     if provider == "openai_tts":
         tmp_mp3 = f"{out_mp3}.{uid}.tmp"
         try:
@@ -452,8 +616,38 @@ async def synthesize_beat(
 DEFAULT_SUBTITLE_LEAD_SECONDS = 0.5   # 字幕比語音提早顯示的秒數，可在劇本 subtitleLeadSeconds 覆寫
 SUBTITLE_TAIL_SECONDS = 0.12          # 最後一行字幕在語音結束後多停留的秒數
 SUBTITLE_MIN_FRAMES = 12              # 單行字幕最短顯示影格
+SUBTITLE_MAX_VISUAL_WIDTH = 29.0      # 1920px 畫面 50px 粗體單行安全視覺寬度上限（物理滿寬約 33.5，留白安全值 29.0）
+SUBTITLE_MERGE_MAX_WIDTH = 28.0       # 相鄰短字幕自動合併後的單行舒適上限
+SUBTITLE_SHORT_LINE_WIDTH = 11.0      # 低於此寬度視為零碎短行，優先與鄰句合併避免孤兒短字幕
 _NON_TEXT_RE = re.compile(r"[\W_]+")
-_CLAUSE_BREAK_RE = re.compile(r"[，。！？；：、,.!?;:]")
+_CLAUSE_BREAK_RE = re.compile(r"[，。！？：、,.!?:]")
+_STRONG_END_RE = re.compile(r"[。！？!?]$")
+_SEMICOLON_RE = re.compile(r"[；;]+")
+_ASCII_WORD_RE = re.compile(r"[A-Za-z0-9]")
+
+
+def sanitize_no_semicolon(text: str) -> str:
+    """移除口播與字幕中的全形／半形分號（；/;），統一改為全形逗號，避免畫面出現分號"""
+    if not text:
+        return ""
+    cleaned = _SEMICOLON_RE.sub("，", text)
+    cleaned = re.sub(r"，{2,}", "，", cleaned)
+    return cleaned
+
+
+def visual_width(text: str) -> float:
+    """估算字串在 16:9 字幕區中的視覺全形字寬（避免中英混排時折行到第二行）"""
+    total = 0.0
+    for ch in text:
+        if ch.isspace():
+            total += 0.35
+        elif ord(ch) < 128:
+            total += 0.58
+        elif ch in "，。！？：、（）「」『』《》【】—…":
+            total += 0.85
+        else:
+            total += 1.0
+    return total
 
 
 def resolve_subtitle_lead(script: dict[str, Any]) -> float:
@@ -470,27 +664,145 @@ def _text_key(text: str) -> str:
     return _NON_TEXT_RE.sub("", text)
 
 
-def auto_wrap_narration(narration: str, max_chars: int = 22) -> list[str]:
-    """把旁白切成兩行字幕：優先在靠近中間的標點切開，保留所有原文字與標點，不做任何截斷"""
-    text = narration.strip()
-    if len(text) <= max_chars:
+def _find_best_split_index(text: str, target_width: float) -> int:
+    """在最接近 target_width 的位置尋找自然切點：優先標點，其次空白／非英文單字中間"""
+    cum: list[float] = [0.0]
+    for ch in text:
+        cum.append(cum[-1] + visual_width(ch))
+
+    total_w = cum[-1]
+    min_side = min(6.0, total_w * 0.25)
+
+    # 1. 優先選擇標點符號之後切開（避免切出過短的孤兒段）
+    punct_cuts = [
+        m.end()
+        for m in _CLAUSE_BREAK_RE.finditer(text)
+        if 0 < m.end() < len(text)
+        and cum[m.end()] >= min_side
+        and (total_w - cum[m.end()]) >= min_side
+    ]
+    if punct_cuts:
+        return min(punct_cuts, key=lambda idx: abs(cum[idx] - target_width))
+
+    # 2. 沒有合適標點時，避開切斷英文單字／數字中間（優先空白或中英交界）
+    safe_cuts: list[int] = []
+    for idx in range(1, len(text)):
+        if cum[idx] < min_side or (total_w - cum[idx]) < min_side:
+            continue
+        prev_ch, next_ch = text[idx - 1], text[idx]
+        if _ASCII_WORD_RE.match(prev_ch) and _ASCII_WORD_RE.match(next_ch):
+            continue
+        safe_cuts.append(idx)
+    if safe_cuts:
+        return min(safe_cuts, key=lambda idx: abs(cum[idx] - target_width))
+
+    # 3. 最後保底：依視覺寬度中點切開
+    return min(range(1, len(text)), key=lambda idx: abs(cum[idx] - target_width))
+
+
+def auto_wrap_narration(
+    narration: str, max_width: float = SUBTITLE_MAX_VISUAL_WIDTH
+) -> list[str]:
+    """把旁白平衡切分為多條「單行字幕」：每條視覺寬度不超過 max_width，保留所有原文字並去除分號"""
+    text = sanitize_no_semicolon(narration).strip()
+    if not text:
+        return []
+    total_w = visual_width(text)
+    if total_w <= max_width:
         return [text]
-    mid = len(text) // 2
-    cuts = [m.end() for m in _CLAUSE_BREAK_RE.finditer(text) if 0 < m.end() < len(text)]
-    cut = min(cuts, key=lambda c: abs(c - mid)) if cuts else mid
-    return [text[:cut].strip(), text[cut:].strip()]
+
+    # 計算需要的平均段數，從最接近平均寬度的標點遞迴切分，避免最後剩孤兒短句
+    import math
+
+    parts_needed = max(2, math.ceil(total_w / max_width))
+    target_w = total_w / parts_needed
+    cut = _find_best_split_index(text, target_w)
+    left = text[:cut].strip()
+    right = text[cut:].strip()
+    if not left or not right:
+        return [text]
+
+    result: list[str] = []
+    for seg in (left, right):
+        if visual_width(seg) > max_width and len(seg) > 4:
+            result.extend(auto_wrap_narration(seg, max_width=max_width))
+        else:
+            result.append(seg)
+    return result
 
 
-def resolve_subtitle_lines(narration: str, lines: list[str] | None) -> list[str]:
-    """字幕行必須與旁白文字一致（只允許調整換行與標點）；若旁白內含手動換行則優先依換行分段，否則自動切行"""
-    cleaned = [line.strip() for line in (lines or []) if line and line.strip()]
-    if cleaned and _text_key("".join(cleaned)) == _text_key(narration):
-        return cleaned
-    if "\n" in narration:
-        by_nl = [line.strip() for line in narration.splitlines() if line.strip()]
+def _join_subtitle_pair(left: str, right: str) -> str:
+    """合併兩段字幕時，若相接處為英數或中文與英文相接，適度補上單一空白"""
+    if not left:
+        return right
+    if not right:
+        return left
+    if _ASCII_WORD_RE.match(left[-1]) and _ASCII_WORD_RE.match(right[0]):
+        return f"{left} {right}"
+    if (ord(left[-1]) >= 128 and _ASCII_WORD_RE.match(right[0])) or (
+        _ASCII_WORD_RE.match(left[-1]) and ord(right[0]) >= 128
+    ):
+        return f"{left} {right}"
+    return f"{left}{right}"
+
+
+def _merge_short_subtitles(
+    lines: list[str],
+    max_merge_width: float = SUBTITLE_MERGE_MAX_WIDTH,
+) -> list[str]:
+    """將被切得過碎的相鄰字幕自動合併回自然單行（避免出現『API 費用。』這類孤兒短行）"""
+    if len(lines) <= 1:
+        return lines
+
+    merged: list[str] = [lines[0]]
+    for nxt in lines[1:]:
+        prev = merged[-1]
+        candidate = _join_subtitle_pair(prev, nxt)
+        cand_w = visual_width(candidate)
+        prev_is_sentence_end = bool(_STRONG_END_RE.search(prev))
+        is_fragment = (
+            visual_width(prev) < SUBTITLE_SHORT_LINE_WIDTH
+            or visual_width(nxt) < SUBTITLE_SHORT_LINE_WIDTH
+        )
+        # 只要合併後仍在單行安全寬度內，且「非完整句末斷句」或「其中一段過短」，就合併成單行
+        if cand_w <= max_merge_width and (not prev_is_sentence_end or is_fragment):
+            merged[-1] = candidate
+        else:
+            merged.append(nxt)
+    return merged
+
+
+def resolve_subtitle_lines(
+    narration: str,
+    lines: list[str] | None,
+    max_width: float = SUBTITLE_MAX_VISUAL_WIDTH,
+) -> list[str]:
+    """字幕行必須與旁白文字一致（去除分號、切開過長折行、並合併過碎短行）"""
+    clean_narration = sanitize_no_semicolon(narration)
+    cleaned = [
+        sanitize_no_semicolon(line).strip()
+        for line in (lines or [])
+        if line and line.strip()
+    ]
+    if cleaned and _text_key("".join(cleaned)) == _text_key(clean_narration):
+        out: list[str] = []
+        for ln in cleaned:
+            if visual_width(ln) > max_width:
+                out.extend(auto_wrap_narration(ln, max_width=max_width))
+            else:
+                out.append(ln)
+        return _merge_short_subtitles(out)
+    if "\n" in clean_narration:
+        by_nl = [line.strip() for line in clean_narration.splitlines() if line.strip()]
         if by_nl:
-            return by_nl
-    return auto_wrap_narration(narration)
+            out_nl: list[str] = []
+            for ln in by_nl:
+                if visual_width(ln) > max_width:
+                    out_nl.extend(auto_wrap_narration(ln, max_width=max_width))
+                else:
+                    out_nl.append(ln)
+            return _merge_short_subtitles(out_nl)
+    return _merge_short_subtitles(auto_wrap_narration(clean_narration, max_width=max_width))
 
 
 def _char_times_from_words(narration: str, words: list[tuple[float, str]]) -> list[float] | None:
@@ -627,7 +939,11 @@ async def build_episode(
     tts_sig_prefix = (
         f"edge|{voice}"
         if tts_provider == "edge"
-        else f"{tts_provider}|{tts_settings.get('ttsModel', '')}|{tts_settings.get('ttsVoice', '')}|{tts_settings.get('ttsOfflineVoice', '')}"
+        else (
+            f"innolux_tts|{tts_settings.get('innoluxTtsEndpoint', '')}|{_resolve_innolux_voice(voice, tts_settings)}"
+            if tts_provider == "innolux_tts"
+            else f"{tts_provider}|{tts_settings.get('ttsModel', '')}|{tts_settings.get('ttsVoice', '')}|{tts_settings.get('ttsOfflineVoice', '')}"
+        )
     )
 
     audio_dir = os.path.join(project_root, "public", "audio", episode_id)

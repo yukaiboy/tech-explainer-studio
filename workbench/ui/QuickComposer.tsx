@@ -16,7 +16,7 @@ import {
   Upload,
   Youtube,
 } from 'lucide-react';
-import { StagedSource, WorkbenchPreferences } from './types';
+import { AiEngineConfig, INNOLUX_TTS_VOICES, StagedSource, WorkbenchPreferences } from './types';
 import { THEME_OPTIONS } from '../../src/theme/tokens';
 import { SourceDrawerModal } from './SourceDrawerModal';
 
@@ -29,6 +29,7 @@ export interface ComposerDraftPayload {
 interface QuickComposerProps {
   sources: StagedSource[];
   prefs: WorkbenchPreferences;
+  aiConfig?: AiEngineConfig | null;
   initialDraft?: ComposerDraftPayload | null;
   onChangePrefs: (next: WorkbenchPreferences) => void;
   onAddUrl: (urlText: string) => Promise<void>;
@@ -50,6 +51,7 @@ interface QuickComposerProps {
 export const QuickComposer: React.FC<QuickComposerProps> = ({
   sources,
   prefs,
+  aiConfig,
   initialDraft,
   onChangePrefs,
   onAddUrl,
@@ -501,8 +503,19 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
                         />
                         {src.status === 'ready' ? '已就緒' : '待代理補讀'}
                       </span>
-                      <span>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                         {src.kind === 'image' ? '多模態圖片' : `${src.charCount.toLocaleString()} 字`}
+                        {src.extractedImages && src.extractedImages.length > 0 && (
+                          <span
+                            style={{
+                              color: 'var(--accent-bright)',
+                              fontWeight: 600,
+                            }}
+                            title={`已自動萃取 ${src.extractedImages.length} 張視覺圖片供 AI 多模態參考`}
+                          >
+                            · 🖼 {src.extractedImages.length} 圖
+                          </span>
+                        )}
                       </span>
                     </div>
                   </div>
@@ -742,15 +755,38 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 0.9fr', gap: 8 }}>
-            <select
-              className="wb-select"
-              style={{ padding: '7px 10px', fontSize: 12.5 }}
-              value={prefs.voice}
-              onChange={(e) => onChangePrefs({ ...prefs, voice: e.target.value })}
-            >
-              <option value="zh-TW-HsiaoChenNeural">語音：曉臻（沉穩清晰）</option>
-              <option value="zh-TW-HsiaoYuNeural">語音：曉雨（輕快親切）</option>
-            </select>
+            {aiConfig?.ttsProvider === 'innolux_tts' ? (
+              <select
+                className="wb-select"
+                style={{ padding: '7px 10px', fontSize: 12.5 }}
+                value={
+                  INNOLUX_TTS_VOICES.some(([vId]) => vId === prefs.voice)
+                    ? prefs.voice
+                    : aiConfig.innoluxTtsVoice || 'Kore'
+                }
+                onChange={(e) => onChangePrefs({ ...prefs, voice: e.target.value })}
+              >
+                {INNOLUX_TTS_VOICES.map(([vId, vLabel]) => (
+                  <option key={vId} value={vId}>
+                    INNOLUX 語音：{vLabel}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <select
+                className="wb-select"
+                style={{ padding: '7px 10px', fontSize: 12.5 }}
+                value={
+                  prefs.voice === 'zh-TW-HsiaoYuNeural'
+                    ? 'zh-TW-HsiaoYuNeural'
+                    : 'zh-TW-HsiaoChenNeural'
+                }
+                onChange={(e) => onChangePrefs({ ...prefs, voice: e.target.value })}
+              >
+                <option value="zh-TW-HsiaoChenNeural">語音：曉臻（沉穩清晰）</option>
+                <option value="zh-TW-HsiaoYuNeural">語音：曉雨（輕快親切）</option>
+              </select>
+            )}
 
             <label
               style={{

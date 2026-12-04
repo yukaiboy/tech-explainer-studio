@@ -12,7 +12,13 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { AiEngineConfig, AiProviderType, TtsProviderType } from './types';
+import {
+  AiEngineConfig,
+  AiProviderType,
+  INNOLUX_LLM_MODELS,
+  INNOLUX_TTS_VOICES,
+  TtsProviderType,
+} from './types';
 
 interface AiSettingsModalProps {
   initialConfig: AiEngineConfig;
@@ -27,6 +33,9 @@ interface SapiVoiceInfo {
   gender: string;
 }
 
+const DEFAULT_INNOLUX_TTS_ENDPOINT =
+  'http://innoai.cminl.oa/agency/proxy/google/v1beta/models/gemini-3.1-flash-tts-preview:generateContent';
+
 export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
   initialConfig,
   agyConnected,
@@ -37,7 +46,12 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
   const [cfg, setCfg] = useState<AiEngineConfig>({
     defaultChannelName: 'YuKai AI影片',
     outputDir: 'out',
+    innoluxTtsEndpoint: DEFAULT_INNOLUX_TTS_ENDPOINT,
+    innoluxTtsApiKey: '',
+    innoluxTtsVoice: 'Kore',
     ...initialConfig,
+    innoluxApiKey: initialConfig.innoluxApiKey ?? '',
+    innoluxModel: initialConfig.innoluxModel || 'gemini-3-flash-preview',
   });
   const [resolvedOutPath, setResolvedOutPath] = useState('');
   const [pickingFolder, setPickingFolder] = useState(false);
@@ -312,9 +326,9 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                       '100% 免費免訂閱，跑自己顯卡／內網伺服器',
                     ],
                     [
-                      'gemini',
-                      '✨ Google Gemini API',
-                      '支援 AI Studio 免費額度＋圖片/PDF 直讀',
+                      'innolux',
+                      '🏭 INNOLUX API',
+                      '群創內網 InnoAI 代理（支援 Google Gemini / Azure GPT 模型）',
                     ],
                     [
                       'openai_compat',
@@ -460,7 +474,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                 </div>
               )}
 
-              {cfg.provider === 'gemini' && (
+              {cfg.provider === 'innolux' && (
                 <div
                   style={{
                     padding: 14,
@@ -473,26 +487,16 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                   }}
                 >
                   <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5 }}>
-                      <label style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
-                        Gemini API Key
-                      </label>
-                      <a
-                        href="https://aistudio.google.com/app/apikey"
-                        target="_blank"
-                        rel="noreferrer"
-                        style={{ fontSize: 12, color: 'var(--accent-bright)' }}
-                      >
-                        取得免費 Key ↗
-                      </a>
-                    </div>
+                    <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 5 }}>
+                      INNOLUX API Key（以 <code>X-API-KEY</code> 認證）
+                    </label>
                     <div style={{ display: 'flex', gap: 8 }}>
                       <input
                         className="wb-input"
                         type={showKey ? 'text' : 'password'}
-                        value={cfg.geminiApiKey}
-                        onChange={(e) => setCfg({ ...cfg, geminiApiKey: e.target.value })}
-                        placeholder="AIzaSy..."
+                        value={cfg.innoluxApiKey || ''}
+                        onChange={(e) => setCfg({ ...cfg, innoluxApiKey: e.target.value })}
+                        placeholder="請輸入群創 InnoAI API Key"
                       />
                       <button type="button" className="wb-btn" onClick={() => setShowKey((v) => !v)}>
                         {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
@@ -501,13 +505,35 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                   </div>
                   <div>
                     <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 5 }}>
-                      Gemini 模型 ID
+                      選擇模型（INNOLUX 內網代理）
                     </label>
-                    <input
-                      className="wb-input"
-                      value={cfg.geminiModel}
-                      onChange={(e) => setCfg({ ...cfg, geminiModel: e.target.value })}
-                    />
+                    <select
+                      className="wb-select"
+                      value={
+                        INNOLUX_LLM_MODELS.some((m) => m.name === cfg.innoluxModel)
+                          ? cfg.innoluxModel
+                          : 'gemini-3-flash-preview'
+                      }
+                      onChange={(e) => setCfg({ ...cfg, innoluxModel: e.target.value })}
+                    >
+                      <optgroup label="Google (Gemini)">
+                        {INNOLUX_LLM_MODELS.filter((m) => m.platform === 'google').map((m) => (
+                          <option key={m.name} value={m.name}>
+                            {m.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Azure (OpenAI)">
+                        {INNOLUX_LLM_MODELS.filter((m) => m.platform === 'azure').map((m) => (
+                          <option key={m.name} value={m.name}>
+                            {m.label}
+                          </option>
+                        ))}
+                      </optgroup>
+                    </select>
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 5, lineHeight: 1.45 }}>
+                      代理端點：<code>http://innoai.cminl.oa/agency/proxy</code>（Google 模型走原生 Passthrough 並支援圖片／PDF 直讀，Azure 模型走 OpenAI 相容端點）。
+                    </div>
                   </div>
                 </div>
               )}
@@ -575,7 +601,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
             /* TTS 語音合成引擎頁籤 */
             <>
               <div style={{ fontSize: 12.5, color: 'var(--text-muted)', lineHeight: 1.55 }}>
-                在沒有外網的環境下，可將語音引擎切換為「內網 TTS API（OpenAI `/v1/audio/speech` 相容）」或「Windows 本機離線語音」，並支援斷網時自動降級備援。
+                在沒有外網的環境下，可將語音引擎切換為「INNOLUX 語音（群創內網 Gemini TTS）」、「內網 TTS API（OpenAI `/v1/audio/speech` 相容）」或「Windows 本機離線語音」，並支援斷網時自動降級備援。
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: 9 }}>
@@ -585,6 +611,11 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                       'edge',
                       '☁️ Microsoft Edge TTS（預設 · 需外網）',
                       '免費台灣繁中自然女聲（曉臻 / 曉雨），需連外網使用',
+                    ],
+                    [
+                      'innolux_tts',
+                      '🏭 INNOLUX 語音（群創內網 Gemini TTS）',
+                      '群創內網 gemini-3.1-flash-tts-preview 原生語音合成，需填寫 API Key',
                     ],
                     [
                       'openai_tts',
@@ -622,6 +653,81 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                   );
                 })}
               </div>
+
+              {cfg.ttsProvider === 'innolux_tts' && (
+                <div
+                  style={{
+                    padding: 14,
+                    borderRadius: 11,
+                    background: 'rgba(0,0,0,0.32)',
+                    border: '1px solid var(--border-subtle)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 11,
+                  }}
+                >
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                      INNOLUX API Key（必填，以 <code>X-API-KEY</code> 認證）
+                    </label>
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <input
+                        className="wb-input"
+                        type={showKey ? 'text' : 'password'}
+                        value={cfg.innoluxTtsApiKey || ''}
+                        onChange={(e) => setCfg({ ...cfg, innoluxTtsApiKey: e.target.value })}
+                        placeholder="請貼上群創 InnoAI API Key"
+                      />
+                      <button type="button" className="wb-btn" onClick={() => setShowKey((v) => !v)}>
+                        {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 4 }}>
+                      語音聲線（Gemini 預建聲線）
+                    </label>
+                    <select
+                      className="wb-select"
+                      value={cfg.innoluxTtsVoice || 'Kore'}
+                      onChange={(e) => setCfg({ ...cfg, innoluxTtsVoice: e.target.value })}
+                    >
+                      {INNOLUX_TTS_VOICES.map(([vId, vLabel]) => (
+                        <option key={vId} value={vId}>
+                          {vLabel}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                      <label style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                        Gemini Passthrough 端點 URL
+                      </label>
+                      {cfg.innoluxTtsEndpoint !== DEFAULT_INNOLUX_TTS_ENDPOINT && (
+                        <button
+                          type="button"
+                          className="wb-pill"
+                          onClick={() => setCfg({ ...cfg, innoluxTtsEndpoint: DEFAULT_INNOLUX_TTS_ENDPOINT })}
+                        >
+                          重設為預設端點
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      className="wb-input"
+                      value={cfg.innoluxTtsEndpoint || DEFAULT_INNOLUX_TTS_ENDPOINT}
+                      onChange={(e) => setCfg({ ...cfg, innoluxTtsEndpoint: e.target.value })}
+                      placeholder={DEFAULT_INNOLUX_TTS_ENDPOINT}
+                    />
+                    <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 5, lineHeight: 1.45 }}>
+                      模型：<code>gemini-3.1-flash-tts-preview</code> · 自動將回傳的 24 kHz 單聲道 16-bit PCM 補上 WAV 檔頭存檔播放。
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {cfg.ttsProvider === 'openai_tts' && (
                 <div
@@ -772,7 +878,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                       style={{ accentColor: '#ff9800', width: 15, height: 15 }}
                     />
                     <span>
-                      當 Edge TTS 或內網 TTS 連線失敗時，<strong>自動無感降級為 Windows 本機離線語音</strong>
+                      當 Edge TTS、INNOLUX 語音或內網 TTS 連線失敗時，<strong>自動無感降級為 Windows 本機離線語音</strong>
                     </span>
                   </label>
                 )}

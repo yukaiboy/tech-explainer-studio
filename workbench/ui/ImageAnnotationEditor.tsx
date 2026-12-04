@@ -1,0 +1,605 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Crosshair, Image as ImageIcon, Loader2, Plus, Upload, X } from 'lucide-react';
+import { ImageSpotlightFocus } from '../../src/types/episode';
+
+interface ImageAnnotationEditorProps {
+  episodeId?: string;
+  imagePath: string;
+  onChangeImagePath: (nextPath: string) => void;
+  focuses?: ImageSpotlightFocus[];
+  onChangeFocuses?: (nextFocuses: ImageSpotlightFocus[]) => void;
+}
+
+type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+
+interface RectPct {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+type DragSession =
+  | {
+      mode: 'move';
+      index: number;
+      startX: number;
+      startY: number;
+      orig: RectPct;
+    }
+  | {
+      mode: 'resize';
+      index: number;
+      handle: ResizeHandle;
+      startX: number;
+      startY: number;
+      orig: RectPct;
+    }
+  | {
+      mode: 'draw';
+      isNew: boolean;
+      targetIndex: number;
+      startX: number;
+      startY: number;
+    };
+
+const HANDLE_SPECS: Array<{
+  id: ResizeHandle;
+  cursor: string;
+  style: React.CSSProperties;
+}> = [
+  { id: 'nw', cursor: 'nwse-resize', style: { top: -5, left: -5 } },
+  { id: 'n', cursor: 'ns-resize', style: { top: -5, left: '50%', transform: 'translateX(-50%)' } },
+  { id: 'ne', cursor: 'nesw-resize', style: { top: -5, right: -5 } },
+  { id: 'e', cursor: 'ew-resize', style: { top: '50%', right: -5, transform: 'translateY(-50%)' } },
+  { id: 'se', cursor: 'nwse-resize', style: { bottom: -5, right: -5 } },
+  { id: 's', cursor: 'ns-resize', style: { bottom: -5, left: '50%', transform: 'translateX(-50%)' } },
+  { id: 'sw', cursor: 'nesw-resize', style: { bottom: -5, left: -5 } },
+  { id: 'w', cursor: 'ew-resize', style: { top: '50%', left: -5, transform: 'translateY(-50%)' } },
+];
+
+const DEMO_SVG_DATA =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
+      <rect width="960" height="540" fill="#0f172a"/>
+      <rect x="90" y="160" width="210" height="200" rx="18" fill="#1e293b" stroke="#38bdf8" stroke-width="2.5"/>
+      <text x="195" y="265" text-anchor="middle" fill="#f8fafc" font-size="24" font-family="sans-serif" font-weight="bold">輸入來源</text>
+      <rect x="375" y="135" width="220" height="250" rx="20" fill="#172554" stroke="#f59e0b" stroke-width="3"/>
+      <text x="485" y="265" text-anchor="middle" fill="#fbbf24" font-size="26" font-family="sans-serif" font-weight="bold">AI 視覺引擎</text>
+      <rect x="670" y="160" width="200" height="200" rx="18" fill="#1e293b" stroke="#34d399" stroke-width="2.5"/>
+      <text x="770" y="265" text-anchor="middle" fill="#f8fafc" font-size="24" font-family="sans-serif" font-weight="bold">動態輸出</text>
+    </svg>`
+  );
+
+function resolveEditorImgSrc(imagePath: string): string {
+  const clean = (imagePath || '').trim();
+  if (!clean || clean === '__demo__') return DEMO_SVG_DATA;
+  if (
+    clean.startsWith('http://') ||
+    clean.startsWith('https://') ||
+    clean.startsWith('data:') ||
+    clean.startsWith('/')
+  ) {
+    return clean;
+  }
+  return `/${clean.replace(/^public\//, '')}`;
+}
+
+const MIN_BOX_PCT = 3;
+
+export const ImageAnnotationEditor: React.FC<ImageAnnotationEditorProps> = ({
+  episodeId,
+  imagePath,
+  onChangeImagePath,
+  focuses,
+  onChangeFocuses,
+}) => {
+  const [mediaList, setMediaList] = useState<string[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [selectedIdx, setSelectedIdx] = useState<number>(0);
+  const [drawNewMode, setDrawNewMode] = useState(false);
+
+  // 拖曳或縮放過程中的 60fps 本地暫存框，放開滑鼠時一次寫回劇本
+  const [liveEdit, setLiveEdit] = useState<{ index: number; rect: RectPct } | null>(null);
+  const [drawPreview, setDrawPreview] = useState<RectPct | null>(null);
+
+  const dragSessionRef = useRef<DragSession | null>(null);
+  const liveEditRef = useRef<{ index: number; rect: RectPct } | null>(null);
+  const drawPreviewRef = useRef<RectPct | null>(null);
+  const focusesRef = useRef<ImageSpotlightFocus[]>(focuses || []);
+  const onChangeFocusesRef = useRef(onChangeFocuses);
+
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  focusesRef.current = focuses || [];
+  onChangeFocusesRef.current = onChangeFocuses;
+
+  useEffect(() => {
+    if (!episodeId) return;
+    fetch(`/api/episodes/${encodeURIComponent(episodeId)}/media`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.images)) setMediaList(data.images);
+      })
+      .catch(() => {});
+  }, [episodeId]);
+
+  const toPct = (clientX: number, clientY: number) => {
+    const el = stageRef.current;
+    if (!el) return { xPct: 0, yPct: 0 };
+    const rect = el.getBoundingClientRect();
+    const xPct = Math.max(0, Math.min(100, ((clientX - rect.left) / Math.max(1, rect.width)) * 100));
+    const yPct = Math.max(0, Math.min(100, ((clientY - rect.top) / Math.max(1, rect.height)) * 100));
+    return { xPct, yPct };
+  };
+
+  // 綁定 window 層級拖曳事件，即使滑鼠移出圖片邊界也能順暢完成縮放／移動
+  useEffect(() => {
+    const handleWindowMove = (e: MouseEvent) => {
+      const session = dragSessionRef.current;
+      if (!session) return;
+      const pt = toPct(e.clientX, e.clientY);
+
+      if (session.mode === 'move') {
+        const dx = pt.xPct - session.startX;
+        const dy = pt.yPct - session.startY;
+        const nextX = Math.max(0, Math.min(100 - session.orig.width, session.orig.x + dx));
+        const nextY = Math.max(0, Math.min(100 - session.orig.height, session.orig.y + dy));
+        const nextRect: RectPct = {
+          x: Number(nextX.toFixed(1)),
+          y: Number(nextY.toFixed(1)),
+          width: session.orig.width,
+          height: session.orig.height,
+        };
+        const nextLive = { index: session.index, rect: nextRect };
+        liveEditRef.current = nextLive;
+        setLiveEdit(nextLive);
+        return;
+      }
+
+      if (session.mode === 'resize') {
+        const dx = pt.xPct - session.startX;
+        const dy = pt.yPct - session.startY;
+        let left = session.orig.x;
+        let top = session.orig.y;
+        let right = session.orig.x + session.orig.width;
+        let bottom = session.orig.y + session.orig.height;
+
+        if (session.handle.includes('w')) {
+          left = Math.max(0, Math.min(right - MIN_BOX_PCT, left + dx));
+        }
+        if (session.handle.includes('e')) {
+          right = Math.min(100, Math.max(left + MIN_BOX_PCT, right + dx));
+        }
+        if (session.handle.includes('n')) {
+          top = Math.max(0, Math.min(bottom - MIN_BOX_PCT, top + dy));
+        }
+        if (session.handle.includes('s')) {
+          bottom = Math.min(100, Math.max(top + MIN_BOX_PCT, bottom + dy));
+        }
+
+        const nextRect: RectPct = {
+          x: Number(left.toFixed(1)),
+          y: Number(top.toFixed(1)),
+          width: Number((right - left).toFixed(1)),
+          height: Number((bottom - top).toFixed(1)),
+        };
+        const nextLive = { index: session.index, rect: nextRect };
+        liveEditRef.current = nextLive;
+        setLiveEdit(nextLive);
+        return;
+      }
+
+      if (session.mode === 'draw') {
+        const x = Math.min(session.startX, pt.xPct);
+        const y = Math.min(session.startY, pt.yPct);
+        const width = Math.abs(pt.xPct - session.startX);
+        const height = Math.abs(pt.yPct - session.startY);
+        const rect: RectPct = {
+          x: Number(x.toFixed(1)),
+          y: Number(y.toFixed(1)),
+          width: Number(width.toFixed(1)),
+          height: Number(height.toFixed(1)),
+        };
+        drawPreviewRef.current = rect;
+        setDrawPreview(rect);
+      }
+    };
+
+    const handleWindowUp = () => {
+      const session = dragSessionRef.current;
+      if (!session) return;
+      dragSessionRef.current = null;
+
+      const cb = onChangeFocusesRef.current;
+      const current = focusesRef.current;
+
+      if ((session.mode === 'move' || session.mode === 'resize') && cb) {
+        const finalEdit = liveEditRef.current;
+        liveEditRef.current = null;
+        setLiveEdit(null);
+        if (finalEdit) {
+          const next = current.map((f, i) =>
+            i === finalEdit.index ? { ...f, ...finalEdit.rect } : f
+          );
+          cb(next);
+        }
+        return;
+      }
+
+      if (session.mode === 'draw' && cb) {
+        const rect = drawPreviewRef.current;
+        drawPreviewRef.current = null;
+        setDrawPreview(null);
+        if (rect && rect.width >= MIN_BOX_PCT && rect.height >= MIN_BOX_PCT) {
+          if (session.isNew || current.length === 0) {
+            const nextIdx = current.length;
+            cb([
+              ...current,
+              {
+                label: `重點區域 ${nextIdx + 1}`,
+                desc: '',
+                ...rect,
+              },
+            ]);
+            setSelectedIdx(nextIdx);
+            setDrawNewMode(false);
+          } else {
+            const targetIdx = Math.min(session.targetIndex, current.length - 1);
+            cb(current.map((f, i) => (i === targetIdx ? { ...f, ...rect } : f)));
+          }
+        }
+      }
+    };
+
+    window.addEventListener('mousemove', handleWindowMove);
+    window.addEventListener('mouseup', handleWindowUp);
+    return () => {
+      window.removeEventListener('mousemove', handleWindowMove);
+      window.removeEventListener('mouseup', handleWindowUp);
+    };
+  }, []);
+
+  const handleUploadFile = async (file: File) => {
+    if (!episodeId) return;
+    setUploading(true);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const r = await fetch(`/api/episodes/${encodeURIComponent(episodeId)}/media`, {
+        method: 'POST',
+        body: fd,
+      });
+      if (!r.ok) throw new Error(await r.text());
+      const data = await r.json();
+      if (Array.isArray(data.images)) setMediaList(data.images);
+      if (data.imagePath) onChangeImagePath(data.imagePath);
+    } catch (err) {
+      console.error('圖片上傳失敗', err);
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleStageMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!onChangeFocuses || e.button !== 0) return;
+    e.preventDefault();
+    const pt = toPct(e.clientX, e.clientY);
+    dragSessionRef.current = {
+      mode: 'draw',
+      isNew: drawNewMode || !(focuses && focuses.length > 0),
+      targetIndex: selectedIdx,
+      startX: pt.xPct,
+      startY: pt.yPct,
+    };
+    const initRect = { x: pt.xPct, y: pt.yPct, width: 0, height: 0 };
+    drawPreviewRef.current = initRect;
+    setDrawPreview(initRect);
+  };
+
+  const startMoveBox = (e: React.MouseEvent, idx: number, box: ImageSpotlightFocus) => {
+    if (!onChangeFocuses || e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setDrawNewMode(false);
+    setSelectedIdx(idx);
+    const pt = toPct(e.clientX, e.clientY);
+    const orig: RectPct = { x: box.x, y: box.y, width: box.width, height: box.height };
+    dragSessionRef.current = {
+      mode: 'move',
+      index: idx,
+      startX: pt.xPct,
+      startY: pt.yPct,
+      orig,
+    };
+    const initLive = { index: idx, rect: orig };
+    liveEditRef.current = initLive;
+    setLiveEdit(initLive);
+  };
+
+  const startResizeBox = (
+    e: React.MouseEvent,
+    idx: number,
+    handle: ResizeHandle,
+    box: ImageSpotlightFocus
+  ) => {
+    if (!onChangeFocuses || e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setDrawNewMode(false);
+    setSelectedIdx(idx);
+    const pt = toPct(e.clientX, e.clientY);
+    const orig: RectPct = { x: box.x, y: box.y, width: box.width, height: box.height };
+    dragSessionRef.current = {
+      mode: 'resize',
+      index: idx,
+      handle,
+      startX: pt.xPct,
+      startY: pt.yPct,
+      orig,
+    };
+    const initLive = { index: idx, rect: orig };
+    liveEditRef.current = initLive;
+    setLiveEdit(initLive);
+  };
+
+  const handleDeleteFocus = (e: React.MouseEvent, idx: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!onChangeFocuses || !focuses) return;
+    const next = focuses.filter((_, i) => i !== idx);
+    onChangeFocuses(next);
+    setSelectedIdx((prev) => Math.max(0, Math.min(prev, next.length - 1)));
+  };
+
+  const safeSelectedIdx = focuses && focuses.length > 0 ? Math.min(selectedIdx, focuses.length - 1) : 0;
+
+  return (
+    <div
+      style={{
+        padding: '10px 12px',
+        borderRadius: 10,
+        background: 'rgba(255, 152, 0, 0.06)',
+        border: '1px solid var(--border-accent)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 9,
+      }}
+    >
+      {/* 圖片來源選擇與上傳列 */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent-bright)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+          <ImageIcon size={13} /> 原圖素材與標註設定
+        </span>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+          {mediaList.length > 0 && (
+            <select
+              className="wb-select"
+              style={{ width: 'auto', padding: '4px 8px', fontSize: 11.5 }}
+              value={mediaList.includes(imagePath) ? imagePath : ''}
+              onChange={(e) => {
+                if (e.target.value) onChangeImagePath(e.target.value);
+              }}
+            >
+              <option value="">選擇本集已上傳圖片...</option>
+              {mediaList.map((m) => (
+                <option key={m} value={m}>
+                  {m.split('/').pop()}
+                </option>
+              ))}
+            </select>
+          )}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif,image/bmp"
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) handleUploadFile(f);
+              e.target.value = '';
+            }}
+          />
+          <button
+            type="button"
+            className="wb-btn"
+            style={{ padding: '4px 10px', fontSize: 11.5 }}
+            onClick={() => fileInputRef.current?.click()}
+            disabled={!episodeId || uploading}
+          >
+            {uploading ? <Loader2 size={12} className="spin" /> : <Upload size={12} />}
+            上傳／替換圖片
+          </button>
+        </div>
+      </div>
+
+      {/* 互動式滑鼠拖曳畫框標註畫布（僅 image-spotlight 顯示） */}
+      {onChangeFocuses && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+              <Crosshair size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+              {drawNewMode || !focuses?.length
+                ? '在下方圖片按住滑鼠拖曳，即可新增焦點框'
+                : '點擊框內拖曳移動位置、拉動 8 個控點縮放大小，或在空白處拖曳重畫'}
+            </span>
+            <button
+              type="button"
+              className="wb-pill"
+              style={{
+                borderColor: drawNewMode ? 'var(--accent-bright)' : undefined,
+                color: drawNewMode ? 'var(--accent-bright)' : undefined,
+              }}
+              onClick={() => setDrawNewMode((v) => !v)}
+            >
+              <Plus size={11} /> {drawNewMode ? '取消新增模式' : '拖曳新增焦點框'}
+            </button>
+          </div>
+
+          {focuses && focuses.length > 0 && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {focuses.map((f, i) => {
+                const active = !drawNewMode && i === safeSelectedIdx;
+                const disp = liveEdit && liveEdit.index === i ? liveEdit.rect : f;
+                return (
+                  <button
+                    key={`${f.label}-${i}`}
+                    type="button"
+                    className="wb-pill"
+                    style={{
+                      background: active ? 'var(--accent-soft)' : undefined,
+                      borderColor: active ? 'var(--accent-bright)' : undefined,
+                      color: active ? 'var(--accent-bright)' : undefined,
+                    }}
+                    onClick={() => {
+                      setDrawNewMode(false);
+                      setSelectedIdx(i);
+                    }}
+                  >
+                    #{i + 1} {f.label} ({Math.round(disp.x)}%, {Math.round(disp.y)}% · {Math.round(disp.width)}×{Math.round(disp.height)}%)
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div
+            ref={stageRef}
+            onMouseDown={handleStageMouseDown}
+            style={{
+              position: 'relative',
+              width: '100%',
+              borderRadius: 8,
+              overflow: 'hidden',
+              border: '1px solid var(--border-subtle)',
+              cursor: drawNewMode ? 'crosshair' : 'default',
+              userSelect: 'none',
+              background: '#090d16',
+            }}
+          >
+            <img
+              src={resolveEditorImgSrc(imagePath)}
+              alt="標註預覽"
+              draggable={false}
+              style={{ width: '100%', height: 'auto', display: 'block', pointerEvents: 'none' }}
+            />
+
+            {(focuses || []).map((f, i) => {
+              const active = !drawNewMode && i === safeSelectedIdx;
+              const disp = liveEdit && liveEdit.index === i ? liveEdit.rect : f;
+              const nearTop = disp.y < 10;
+
+              return (
+                <div
+                  key={`box-${i}`}
+                  onMouseDown={(e) => startMoveBox(e, i, f)}
+                  style={{
+                    position: 'absolute',
+                    left: `${disp.x}%`,
+                    top: `${disp.y}%`,
+                    width: `${disp.width}%`,
+                    height: `${disp.height}%`,
+                    border: active ? '2.5px solid #ff9800' : '2px dashed rgba(56, 189, 248, 0.85)',
+                    background: active ? 'rgba(255, 152, 0, 0.16)' : 'rgba(56, 189, 248, 0.08)',
+                    borderRadius: 4,
+                    boxSizing: 'border-box',
+                    cursor: 'move',
+                    zIndex: active ? 5 : 2,
+                  }}
+                >
+                  {/* 編號與名稱標籤（靠近圖片頂部時自動內縮避免被裁切） */}
+                  <span
+                    style={{
+                      position: 'absolute',
+                      top: nearTop ? 3 : -22,
+                      left: nearTop ? 4 : 0,
+                      padding: '1px 6px',
+                      borderRadius: 4,
+                      fontSize: 10.5,
+                      fontWeight: 800,
+                      background: active ? '#ff9800' : '#0284c7',
+                      color: '#fff',
+                      whiteSpace: 'nowrap',
+                      pointerEvents: 'none',
+                      boxShadow: '0 2px 6px rgba(0,0,0,0.4)',
+                    }}
+                  >
+                    #{i + 1} {f.label}
+                  </span>
+
+                  {/* 選取中的焦點框：右上角快捷刪除按鈕 + 8 向縮放控點 */}
+                  {active && (
+                    <>
+                      <button
+                        type="button"
+                        onMouseDown={(e) => handleDeleteFocus(e, i)}
+                        title="刪除此焦點框"
+                        style={{
+                          position: 'absolute',
+                          top: nearTop ? 3 : -22,
+                          right: nearTop ? 4 : 0,
+                          width: 18,
+                          height: 18,
+                          borderRadius: 4,
+                          border: 'none',
+                          background: 'rgba(239, 68, 68, 0.92)',
+                          color: '#fff',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          cursor: 'pointer',
+                          padding: 0,
+                          zIndex: 8,
+                        }}
+                      >
+                        <X size={11} />
+                      </button>
+
+                      {HANDLE_SPECS.map((h) => (
+                        <div
+                          key={h.id}
+                          onMouseDown={(e) => startResizeBox(e, i, h.id, f)}
+                          style={{
+                            position: 'absolute',
+                            width: 10,
+                            height: 10,
+                            borderRadius: 2,
+                            background: '#ffffff',
+                            border: '2px solid #ff9800',
+                            boxShadow: '0 1px 4px rgba(0,0,0,0.55)',
+                            cursor: h.cursor,
+                            zIndex: 7,
+                            ...h.style,
+                          }}
+                        />
+                      ))}
+                    </>
+                  )}
+                </div>
+              );
+            })}
+
+            {drawPreview && drawPreview.width > 1 && drawPreview.height > 1 && (
+              <div
+                style={{
+                  position: 'absolute',
+                  left: `${drawPreview.x}%`,
+                  top: `${drawPreview.y}%`,
+                  width: `${drawPreview.width}%`,
+                  height: `${drawPreview.height}%`,
+                  border: '2px solid #22c55e',
+                  background: 'rgba(34, 197, 94, 0.2)',
+                  borderRadius: 4,
+                  pointerEvents: 'none',
+                  zIndex: 10,
+                }}
+              />
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
