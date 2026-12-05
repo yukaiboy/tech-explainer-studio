@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Player, PlayerRef } from '@remotion/player';
 import {
+  Camera,
   Check,
   ChevronDown,
   Download,
@@ -44,6 +45,7 @@ import { ActiveWavRecorder, startWavRecording } from './wavRecorder';
 import { CATALOG_BY_TYPE, convertVisualBlock } from './visualCatalog';
 import { VisualBlockPickerModal } from './VisualBlockPickerModal';
 import { VisualBlockEditor } from './VisualBlockEditor';
+import { buildTutorialSkeletonBeats } from './tutorialTemplate';
 
 interface EpisodeWorkspaceProps {
   detail: EpisodeDetailResponse;
@@ -117,6 +119,18 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   const [insertPreviewUrl, setInsertPreviewUrl] = useState('');
   const [insertingBeat, setInsertingBeat] = useState(false);
 
+  // 批次多圖一鍵排鏡狀態
+  const [batchOpen, setBatchOpen] = useState(false);
+  const [batchItems, setBatchItems] = useState<
+    Array<{ id: string; file: File; previewUrl: string; title: string }>
+  >([]);
+  const [batchMode, setBatchMode] = useState<'per-beat' | 'sequence'>('per-beat');
+  const [batchBlockType, setBatchBlockType] = useState<
+    'image-cursor-walkthrough' | 'image-callout-pins' | 'image-spotlight' | 'image-split'
+  >('image-cursor-walkthrough');
+  const [batchSubmitting, setBatchSubmitting] = useState(false);
+  const batchFileInputRef = useRef<HTMLInputElement | null>(null);
+
   // 播放器即時預覽外觀控制
   const [themeName, setThemeName] = useState<ThemeName>(
     detail.job?.themeName || defaultTheme || 'innoluxDark'
@@ -135,6 +149,8 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   const [showProgressBar, setShowProgressBar] = useState(true);
   const [enableVoiceover, setEnableVoiceover] = useState(true);
   const [enableSfx, setEnableSfx] = useState(true);
+  const [bgmTrack, setBgmTrack] = useState<'none' | 'tech-ambient' | 'upbeat-pulse'>('none');
+  const [bgmVolume, setBgmVolume] = useState(0.1);
 
   // AI 自然語言修改指令（支援附加參考檔案／截圖）
   const [reviseInput, setReviseInput] = useState('');
@@ -151,6 +167,8 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
 
   // 渲染請求狀態與畫質壓縮預設
   const [qualityPreset, setQualityPreset] = useState<RenderQualityPreset>('high');
+  const [concurrencyMode, setConcurrencyMode] = useState<'auto' | 'fast' | 'eco'>('auto');
+  const [exportingStill, setExportingStill] = useState(false);
   const [startingRender, setStartingRender] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState('');
 
@@ -411,6 +429,191 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
     setIsAudioDirty(true);
     closeInsertModal();
     showToast(`➕ 已插入新幕（第 ${pos + 1} 幕），微調台詞與畫面後請點擊「儲存並重算語音」`);
+  };
+
+  const addBatchFiles = (fileList: FileList | File[]) => {
+    const arr = Array.from(fileList).filter((f) => f.type.startsWith('image/'));
+    if (arr.length === 0) return;
+    setBatchItems((prev) => [
+      ...prev,
+      ...arr.map((file, idx) => ({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${idx}`,
+        file,
+        previewUrl: URL.createObjectURL(file),
+        title: file.name.replace(/\.[^.]+$/, '').slice(0, 18) || `步驟 ${prev.length + idx + 1}`,
+      })),
+    ]);
+  };
+
+  const moveBatchItem = (idx: number, delta: -1 | 1) => {
+    setBatchItems((prev) => {
+      const target = idx + delta;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      const [item] = next.splice(idx, 1);
+      next.splice(target, 0, item);
+      return next;
+    });
+  };
+
+  const removeBatchItem = (idx: number) => {
+    setBatchItems((prev) => {
+      const target = prev[idx];
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((_, i) => i !== idx);
+    });
+  };
+
+  const closeBatchModal = () => {
+    if (batchSubmitting) return;
+    for (const item of batchItems) URL.revokeObjectURL(item.previewUrl);
+    setBatchItems([]);
+    setBatchOpen(false);
+  };
+
+  const handleInsertTutorialSkeleton = () => {
+    if (!draftScript) return;
+    audioEditSeqRef.current += 1;
+    const newBeats = buildTutorialSkeletonBeats(
+      draftScript.title || detail.episodeId,
+      draftScript.beats.map((b) => b.id)
+    );
+    const renumbered = renumberChapters([...draftScript.beats, ...newBeats]);
+    setDraftScript({ ...draftScript, beats: renumbered });
+    setIsAudioDirty(true);
+    showToast(`📋 已於尾端插入 ${newBeats.length} 幕教學標準骨架，可自由換圖改字後儲存重算語音！`);
+  };
+
+  const handleBatchInsert = async () => {
+    if (!draftScript || batchItems.length === 0 || batchSubmitting) return;
+    setBatchSubmitting(true);
+    try {
+      const uploaded: Array<{ imagePath: string; title: string }> = [];
+      for (const item of batchItems) {
+        const fd = new FormData();
+        fd.append('file', item.file);
+        const r = await fetch(`/api/episodes/${encodeURIComponent(detail.episodeId)}/media`, {
+          method: 'POST',
+          body: fd,
+        });
+        if (!r.ok) throw new Error(await r.text());
+        const data = await r.json();
+        uploaded.push({
+          imagePath: data.imagePath || '__demo__',
+          title: item.title,
+        });
+      }
+
+      const nextBeats = [...draftScript.beats];
+      const transitions: TransitionType[] = ['slide-left', 'zoom-in', 'wipe-right', 'fade', 'iris-reveal'];
+
+      if (batchMode === 'sequence') {
+        // 每 5 張打包成一幕步驟輪播
+        for (let i = 0; i < uploaded.length; i += 5) {
+          const chunk = uploaded.slice(i, i + 5);
+          const newId = generateNextBeatId(nextBeats);
+          const text = `接下來依序為大家示範 ${chunk.map((c) => c.title).join('、')} 這幾個關鍵操作步驟。`;
+          nextBeats.push({
+            id: newId,
+            narration: text,
+            subtitleLines: [text],
+            highlights: chunk.slice(0, 2).map((c) => c.title),
+            sfx: 'whoosh',
+            transition: transitions[(nextBeats.length) % transitions.length],
+            visual: {
+              type: 'image-sequence-steps',
+              heading: chunk.length > 1 ? '多步驟操作演進示範' : chunk[0].title,
+              frameStyle: 'macos',
+              steps: chunk.map((c, idx) => ({
+                imagePath: c.imagePath,
+                stepTitle: c.title || `步驟 ${idx + 1}`,
+                caption: `步驟 0${idx + 1}：${c.title}`,
+              })),
+            },
+          });
+        }
+      } else {
+        uploaded.forEach((u, idx) => {
+          const newId = generateNextBeatId(nextBeats);
+          const text = `步驟 ${idx + 1}，我們來看「${u.title}」的畫面重點與實際操作方式。`;
+          const tr = transitions[(nextBeats.length) % transitions.length];
+
+          let visual: VisualBlockSpec;
+          if (batchBlockType === 'image-cursor-walkthrough') {
+            visual = {
+              type: 'image-cursor-walkthrough',
+              heading: u.title,
+              imagePath: u.imagePath,
+              caption: `步驟 ${idx + 1}`,
+              zoomOnAction: true,
+              frameStyle: 'macos',
+              steps: [
+                { label: `點選 ${u.title}`, desc: '點擊圖片畫布可調整游標座標', x: 50, y: 50, action: 'click' },
+              ],
+            };
+          } else if (batchBlockType === 'image-callout-pins') {
+            visual = {
+              type: 'image-callout-pins',
+              heading: u.title,
+              imagePath: u.imagePath,
+              caption: `區域解析 ${idx + 1}`,
+              frameStyle: 'macos',
+              pins: [
+                { label: '核心區域', desc: '點擊圖片畫布可定位 ①②③ 標註點', x: 50, y: 50 },
+              ],
+            };
+          } else if (batchBlockType === 'image-split') {
+            visual = {
+              type: 'image-split',
+              heading: u.title,
+              imagePath: u.imagePath,
+              imageCaption: `畫面 ${idx + 1}`,
+              badge: `STEP 0${idx + 1}`,
+              layout: idx % 2 === 0 ? 'left' : 'right',
+              points: [
+                { title: u.title, desc: '請於右側微調解說重點內容', icon: 'image', highlight: true },
+              ],
+            };
+          } else {
+            visual = {
+              type: 'image-spotlight',
+              heading: u.title,
+              imagePath: u.imagePath,
+              caption: `畫面 ${idx + 1}`,
+              zoomScale: 1.45,
+              focuses: [
+                { label: '重點區域', desc: '在圖片畫布拖曳框選放大範圍', x: 25, y: 25, width: 50, height: 50 },
+              ],
+            };
+          }
+
+          nextBeats.push({
+            id: newId,
+            narration: text,
+            subtitleLines: [text],
+            highlights: [u.title],
+            sfx: 'pop',
+            transition: tr,
+            visual,
+          });
+        });
+      }
+
+      audioEditSeqRef.current += 1;
+      const renumbered = renumberChapters(nextBeats);
+      setDraftScript({ ...draftScript, beats: renumbered });
+      setIsAudioDirty(true);
+      for (const item of batchItems) URL.revokeObjectURL(item.previewUrl);
+      setBatchItems([]);
+      setBatchOpen(false);
+      showToast(
+        `📸 已批次匯入 ${uploaded.length} 張截圖！請微調台詞與座標後點擊「儲存並重算語音」`
+      );
+    } catch (err: any) {
+      alert(`批次多圖排鏡失敗：${err?.message || err}`);
+    } finally {
+      setBatchSubmitting(false);
+    }
   };
 
   const handleInsertBlankBeat = async () => {
@@ -725,11 +928,14 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
         body: JSON.stringify({
           variant,
           qualityPreset,
+          concurrencyMode,
           themeName,
           channelName,
           showProgressBar,
           enableVoiceover,
           enableSfx,
+          bgmTrack,
+          bgmVolume,
         }),
       });
       if (!resp.ok) throw new Error(await resp.text());
@@ -739,6 +945,43 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
       alert(`啟動渲染失敗：${err?.message || err}`);
     } finally {
       setStartingRender(null);
+    }
+  };
+
+  const handleExportStill = async () => {
+    if (!detail.timeline || exportingStill) return;
+    setExportingStill(true);
+    try {
+      if (isVisualDirty && draftScript) {
+        await flushVisualSave(draftScript);
+      }
+      const curFrame = playerRef.current?.getCurrentFrame?.() ?? 0;
+      const resp = await fetch(`/api/episodes/${detail.episodeId}/still`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          frame: Math.max(0, Math.round(curFrame)),
+          variant: 'full',
+          themeName,
+          channelName,
+          showProgressBar,
+        }),
+      });
+      if (!resp.ok) throw new Error(await resp.text());
+      const data = await resp.json();
+      if (data?.outUrl) {
+        const a = document.createElement('a');
+        a.href = data.outUrl;
+        a.download = data.fileName || `${detail.episodeId}_frame-${curFrame}.png`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      }
+      showToast(`📸 已匯出第 ${Math.round(curFrame)} 格 1080p PNG！`);
+    } catch (err: any) {
+      alert(`匯出 PNG 失敗：${err?.message || err}`);
+    } finally {
+      setExportingStill(false);
     }
   };
 
@@ -1168,6 +1411,34 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
             >
               <Plus size={12} /> 在此插入新幕
             </button>
+            <button
+              type="button"
+              className="wb-pill"
+              style={{
+                fontSize: 11.5,
+                padding: '3px 10px',
+                borderColor: 'var(--accent-border)',
+                color: 'var(--accent-bright)',
+                background: 'var(--accent-soft)',
+              }}
+              onClick={() => setBatchOpen(true)}
+              title="一次拖曳或選取多張教學截圖，自動依序產生多幕教學草稿或步驟輪播"
+            >
+              <ImageIcon size={12} /> 📸 批次多圖排鏡
+            </button>
+            <button
+              type="button"
+              className="wb-pill"
+              style={{
+                fontSize: 11.5,
+                padding: '3px 10px',
+                color: 'var(--text-secondary)',
+              }}
+              onClick={handleInsertTutorialSkeleton}
+              title="一鍵插入 6 幕標準功能教學骨架（破題 → ①②③ 導覽 → 游標點擊 → 步驟輪播 → 避坑 → 總結）"
+            >
+              📋 插入教學骨架
+            </button>
             <div style={{ flex: 1, height: 1, background: 'var(--border-subtle)' }} />
           </div>
 
@@ -1250,6 +1521,10 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                       <option value="slide-left">橫移切入 (slide-left)</option>
                       <option value="slide-up">上滑浮現 (slide-up)</option>
                       <option value="blur-dissolve">柔焦溶鏡 (blur-dissolve)</option>
+                      <option value="wipe-right">水平擦除 (wipe-right)</option>
+                      <option value="iris-reveal">圓形光圈 (iris-reveal)</option>
+                      <option value="clock-wipe">時鐘掃描 (clock-wipe)</option>
+                      <option value="flip-3d">3D 翻轉 (flip-3d)</option>
                       <option value="none">無微動態 (none)</option>
                     </select>
                   </div>
@@ -1847,6 +2122,8 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                 showProgressBar,
                 enableVoiceover,
                 enableSfx,
+                bgmTrack,
+                bgmVolume,
               }}
               initialFrame={Math.min(
                 Math.max(0, detail.timeline.totalFrames - 1),
@@ -1875,6 +2152,10 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
               onShowProgressBarChange={setShowProgressBar}
               enableSfx={enableSfx}
               onEnableSfxChange={setEnableSfx}
+              bgmTrack={bgmTrack}
+              onBgmTrackChange={setBgmTrack}
+              bgmVolume={bgmVolume}
+              onBgmVolumeChange={setBgmVolume}
               channelName={channelName}
               onChannelNameChange={setChannelName}
             />
@@ -1883,17 +2164,60 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
 
         {/* 渲染與成品輸出面板 */}
         <div className="wb-card" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
             <span style={{ fontWeight: 700, fontSize: 14.5 }}>🎬 MP4 渲染與字幕匯出</span>
-            <button
-              className="wb-btn"
-              style={{ padding: '6px 11px', fontSize: 12.5 }}
-              onClick={() => handleOpenFolder('out')}
-              title="在檔案總管開啟設定的產出儲存資料夾"
-            >
-              <FolderOpen size={14} />
-              開啟輸出資料夾
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <button
+                className="wb-btn"
+                style={{ padding: '6px 11px', fontSize: 12.5 }}
+                onClick={handleExportStill}
+                disabled={exportingStill || !detail.timeline}
+                title="依當前播放器停格影格輸出 1920×1080 無損 PNG（適合簡報與封面縮圖）"
+              >
+                {exportingStill ? <Loader2 size={14} className="spin" /> : <Camera size={14} />}
+                {exportingStill ? '匯出中...' : '匯出當前畫面 PNG'}
+              </button>
+              <button
+                className="wb-btn"
+                style={{ padding: '6px 11px', fontSize: 12.5 }}
+                onClick={() => handleOpenFolder('out')}
+                title="在檔案總管開啟設定的產出儲存資料夾"
+              >
+                <FolderOpen size={14} />
+                開啟輸出資料夾
+              </button>
+            </div>
+          </div>
+
+          {/* 渲染併發模式（加速多核出片） */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>渲染併發加速（--concurrency）</span>
+            <div style={{ display: 'flex', gap: 6 }}>
+              {(
+                [
+                  ['auto', '⚡ 自動平衡'],
+                  ['fast', '🚀 極速多核'],
+                  ['eco', '🌿 省資源'],
+                ] as const
+              ).map(([modeKey, label]) => {
+                const active = concurrencyMode === modeKey;
+                return (
+                  <button
+                    key={modeKey}
+                    type="button"
+                    className="wb-pill"
+                    style={{
+                      background: active ? 'var(--accent-soft)' : undefined,
+                      borderColor: active ? 'var(--accent-bright)' : undefined,
+                      color: active ? 'var(--accent-bright)' : undefined,
+                    }}
+                    onClick={() => setConcurrencyMode(modeKey)}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* 畫質與檔案大小壓縮 2x2 整齊格線 */}
@@ -2273,6 +2597,199 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                   {insertingBeat ? 'AI 生成中...' : 'AI 生成並插入'}
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 批次多圖一鍵排鏡彈窗 */}
+      {batchOpen && (
+        <div className="wb-modal-backdrop" onClick={closeBatchModal}>
+          <div
+            className="wb-card wb-modal-card"
+            style={{ width: 'min(720px, 94vw)', maxHeight: '88vh', display: 'flex', flexDirection: 'column', gap: 12, overflowY: 'auto' }}
+            onClick={(e) => e.stopPropagation()}
+            onPaste={(e) => {
+              const items = e.clipboardData?.items;
+              if (!items) return;
+              const files: File[] = [];
+              for (let i = 0; i < items.length; i += 1) {
+                if (items[i].type.startsWith('image/')) {
+                  const f = items[i].getAsFile();
+                  if (f) files.push(f);
+                }
+              }
+              if (files.length > 0) {
+                e.preventDefault();
+                addBatchFiles(files);
+              }
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontWeight: 800, fontSize: 15 }}>📸 批次多圖一鍵排鏡（0 Token 秒速建幕）</span>
+              <button type="button" className="wb-btn" style={{ padding: '4px 8px' }} onClick={closeBatchModal}>
+                <X size={14} />
+              </button>
+            </div>
+
+            <div
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (e.dataTransfer.files?.length) addBatchFiles(e.dataTransfer.files);
+              }}
+              onClick={() => batchFileInputRef.current?.click()}
+              style={{
+                padding: '20px 16px',
+                borderRadius: 12,
+                border: '2px dashed var(--accent-border)',
+                background: 'rgba(255, 152, 0, 0.06)',
+                textAlign: 'center',
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                ref={batchFileInputRef}
+                type="file"
+                multiple
+                accept="image/png,image/jpeg,image/webp,image/gif,image/bmp"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  if (e.target.files?.length) addBatchFiles(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+              <div style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--accent-bright)' }}>
+                點擊選取或一次拖曳多張教學截圖至此處（也支援 Ctrl+V 連貼）
+              </div>
+              <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 4 }}>
+                支援 PNG / JPG / WEBP / GIF，依下方排列順序自動建立分鏡草稿
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)' }}>排鏡模式：</span>
+              <button
+                type="button"
+                className="wb-pill"
+                style={{
+                  background: batchMode === 'per-beat' ? 'var(--accent-soft)' : undefined,
+                  borderColor: batchMode === 'per-beat' ? 'var(--accent-bright)' : undefined,
+                  color: batchMode === 'per-beat' ? 'var(--accent-bright)' : undefined,
+                }}
+                onClick={() => setBatchMode('per-beat')}
+              >
+                一圖一幕展開
+              </button>
+              <button
+                type="button"
+                className="wb-pill"
+                style={{
+                  background: batchMode === 'sequence' ? 'var(--accent-soft)' : undefined,
+                  borderColor: batchMode === 'sequence' ? 'var(--accent-bright)' : undefined,
+                  color: batchMode === 'sequence' ? 'var(--accent-bright)' : undefined,
+                }}
+                onClick={() => setBatchMode('sequence')}
+              >
+                合併成一幕步驟輪播
+              </button>
+
+              {batchMode === 'per-beat' && (
+                <select
+                  className="wb-select"
+                  style={{ width: 'auto', padding: '4px 10px', fontSize: 12 }}
+                  value={batchBlockType}
+                  onChange={(e) => setBatchBlockType(e.target.value as any)}
+                >
+                  <option value="image-cursor-walkthrough">🖱️ 預設：滑鼠游標點擊演出</option>
+                  <option value="image-callout-pins">🔢 預設：截圖 ①②③ 編號標註</option>
+                  <option value="image-spotlight">🔦 預設：原圖聚光燈縮放</option>
+                  <option value="image-split">📑 預設：原圖＋重點並列</option>
+                </select>
+              )}
+            </div>
+
+            {batchItems.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 260, overflowY: 'auto' }}>
+                {batchItems.map((item, idx) => (
+                  <div
+                    key={item.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: '6px 10px',
+                      borderRadius: 8,
+                      background: 'rgba(255,255,255,0.03)',
+                      border: '1px solid var(--border-subtle)',
+                    }}
+                  >
+                    <span style={{ fontSize: 12, fontWeight: 800, color: 'var(--accent-bright)', width: 24 }}>
+                      #{idx + 1}
+                    </span>
+                    <img
+                      src={item.previewUrl}
+                      alt={item.title}
+                      style={{ width: 64, height: 36, objectFit: 'cover', borderRadius: 4, flexShrink: 0 }}
+                    />
+                    <input
+                      className="wb-input"
+                      style={{ flex: 1, padding: '4px 8px', fontSize: 12.5 }}
+                      value={item.title}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setBatchItems((prev) => prev.map((x, i) => (i === idx ? { ...x, title: val } : x)));
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="wb-btn"
+                      style={{ padding: '3px 7px', fontSize: 11.5 }}
+                      disabled={idx === 0}
+                      onClick={() => moveBatchItem(idx, -1)}
+                      title="上移"
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      className="wb-btn"
+                      style={{ padding: '3px 7px', fontSize: 11.5 }}
+                      disabled={idx === batchItems.length - 1}
+                      onClick={() => moveBatchItem(idx, 1)}
+                      title="下移"
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      className="wb-btn"
+                      style={{ padding: '3px 7px', color: 'var(--danger)' }}
+                      onClick={() => removeBatchItem(idx)}
+                      title="移除"
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="wb-btn" onClick={closeBatchModal} disabled={batchSubmitting}>
+                取消
+              </button>
+              <button
+                type="button"
+                className="wb-btn wb-btn-primary"
+                onClick={handleBatchInsert}
+                disabled={batchItems.length === 0 || batchSubmitting}
+              >
+                {batchSubmitting ? <Loader2 size={14} className="spin" /> : <ImageIcon size={14} />}
+                {batchSubmitting
+                  ? '上傳並建立分鏡中...'
+                  : `一鍵產生 ${batchMode === 'sequence' ? Math.ceil(batchItems.length / 5) : batchItems.length} 幕分鏡`}
+              </button>
             </div>
           </div>
         </div>

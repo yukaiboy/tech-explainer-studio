@@ -48,7 +48,18 @@ ICON_ALIASES = {
 }
 
 VALID_SFX = {"whoosh", "pop", "click", "chime", "none"}
-VALID_TRANSITIONS = {"fade", "zoom-in", "slide-left", "slide-up", "blur-dissolve", "none"}
+VALID_TRANSITIONS = {
+    "fade",
+    "zoom-in",
+    "slide-left",
+    "slide-up",
+    "blur-dissolve",
+    "wipe-right",
+    "iris-reveal",
+    "clock-wipe",
+    "flip-3d",
+    "none",
+}
 VALID_PATTERNS = {"grid", "dots", "diagonal", "scanline", "plain"}
 
 ALL_VISUAL_TYPES = [
@@ -250,12 +261,11 @@ SCRIPT_SYSTEM_INSTRUCTION = f"""你是台灣頂尖的 2D 動態圖解科技解�
 【語言、節奏與嚴格不重複鐵律】
 1. 全程一律使用「繁體中文（台灣用語）」（例如：專案、檔案、終端機、權限、系統提示詞、執行緒、伺服器、資料庫、套件）。
 2. **第 1 幕（開場破題鐵律）**：必須開門見山說清楚「這個主題／工具／架構是什麼」以及「它能做到什麼核心能力或解決什麼問題」，讓觀眾 5 秒內抓到重點，嚴禁一開始就跳進細碎實作。
-3. **最後一幕（總結與感謝收看鐵律）**：禁止講完最後一個技術細節就突然結束！最後一幕必須整理本集核心總結，並以自然親切的道別收尾（例如「以上就是今天的重點解析，感謝收看，我們下次見！」），視覺優先選用 `key-takeaways`、`tldr-banner` 或 `quote-callout`，`sfx` 設為 `chime`。
+3. **最後一幕（總結與感謝收看鐵律）**：禁止講完最後一個技術細節就突然結束！最後一幕必須整理本集核心總結，並以自然親切的道別收尾（例如「以上就是今天的重點解析，感謝收看！」），視覺優先選用 `key-takeaways`、`tldr-banner` 或 `quote-callout`，`sfx` 設為 `chime`。
 4. 每個分鏡（Beat）的 `narration` 口播台詞長度請依節奏混搭短衝擊（12～20 字）與深度講解（32～52 字），節奏明快有起伏。
 5. **單行字幕與標點鐵律**：`subtitleLines` 必須是 `narration` 的逐字原文切分（不可濃縮、不可改寫、不可省略任何字），且**每一條都應落在「自然單行」長度（約 18～28 個中文字，中英混排視覺寬度不超過 29 個全形字）**——既不要過長折行到第二行，也不要切得太碎（避免出現少於 10 字的孤兒短句）。另 **`narration` 與 `subtitleLines` 嚴禁使用分號（`；` 或 `;`）**，一律改用逗號（`，`）或句號（`。`）斷句。並在 `highlights` 挑選 2～3 個關鍵詞。
-6. **【嚴格不重複鐵律】**：同一支影片（80 幕以內）中，**每一幕都必須使用不同的 `visual.type`，每種積木最多只能出現 1 次，絕對禁止重複！**
-7. `icon` 欄位只能從以下清單挑選：`star`, `wrench`, `shield`, `terminal`, `folder`, `cpu`, `zap`, `globe`, `smartphone`, `laptop`, `alert`, `check`, `x`, `bot`, `layers`, `lock`, `unlock`, `code`, `git`, `thumbs-up`, `help`, `file`, `image`, `wand`, `type`。
-8. `sfx` 只能是：`whoosh`（章節開頭）、`pop`（一般登場）、`click`（切換）、`chime`（結尾總結）。
+6. `icon` 欄位只能從以下清單挑選：`star`, `wrench`, `shield`, `terminal`, `folder`, `cpu`, `zap`, `globe`, `smartphone`, `laptop`, `alert`, `check`, `x`, `bot`, `layers`, `lock`, `unlock`, `code`, `git`, `thumbs-up`, `help`, `file`, `image`, `wand`, `type`。
+7. `sfx` 只能是：`whoosh`（章節開頭）、`pop`（一般登場）、`click`（切換）、`chime`（結尾總結）。
 
 【頂層 JSON 結構】
 {{
@@ -1858,10 +1868,16 @@ PASS1_PLANNER_INSTRUCTION = f"""你是台灣頂尖的 2D 動態圖解科技解�
    - 最後一幕視覺優先選用 `key-takeaways`（編號重點回顧）、`tldr-banner`（一句話超濃縮橫幅）或 `quote-callout`（核心金句收斂），且 `sfx` 必須設為 `"chime"`。
 4. **刻意製造快慢節奏落差**：混合「短衝擊分鏡（10～18 字，約 3～4 秒）」與「深度圖解分鏡（38～52 字，約 9～12 秒）」，打破均勻節拍器感。
 5. **單行字幕與禁用分號鐵律**：`subtitleLines` 必須是 `narration` 的逐字原文切分（不可刪減改寫），**每條請落在自然單行長度（約 18～28 個中文字，中英混排不超過 29 個全形寬度）**，既不折行到第二行，也不切出少於 10 字的零碎短行；且 **`narration` 與 `subtitleLines` 嚴禁出現分號（`；` 或 `;`）**，請改用逗號（`，`）或句號（`。`）斷句。並在 `highlights` 挑選 2～3 個關鍵詞。
-6. **禁止連續同質排版**：不得連續兩幕使用同類型的對稱多格卡片（例如 `feature-grid` 接 `three-tier-cards`）；兩段高資訊密度圖表之間，建議穿插一幕大字留白型積木（`tldr-banner`、`quote-callout`、`chapter-spotlight`、`split-headline`、`kinetic-word-stack`）。
-7. **單集嚴格不重複**：80 幕以內每一幕必須選擇不同的 `visualType`。`custom-svg` 僅在無合適標準積木或使用者明確要求原創插畫時才選用。
-8. **原圖直接動畫解說**：若來源素材中包含「可直接置入影片的圖片素材路徑（`media/...`）」，請視需要使用 `image-spotlight`（對圖片指定 `x/y/width/height` 百分比區域做平滑縮放聚光燈標註，支援單幕多焦點依序運鏡）或 `image-split`（原圖＋重點圖文並列），並將 `imagePath` 精準填入對應的 `media/...` 路徑。
-9. 可為每幕選擇合適的 `transition`（`fade`、`zoom-in`、`slide-left`、`slide-up`、`blur-dissolve`，相鄰兩幕不可相同）與章節 `bgPattern`（`grid`、`dots`、`diagonal`、`plain`）。
+6. **禁止連續同質排版**：不得連續兩幕使用同類型的對稱多格卡片（例如 `feature-grid` 接 `three-tier-cards`）；兩段高資訊密度圖表或教學操作之間，建議穿插一幕大字留白或文字動態呼吸點（`tldr-banner`、`quote-callout`、`chapter-spotlight`、`split-headline`、`kinetic-word-stack`、`kinetic-text`、`big-word-impact`、`typewriter-highlight`、`glitch-alert-text`、`floating-word-cloud`）。
+7. **單集嚴格不重複**：90 幕以內每一幕必須選擇不同的 `visualType`。`custom-svg` 僅在無合適標準積木或使用者明確要求原創插畫時才選用。
+8. **原圖直接動畫解說（教學／功能示範智慧分流）**：若來源素材中包含「可直接置入影片的圖片素材路徑（`media/...`）」，請依圖片內容智慧分流選用：
+   - 操作按鈕／功能點擊教學示範 ➔ `image-cursor-walkthrough`（設定 `x/y` 百分比游標點擊座標）
+   - 介面多區域總覽導覽 ➔ `image-callout-pins`（設定 `①②③` 百分比標註點座標）
+   - 多張連續操作截圖 ➔ `image-sequence-steps`（將 2～5 張連拍截圖合併成步驟輪播）
+   - 單圖局部放大聚焦 ➔ `image-spotlight`（設定 `x/y/width/height` 百分比縮放區域）
+   - 截圖搭配條列重點 ➔ `image-split`
+   並將 `imagePath` 精準填入對應的 `media/...` 路徑。
+9. 可為每幕選擇合適的 `transition`（`fade`、`zoom-in`、`slide-left`、`slide-up`、`blur-dissolve`、`wipe-right`、`iris-reveal`、`clock-wipe`、`flip-3d`，相鄰兩幕不可相同）與章節 `bgPattern`（`grid`、`dots`、`diagonal`、`plain`）。
 
 【Pass 1 輸出 JSON 結構】
 {{
@@ -2024,10 +2040,16 @@ async def revise_script_direct(
         focus_types.append("custom-svg")
     has_media_images = bool(multimodal_paths) or ("media/" in attachment_markdown)
     if has_media_images:
-        focus_types.extend(["image-spotlight", "image-split"])
+        focus_types.extend([
+            "image-cursor-walkthrough",
+            "image-callout-pins",
+            "image-sequence-steps",
+            "image-spotlight",
+            "image-split",
+        ])
 
     media_hint = (
-        "\n⚠️ 本次附帶原圖素材，請優先為新圖片新增或更新分鏡，並使用 `image-spotlight`（對圖片重點區域標註 `x/y/width/height` 百分比座標進行縮放聚光燈動畫）或 `image-split`（原圖與重點圖文並列），`imagePath` 請務必填入下方提供的 `media/...` 路徑。"
+        "\n⚠️ 本次附帶原圖素材，請優先為新圖片新增或更新分鏡，依需求選用 `image-cursor-walkthrough`（游標點擊示範）、`image-callout-pins`（①②③ 區域標註）、`image-sequence-steps`（多圖步驟輪播）、`image-spotlight`（局部縮放聚光燈）或 `image-split`（原圖與重點圖文並列），`imagePath` 請務必填入下方提供的 `media/...` 路徑。"
         if has_media_images
         else ""
     )
@@ -2075,19 +2097,25 @@ async def generate_single_beat_draft(
         if t not in used_set and t != "custom-svg"
     ]
     if available_media or multimodal_paths:
-        for img_t in ("image-spotlight", "image-split"):
+        for img_t in (
+            "image-split",
+            "image-spotlight",
+            "image-sequence-steps",
+            "image-callout-pins",
+            "image-cursor-walkthrough",
+        ):
             if img_t not in candidate_types:
                 candidate_types.insert(0, img_t)
             else:
                 candidate_types.remove(img_t)
                 candidate_types.insert(0, img_t)
 
-    # 取精選代表積木給 LLM（避免一次塞入 80+ 個完整 schema）
-    focus_types = candidate_types[:18]
+    # 取精選代表積木給 LLM（避免一次塞入 90+ 個完整 schema）
+    focus_types = candidate_types[:20]
     media_block = ""
     if available_media:
         media_block = (
-            "\n【可用的影片內嵌圖片路徑（請優先選用 `image-spotlight` 或 `image-split` 並將 `imagePath` 設為以下路徑）】：\n"
+            "\n【可用的影片內嵌圖片路徑（請優先選用 `image-cursor-walkthrough`、`image-callout-pins`、`image-sequence-steps`、`image-spotlight` 或 `image-split` 並將 `imagePath` 設為以下路徑）】：\n"
             + "\n".join(f"- `{m}`" for m in available_media)
         )
 
@@ -2177,7 +2205,12 @@ async def generate_single_beat_draft(
             "focuses": [{"label": "重點區域", "desc": narration[:28], "x": 20, "y": 20, "width": 40, "height": 40}],
         }
     visual = _sanitize_visual(raw_vis, narration)
-    if available_media and visual.get("type") in ("image-spotlight", "image-split"):
+    if available_media and visual.get("type") in (
+        "image-spotlight",
+        "image-split",
+        "image-cursor-walkthrough",
+        "image-callout-pins",
+    ):
         if visual.get("imagePath") not in available_media:
             visual["imagePath"] = available_media[0]
 

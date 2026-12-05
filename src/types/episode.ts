@@ -102,6 +102,35 @@ export interface ImageSpotlightFocus {
   height: number;
 }
 
+export type ImageFrameStyle = 'plain' | 'macos' | 'tilt-3d';
+
+export interface ImageCursorStep {
+  label: string;
+  desc?: string;
+  /** 游標目標 X（0～100 百分比） */
+  x: number;
+  /** 游標目標 Y（0～100 百分比） */
+  y: number;
+  action?: 'click' | 'hover';
+  /** 可選鍵盤快捷鍵提示（例如 'Ctrl + V'） */
+  shortcutKey?: string;
+}
+
+export interface ImageCalloutPin {
+  label: string;
+  desc?: string;
+  /** 標註點 X（0～100 百分比） */
+  x: number;
+  /** 標註點 Y（0～100 百分比） */
+  y: number;
+}
+
+export interface ImageSequenceStep {
+  imagePath: string;
+  stepTitle: string;
+  caption?: string;
+}
+
 export type SfxName = 'whoosh' | 'pop' | 'click' | 'chime' | 'none';
 
 export type TransitionType =
@@ -110,6 +139,10 @@ export type TransitionType =
   | 'slide-left'
   | 'slide-up'
   | 'blur-dissolve'
+  | 'wipe-right'
+  | 'iris-reveal'
+  | 'clock-wipe'
+  | 'flip-3d'
   | 'none';
 
 export type StagePattern = 'grid' | 'dots' | 'diagonal' | 'scanline' | 'plain';
@@ -638,13 +671,14 @@ export type VisualBlockSpec =
       heading: string;
       toasts: ToastAlertItem[];
     }
-  // === 原圖多模態動畫解說積木（2 種） ===
+  // === 原圖多模態動畫解說積木（6 種） ===
   | {
       type: 'image-spotlight';
       heading?: string;
       imagePath: string;
       caption?: string;
       zoomScale?: number;
+      frameStyle?: ImageFrameStyle;
       focuses: ImageSpotlightFocus[];
     }
   | {
@@ -654,9 +688,87 @@ export type VisualBlockSpec =
       imageCaption?: string;
       badge?: string;
       layout?: 'left' | 'right';
+      frameStyle?: ImageFrameStyle;
       points: Array<{
         title: string;
         desc?: string;
+        icon?: IconName;
+        highlight?: boolean;
+      }>;
+    }
+  | {
+      type: 'image-cursor-walkthrough';
+      heading?: string;
+      imagePath: string;
+      caption?: string;
+      zoomOnAction?: boolean;
+      frameStyle?: ImageFrameStyle;
+      steps: ImageCursorStep[];
+    }
+  | {
+      type: 'image-callout-pins';
+      heading?: string;
+      imagePath: string;
+      caption?: string;
+      frameStyle?: ImageFrameStyle;
+      pins: ImageCalloutPin[];
+    }
+  | {
+      type: 'image-sequence-steps';
+      heading?: string;
+      frameStyle?: ImageFrameStyle;
+      steps: ImageSequenceStep[];
+    }
+  | {
+      type: 'video-clip';
+      heading?: string;
+      videoPath: string;
+      caption?: string;
+      frameStyle?: ImageFrameStyle;
+      muted?: boolean;
+      loop?: boolean;
+      startFromSec?: number;
+      playbackRate?: number;
+    }
+  // === 文字動態與字體排印積木（5 種） ===
+  | {
+      type: 'kinetic-text';
+      text: string;
+      effect?: 'bounce' | 'reveal' | 'glitch' | 'typewriter' | 'pulse' | 'wave';
+      kicker?: string;
+      subline?: string;
+      highlightWords?: string[];
+      align?: 'center' | 'left';
+    }
+  | {
+      type: 'big-word-impact';
+      word: string;
+      kicker?: string;
+      subline?: string;
+      watermark?: string;
+      badge?: string;
+    }
+  | {
+      type: 'typewriter-highlight';
+      text: string;
+      highlights?: string[];
+      kicker?: string;
+      authorOrSource?: string;
+      showCursor?: boolean;
+    }
+  | {
+      type: 'glitch-alert-text';
+      headline: string;
+      tag?: string;
+      subline?: string;
+      severity?: 'danger' | 'accent';
+    }
+  | {
+      type: 'floating-word-cloud';
+      heading?: string;
+      centerWord?: string;
+      chips: Array<{
+        text: string;
         icon?: IconName;
         highlight?: boolean;
       }>;

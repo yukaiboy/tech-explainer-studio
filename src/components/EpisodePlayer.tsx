@@ -80,7 +80,21 @@ import {
   TerminalErrorHookScene,
 } from './blocks/IntroHookBlocks';
 import { CustomSvgScene } from './blocks/CustomSvgScene';
-import { ImageSplitScene, ImageSpotlightScene } from './blocks/ImageExplainBlocks';
+import {
+  ImageCalloutPinsScene,
+  ImageCursorWalkthroughScene,
+  ImageSequenceStepsScene,
+  ImageSplitScene,
+  ImageSpotlightScene,
+  VideoClipScene,
+} from './blocks/ImageExplainBlocks';
+import {
+  BigWordImpactScene,
+  FloatingWordCloudScene,
+  GlitchAlertTextScene,
+  KineticTextScene,
+  TypewriterHighlightScene,
+} from './blocks/TypographyBlocks';
 import {
   MatrixFeatureMapScene,
   SliderSpectrumScene,
@@ -127,6 +141,8 @@ export const episodePropsSchema = z.object({
   showProgressBar: z.boolean().default(true),
   enableVoiceover: z.boolean(),
   enableSfx: z.boolean(),
+  bgmTrack: z.enum(['none', 'tech-ambient', 'upbeat-pulse']).optional().default('none'),
+  bgmVolume: z.number().min(0).max(0.5).optional().default(0.1),
 });
 
 export type EpisodeControlProps = z.infer<typeof episodePropsSchema>;
@@ -907,6 +923,7 @@ export const VisualBlockDispatcher: React.FC<{
           imagePath={visual.imagePath}
           caption={visual.caption}
           zoomScale={visual.zoomScale}
+          frameStyle={visual.frameStyle}
           focuses={visual.focuses}
           durationInFrames={durationInFrames}
           theme={theme}
@@ -920,7 +937,111 @@ export const VisualBlockDispatcher: React.FC<{
           imageCaption={visual.imageCaption}
           badge={visual.badge}
           layout={visual.layout}
+          frameStyle={visual.frameStyle}
           points={visual.points}
+          theme={theme}
+        />
+      );
+    case 'image-cursor-walkthrough':
+      return (
+        <ImageCursorWalkthroughScene
+          heading={visual.heading}
+          imagePath={visual.imagePath}
+          caption={visual.caption}
+          zoomOnAction={visual.zoomOnAction}
+          frameStyle={visual.frameStyle}
+          steps={visual.steps}
+          durationInFrames={durationInFrames}
+          theme={theme}
+        />
+      );
+    case 'image-callout-pins':
+      return (
+        <ImageCalloutPinsScene
+          heading={visual.heading}
+          imagePath={visual.imagePath}
+          caption={visual.caption}
+          frameStyle={visual.frameStyle}
+          pins={visual.pins}
+          durationInFrames={durationInFrames}
+          theme={theme}
+        />
+      );
+    case 'image-sequence-steps':
+      return (
+        <ImageSequenceStepsScene
+          heading={visual.heading}
+          frameStyle={visual.frameStyle}
+          steps={visual.steps}
+          durationInFrames={durationInFrames}
+          theme={theme}
+        />
+      );
+    case 'video-clip':
+      return (
+        <VideoClipScene
+          heading={visual.heading}
+          videoPath={visual.videoPath}
+          caption={visual.caption}
+          frameStyle={visual.frameStyle}
+          muted={visual.muted}
+          loop={visual.loop}
+          startFromSec={visual.startFromSec}
+          playbackRate={visual.playbackRate}
+          durationInFrames={durationInFrames}
+          theme={theme}
+        />
+      );
+    case 'kinetic-text':
+      return (
+        <KineticTextScene
+          text={visual.text}
+          effect={visual.effect}
+          kicker={visual.kicker}
+          subline={visual.subline}
+          highlightWords={visual.highlightWords}
+          align={visual.align}
+          theme={theme}
+        />
+      );
+    case 'big-word-impact':
+      return (
+        <BigWordImpactScene
+          word={visual.word}
+          kicker={visual.kicker}
+          subline={visual.subline}
+          watermark={visual.watermark}
+          badge={visual.badge}
+          theme={theme}
+        />
+      );
+    case 'typewriter-highlight':
+      return (
+        <TypewriterHighlightScene
+          text={visual.text}
+          highlights={visual.highlights}
+          kicker={visual.kicker}
+          authorOrSource={visual.authorOrSource}
+          showCursor={visual.showCursor}
+          theme={theme}
+        />
+      );
+    case 'glitch-alert-text':
+      return (
+        <GlitchAlertTextScene
+          headline={visual.headline}
+          tag={visual.tag}
+          subline={visual.subline}
+          severity={visual.severity}
+          theme={theme}
+        />
+      );
+    case 'floating-word-cloud':
+      return (
+        <FloatingWordCloudScene
+          heading={visual.heading}
+          centerWord={visual.centerWord}
+          chips={visual.chips}
           theme={theme}
         />
       );
@@ -958,6 +1079,10 @@ const AUTO_TRANSITIONS: Exclude<TransitionType, 'none'>[] = [
   'slide-left',
   'slide-up',
   'blur-dissolve',
+  'wipe-right',
+  'iris-reveal',
+  'clock-wipe',
+  'flip-3d',
 ];
 
 const DEFAULT_FONT_SCALE = 1.15;
@@ -1069,15 +1194,16 @@ const BeatVisualRenderer: React.FC<{
   const enterProgress = spring({
     frame,
     fps,
-    config: { damping: 18, stiffness: 165, mass: 0.9 },
+    config: { damping: 16, stiffness: 130, mass: 0.9 },
   });
+  const clampedEnter = Math.max(0, Math.min(1, enterProgress));
   const exitProgress = interpolate(frame, [exitStart, durationInFrames], [0, 1], {
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
   });
 
   let opacity = Math.min(
-    interpolate(frame, [0, 8], [0, 1], {
+    interpolate(frame, [0, 10], [0, 1], {
       extrapolateLeft: 'clamp',
       extrapolateRight: 'clamp',
     }),
@@ -1086,37 +1212,70 @@ const BeatVisualRenderer: React.FC<{
   let translateX = 0;
   let translateY = 0;
   let transScale = 1;
+  let rotateYDeg = 0;
   let blurPx = 0;
+  let clipPath: string | undefined;
+  let maskImage: string | undefined;
 
   switch (resolvedTransition) {
     case 'zoom-in':
       transScale =
-        interpolate(enterProgress, [0, 1], [0.94, 1]) *
-        interpolate(exitProgress, [0, 1], [1, 1.025]);
+        interpolate(enterProgress, [0, 1], [0.76, 1]) *
+        interpolate(exitProgress, [0, 1], [1, 1.03]);
       break;
     case 'slide-left':
       translateX =
-        interpolate(enterProgress, [0, 1], [56, 0]) +
-        interpolate(exitProgress, [0, 1], [0, -32]);
+        interpolate(enterProgress, [0, 1], [380, 0]) +
+        interpolate(exitProgress, [0, 1], [0, -120]);
       break;
     case 'slide-up':
       translateY =
-        interpolate(enterProgress, [0, 1], [42, 0]) +
-        interpolate(exitProgress, [0, 1], [0, -24]);
+        interpolate(enterProgress, [0, 1], [220, 0]) +
+        interpolate(exitProgress, [0, 1], [0, -80]);
       break;
     case 'blur-dissolve':
       blurPx =
-        interpolate(frame, [0, 10], [8, 0], {
+        interpolate(frame, [0, 15], [24, 0], {
           extrapolateLeft: 'clamp',
           extrapolateRight: 'clamp',
         }) +
-        interpolate(exitProgress, [0, 1], [0, 6]);
-      transScale = interpolate(enterProgress, [0, 1], [1.015, 1]);
+        interpolate(exitProgress, [0, 1], [0, 12]);
+      transScale = interpolate(enterProgress, [0, 1], [1.08, 1]);
+      opacity = Math.min(
+        interpolate(frame, [0, 14], [0, 1], {
+          extrapolateLeft: 'clamp',
+          extrapolateRight: 'clamp',
+        }),
+        fadeOut
+      );
+      break;
+    case 'wipe-right':
+      opacity = fadeOut;
+      if (clampedEnter < 0.999) {
+        clipPath = `inset(0 ${((1 - clampedEnter) * 100).toFixed(2)}% 0 0)`;
+      }
+      break;
+    case 'iris-reveal':
+      opacity = fadeOut;
+      if (clampedEnter < 0.999) {
+        clipPath = `circle(${(clampedEnter * 85).toFixed(2)}% at 50% 50%)`;
+      }
+      break;
+    case 'clock-wipe':
+      opacity = fadeOut;
+      if (clampedEnter < 0.999) {
+        const deg = clampedEnter * 360;
+        maskImage = `conic-gradient(from 0deg, #000 ${deg.toFixed(1)}deg, transparent ${(deg + 3).toFixed(1)}deg)`;
+      }
+      break;
+    case 'flip-3d':
+      rotateYDeg = interpolate(enterProgress, [0, 1], [75, 0]);
+      transScale = interpolate(enterProgress, [0, 1], [0.88, 1]);
       break;
     case 'fade':
     default:
       opacity = Math.min(
-        interpolate(frame, [0, 10], [0, 1], {
+        interpolate(frame, [0, 14], [0, 1], {
           extrapolateLeft: 'clamp',
           extrapolateRight: 'clamp',
         }),
@@ -1129,17 +1288,23 @@ const BeatVisualRenderer: React.FC<{
   const isStaticTransform =
     Math.abs(translateX) < 0.05 &&
     Math.abs(translateY) < 0.05 &&
+    Math.abs(rotateYDeg) < 0.05 &&
     Math.abs(totalScale - 1) < 1e-4;
+
+  const transformStr = isStaticTransform
+    ? undefined
+    : `${Math.abs(rotateYDeg) >= 0.05 ? 'perspective(1400px) ' : ''}translate3d(${translateX.toFixed(1)}px, ${translateY.toFixed(1)}px, 0)${Math.abs(rotateYDeg) >= 0.05 ? ` rotateY(${rotateYDeg.toFixed(2)}deg)` : ''} scale(${totalScale.toFixed(4)})`;
 
   return (
     <AbsoluteFill
       style={{
         opacity,
-        transform: isStaticTransform
-          ? undefined
-          : `translate3d(${translateX.toFixed(1)}px, ${translateY.toFixed(1)}px, 0) scale(${totalScale.toFixed(4)})`,
+        transform: transformStr,
         transformOrigin: 'center center',
         filter: blurPx > 0.1 ? `blur(${blurPx.toFixed(1)}px)` : undefined,
+        clipPath,
+        maskImage,
+        WebkitMaskImage: maskImage,
         overflow: 'hidden',
       }}
     >
@@ -1154,6 +1319,54 @@ const BeatVisualRenderer: React.FC<{
   );
 };
 
+function computeInteractiveSfxCues(
+  visual: VisualBlockSpec,
+  durationInFrames: number
+): Array<{ frame: number; sfx: 'click' | 'pop'; volume: number }> {
+  const safeDur = Math.max(36, durationInFrames || 120);
+  const cues: Array<{ frame: number; sfx: 'click' | 'pop'; volume: number }> = [];
+
+  if (visual.type === 'mode-toggle') {
+    const offset = Math.round(safeDur * (visual.switchRatio ?? 0.38));
+    if (offset > 5 && offset < safeDur) {
+      cues.push({ frame: offset, sfx: 'click', volume: 0.55 });
+    }
+  } else if (visual.type === 'image-cursor-walkthrough') {
+    const steps = (visual.steps || []).slice(0, 6);
+    const introFrames = Math.min(12, Math.floor(safeDur * 0.16));
+    const perStep = steps.length > 0 ? Math.max(18, (safeDur - introFrames) / steps.length) : safeDur;
+    const clickStart = Math.min(10, Math.floor(perStep * 0.32));
+    steps.forEach((step, idx) => {
+      if (step.action !== 'hover') {
+        const at = Math.round(introFrames + idx * perStep + clickStart);
+        if (at > 2 && at < safeDur - 4) {
+          cues.push({ frame: at, sfx: 'click', volume: 0.5 });
+        }
+      }
+    });
+  } else if (visual.type === 'image-callout-pins') {
+    const pins = (visual.pins || []).slice(0, 6);
+    const stagger = Math.max(8, Math.floor((safeDur * 0.45) / Math.max(1, pins.length)));
+    pins.forEach((_, idx) => {
+      const at = 8 + idx * stagger;
+      if (at > 2 && at < safeDur - 4) {
+        cues.push({ frame: at, sfx: 'pop', volume: 0.38 });
+      }
+    });
+  } else if (visual.type === 'image-sequence-steps') {
+    const count = Math.max(1, (visual.steps || []).slice(0, 5).length);
+    const perStep = safeDur / count;
+    for (let idx = 1; idx < count; idx += 1) {
+      const at = Math.round(idx * perStep);
+      if (at > 4 && at < safeDur - 4) {
+        cues.push({ frame: at, sfx: 'pop', volume: 0.4 });
+      }
+    }
+  }
+
+  return cues;
+}
+
 export const EpisodePlayer: React.FC<EpisodePlayerProps> = ({
   timeline,
   themeName,
@@ -1163,6 +1376,8 @@ export const EpisodePlayer: React.FC<EpisodePlayerProps> = ({
   showProgressBar = true,
   enableVoiceover,
   enableSfx,
+  bgmTrack = 'none',
+  bgmVolume = 0.1,
 }) => {
   const frame = useCurrentFrame();
   const theme = THEMES[themeName];
@@ -1197,12 +1412,31 @@ export const EpisodePlayer: React.FC<EpisodePlayerProps> = ({
       chapterIndex={activeChapterIndex}
       bgPattern={timeline.bgPattern}
     >
+      {bgmTrack && bgmTrack !== 'none' && (
+        <Audio
+          src={staticFile(`bgm/${bgmTrack}.wav`)}
+          loop
+          volume={(f) => {
+            const baseVol = Math.max(0, Math.min(0.5, Number(bgmVolume) || 0.1));
+            const fadeOutStart = Math.max(0, timeline.totalFrames - 30);
+            if (f >= fadeOutStart) {
+              return interpolate(f, [fadeOutStart, timeline.totalFrames], [baseVol, 0], {
+                extrapolateLeft: 'clamp',
+                extrapolateRight: 'clamp',
+              });
+            }
+            return interpolate(f, [0, 15], [0, baseVol], {
+              extrapolateLeft: 'clamp',
+              extrapolateRight: 'clamp',
+            });
+          }}
+        />
+      )}
+
       {timeline.beats.map((beat, beatIndex) => {
-        const isModeToggle = beat.visual.type === 'mode-toggle';
-        const toggleClickOffset =
-          isModeToggle && beat.visual.type === 'mode-toggle'
-            ? Math.round(beat.durationInFrames * (beat.visual.switchRatio ?? 0.38))
-            : 0;
+        const interactiveCues = enableSfx
+          ? computeInteractiveSfxCues(beat.visual, beat.durationInFrames)
+          : [];
 
         return (
           <Sequence
@@ -1214,10 +1448,10 @@ export const EpisodePlayer: React.FC<EpisodePlayerProps> = ({
               durationInFrames={beat.durationInFrames}
               visual={beat.visual}
               themeName={themeName}
-            beatIndex={beatIndex}
-            transition={beat.transition}
-            visualScale={beat.visualScale}
-            fontScale={beat.fontScale}
+              beatIndex={beatIndex}
+              transition={beat.transition}
+              visualScale={beat.visualScale}
+              fontScale={beat.fontScale}
             />
 
             {enableVoiceover && <Audio src={staticFile(beat.audioFile)} volume={1} />}
@@ -1226,11 +1460,11 @@ export const EpisodePlayer: React.FC<EpisodePlayerProps> = ({
               <Audio src={staticFile(`sfx/${beat.sfx}.wav`)} volume={0.42} />
             )}
 
-            {enableSfx && isModeToggle && toggleClickOffset > 5 && (
-              <Sequence from={toggleClickOffset}>
-                <Audio src={staticFile('sfx/click.wav')} volume={0.55} />
+            {interactiveCues.map((cue, cIdx) => (
+              <Sequence key={`${beat.id}-sfx-${cIdx}`} from={cue.frame}>
+                <Audio src={staticFile(`sfx/${cue.sfx}.wav`)} volume={cue.volume} />
               </Sequence>
-            )}
+            ))}
           </Sequence>
         );
       })}

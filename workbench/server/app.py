@@ -112,16 +112,18 @@ if os.path.isdir(os.path.join(PUBLIC_DIR, "sfx")):
 
 
 _IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
+_VIDEO_EXTS = {".mp4", ".webm", ".mov"}
 
 
-def _list_episode_media(episode_id: str) -> list[str]:
+def _list_episode_media(episode_id: str, exts: set[str] | None = None) -> list[str]:
     ep_media_dir = os.path.join(MEDIA_DIR, episode_id)
     if not os.path.isdir(ep_media_dir):
         return []
+    target_exts = exts if exts is not None else _IMAGE_EXTS
     return [
         f"media/{episode_id}/{fn}"
         for fn in sorted(os.listdir(ep_media_dir))
-        if os.path.splitext(fn)[1].lower() in _IMAGE_EXTS
+        if os.path.splitext(fn)[1].lower() in target_exts
     ]
 
 
@@ -302,11 +304,32 @@ class ReviseEpisodeBody(BaseModel):
 class RenderEpisodeBody(BaseModel):
     variant: str = "full"  # "full" | "clean"
     qualityPreset: str = "high"  # "high" | "balanced" | "compact" | "h265"
+    concurrencyMode: str = "auto"  # "auto" | "fast" | "eco"
     themeName: str = "innoluxDark"
     channelName: str = "YuKai AI影片"
     showProgressBar: bool = True
     enableVoiceover: bool = True
     enableSfx: bool = True
+    bgmTrack: str = "none"  # "none" | "tech-ambient" | "upbeat-pulse"
+    bgmVolume: float = 0.1
+
+
+class StillFrameBody(BaseModel):
+    frame: int = 0
+    variant: str = "full"  # "full" | "clean"
+    themeName: str = "innoluxDark"
+    channelName: str = "YuKai AI影片"
+    showProgressBar: bool = True
+
+
+class FromTemplateBody(BaseModel):
+    title: str = "功能教學示範"
+    episodeId: str = ""
+    themeName: str = "innoluxDark"
+    channelName: str = "YuKai AI影片"
+    voice: str = "zh-TW-HsiaoChenNeural"
+    rate: str = "+10%"
+    script: dict[str, Any]
 
 
 class OpenPathBody(BaseModel):
@@ -747,7 +770,9 @@ def _build_brief_and_prompt(
     synced_media = _sync_media_for_episode(episode_id, multimodal_files)
     all_media = _list_episode_media(episode_id)
     if all_media:
-        lines.append("以下圖片已同步至 `public/media/`，可直接使用 `image-spotlight`（局部縮放聚光燈標註）或 `image-split`（原圖＋重點圖文並列）將原圖放入影片動畫解說，並將 `imagePath` 設為下方路徑：")
+        lines.append(
+            "以下圖片已同步至 `public/media/`，可依需求使用 `image-cursor-walkthrough`（滑鼠游標點擊教學）、`image-callout-pins`（①②③ 區域標註）、`image-sequence-steps`（多圖步驟輪播）、`image-spotlight`（局部縮放聚光燈標註）或 `image-split`（原圖＋重點圖文並列）將原圖放入影片動畫解說，並將 `imagePath` 設為下方路徑："
+        )
         for m_rel in all_media:
             lines.append(f"- `{m_rel}`")
     else:
@@ -1675,6 +1700,49 @@ async def api_update_script(episode_id: str, body: UpdateScriptBody) -> dict[str
         return await api_get_episode(episode_id)
 
 
+@app.post("/api/episodes/from-template")
+async def api_create_episode_from_template(body: FromTemplateBody) -> dict[str, Any]:
+    """免 LLM 0 Token：直接依前端傳入的教學骨架劇本建立單集並合成語音時間軸"""
+    import importlib
+    import scripts.build_audio as ba_mod
+
+    importlib.reload(ba_mod)
+    raw_id = body.episodeId.strip() or body.title.strip() or "tutorial"
+    episode_id = slugify_episode_id(raw_id)
+
+    async with _episode_write_lock(episode_id):
+        script_data = dict(body.script or {})
+        script_data["episodeId"] = episode_id
+        script_data["title"] = body.title.strip() or script_data.get("title") or "功能教學示範"
+        script_data["voice"] = body.voice or "zh-TW-HsiaoChenNeural"
+        script_data["rate"] = body.rate or "+10%"
+        script_path = os.path.join(EPISODES_DIR, f"{episode_id}-script.json")
+        with open(script_path, "w", encoding="utf-8") as f:
+            json.dump(script_data, f, ensure_ascii=False, indent=2)
+
+        try:
+            await ba_mod.build_episode(script_path, force_regen=False)
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=f"建置範本語音失敗：{exc}") from exc
+
+        jobs = load_jobs()
+        now_ms = int(time.time() * 1000)
+        jobs.insert(0, {
+            "jobId": f"tpl-{uuid.uuid4().hex[:8]}",
+            "episodeId": episode_id,
+            "prompt": f"教學標準骨架開拍：{script_data['title']}",
+            "themeName": body.themeName,
+            "channelName": body.channelName,
+            "voice": script_data["voice"],
+            "rate": script_data["rate"],
+            "status": "done",
+            "createdAt": now_ms,
+            "finishedAt": now_ms,
+        })
+        save_jobs(jobs[:100])
+        return {"ok": True, "episodeId": episode_id}
+
+
 @app.patch("/api/episodes/{episode_id}/visuals")
 async def api_patch_episode_visuals(
     episode_id: str, body: PatchVisualsBody
@@ -1820,7 +1888,10 @@ async def api_regenerate_beat_visual(
 
 @app.get("/api/episodes/{episode_id}/media")
 async def api_list_episode_media(episode_id: str) -> dict[str, Any]:
-    return {"images": _list_episode_media(episode_id)}
+    return {
+        "images": _list_episode_media(episode_id, _IMAGE_EXTS),
+        "videos": _list_episode_media(episode_id, _VIDEO_EXTS),
+    }
 
 
 @app.post("/api/episodes/{episode_id}/media")
@@ -1830,21 +1901,30 @@ async def api_upload_episode_media(
 ) -> dict[str, Any]:
     raw = await file.read()
     if len(raw) <= 64:
-        raise HTTPException(status_code=400, detail="圖片檔案過小或無效")
+        raise HTTPException(status_code=400, detail="媒體檔案過小或無效")
 
     ext = os.path.splitext(file.filename or "")[1].lower()
-    if ext not in _IMAGE_EXTS:
-        raise HTTPException(status_code=400, detail="僅支援 PNG / JPG / WEBP / GIF / BMP 圖片格式")
+    if ext not in _IMAGE_EXTS and ext not in _VIDEO_EXTS:
+        raise HTTPException(
+            status_code=400,
+            detail="僅支援 PNG / JPG / WEBP / GIF / BMP 圖片或 MP4 / WEBM / MOV 影片格式",
+        )
 
     ep_media_dir = os.path.join(MEDIA_DIR, episode_id)
     os.makedirs(ep_media_dir, exist_ok=True)
-    stem = re.sub(r"[^a-zA-Z0-9._-]+", "-", os.path.splitext(file.filename or "image")[0]).strip("-") or "image"
+    stem = re.sub(r"[^a-zA-Z0-9._-]+", "-", os.path.splitext(file.filename or "media")[0]).strip("-") or "media"
     fname = f"{stem}-{uuid.uuid4().hex[:6]}{ext}"
     with open(os.path.join(ep_media_dir, fname), "wb") as f:
         f.write(raw)
 
     rel_path = f"media/{episode_id}/{fname}"
-    return {"ok": True, "imagePath": rel_path, "images": _list_episode_media(episode_id)}
+    return {
+        "ok": True,
+        "imagePath": rel_path,
+        "mediaPath": rel_path,
+        "images": _list_episode_media(episode_id, _IMAGE_EXTS),
+        "videos": _list_episode_media(episode_id, _VIDEO_EXTS),
+    }
 
 
 @app.post("/api/episodes/{episode_id}/beats/generate-draft")
@@ -2216,6 +2296,8 @@ async def api_render_episode(
         "showProgressBar": (not is_clean) and body.showProgressBar,
         "enableVoiceover": body.enableVoiceover,
         "enableSfx": body.enableSfx,
+        "bgmTrack": body.bgmTrack if body.bgmTrack in ("none", "tech-ambient", "upbeat-pulse") else "none",
+        "bgmVolume": max(0.0, min(0.5, float(body.bgmVolume or 0.1))),
     }
 
     npx_bin = "npx.cmd" if os.name == "nt" else "npx"
@@ -2241,6 +2323,17 @@ async def api_render_episode(
     else:
         cmd.extend(["--crf=18"])
 
+    # 依 CPU 核心數與併發模式設定 --concurrency 加速 MP4 渲染
+    cpu_cnt = os.cpu_count() or 4
+    c_mode = (body.concurrencyMode or "auto").strip()
+    if c_mode == "fast":
+        concurrency = max(2, min(12, cpu_cnt - 1))
+    elif c_mode == "eco":
+        concurrency = max(1, min(4, cpu_cnt // 2))
+    else:
+        concurrency = max(2, min(8, round(cpu_cnt * 0.75)))
+    cmd.append(f"--concurrency={concurrency}")
+
     render_id = f"rnd-{uuid.uuid4().hex[:8]}"
     RENDER_TASKS[render_id] = {
         "renderId": render_id,
@@ -2257,6 +2350,76 @@ async def api_render_episode(
 
     asyncio.create_task(_run_remotion_render(render_id, cmd))
     return {"ok": True, "render": RENDER_TASKS[render_id]}
+
+
+@app.post("/api/episodes/{episode_id}/still")
+async def api_render_still(
+    episode_id: str, body: StillFrameBody
+) -> dict[str, Any]:
+    """依 Remotion 官方 still 指令匯出當前停格影格為 1920x1080 無損 PNG"""
+    timeline_path = os.path.join(EPISODES_DIR, f"{episode_id}-timeline.json")
+    if not os.path.exists(timeline_path):
+        raise HTTPException(status_code=400, detail="尚未產生時間軸 JSON，無法匯出靜態圖")
+
+    sync_episode_registry(PROJECT_ROOT)
+    comp_id = to_composition_id(episode_id)
+    is_clean = body.variant == "clean"
+    target_frame = max(0, int(body.frame or 0))
+    ts = time.strftime("%Y%m%d-%H%M%S")
+    out_name = f"{episode_id}_frame-{target_frame}_{ts}.png"
+    active_out = get_active_out_dir()
+    os.makedirs(active_out, exist_ok=True)
+    out_abs = os.path.join(active_out, out_name)
+
+    props = {
+        "themeName": body.themeName,
+        "channelName": body.channelName,
+        "showSubtitles": not is_clean,
+        "showBranding": not is_clean,
+        "showProgressBar": (not is_clean) and body.showProgressBar,
+        "enableVoiceover": False,
+        "enableSfx": False,
+    }
+
+    npx_bin = "npx.cmd" if os.name == "nt" else "npx"
+    cmd = [
+        npx_bin,
+        "remotion",
+        "still",
+        "src/index.ts",
+        comp_id,
+        out_abs,
+        f"--frame={target_frame}",
+        "--image-format=png",
+        f"--props={json.dumps(props, ensure_ascii=False)}",
+    ]
+
+    def _run_still() -> tuple[int, str]:
+        proc = subprocess.run(
+            cmd,
+            cwd=PROJECT_ROOT,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=120,
+        )
+        return proc.returncode, (proc.stdout or "") + "\n" + (proc.stderr or "")
+
+    code, output = await asyncio.to_thread(_run_still)
+    if code != 0 or not os.path.exists(out_abs):
+        raise HTTPException(
+            status_code=500,
+            detail=f"匯出 PNG 失敗 (exit {code})：{output[-400:]}",
+        )
+
+    return {
+        "ok": True,
+        "fileName": out_name,
+        "outUrl": f"/out/{out_name}",
+        "outRel": out_abs,
+        "frame": target_frame,
+    }
 
 
 @app.get("/api/renders")

@@ -12,6 +12,10 @@ interface PreviewSettingsPanelProps {
   onShowProgressBarChange: (value: boolean) => void;
   enableSfx: boolean;
   onEnableSfxChange: (value: boolean) => void;
+  bgmTrack: 'none' | 'tech-ambient' | 'upbeat-pulse';
+  onBgmTrackChange: (track: 'none' | 'tech-ambient' | 'upbeat-pulse') => void;
+  bgmVolume: number;
+  onBgmVolumeChange: (vol: number) => void;
   channelName: string;
   onChannelNameChange: (value: string) => void;
 }
@@ -60,6 +64,10 @@ export const PreviewSettingsPanel: React.FC<PreviewSettingsPanelProps> = ({
   onShowProgressBarChange,
   enableSfx,
   onEnableSfxChange,
+  bgmTrack,
+  onBgmTrackChange,
+  bgmVolume,
+  onBgmVolumeChange,
   channelName,
   onChannelNameChange,
 }) => (
@@ -119,6 +127,43 @@ export const PreviewSettingsPanel: React.FC<PreviewSettingsPanelProps> = ({
           onChange={(e) => onChannelNameChange(e.target.value)}
           placeholder="例如：YuKai AI影片"
           style={{ padding: '7px 11px' }}
+        />
+      </div>
+    </div>
+
+    <div
+      style={{
+        display: 'grid',
+        gridTemplateColumns: 'minmax(0, 1.35fr) minmax(0, 1fr)',
+        gap: 12,
+        alignItems: 'center',
+      }}
+    >
+      <div>
+        <SectionLabel>🎵 背景音樂（BGM）</SectionLabel>
+        <select
+          className="wb-select"
+          value={bgmTrack}
+          onChange={(e) => onBgmTrackChange(e.target.value as 'none' | 'tech-ambient' | 'upbeat-pulse')}
+          style={{ padding: '6px 10px', fontSize: 12.5 }}
+        >
+          <option value="none">🔇 無背景音樂</option>
+          <option value="tech-ambient">🌊 柔和科技氛圍 (tech-ambient)</option>
+          <option value="upbeat-pulse">⚡ 輕快節奏脈動 (upbeat-pulse)</option>
+        </select>
+      </div>
+
+      <div>
+        <SectionLabel>BGM 襯底音量（{Math.round(bgmVolume * 100)}%）</SectionLabel>
+        <input
+          type="range"
+          min={0.02}
+          max={0.35}
+          step={0.02}
+          value={bgmVolume}
+          disabled={bgmTrack === 'none'}
+          onChange={(e) => onBgmVolumeChange(parseFloat(e.target.value))}
+          style={{ width: '100%', accentColor: '#ff9800', cursor: bgmTrack === 'none' ? 'not-allowed' : 'pointer' }}
         />
       </div>
     </div>

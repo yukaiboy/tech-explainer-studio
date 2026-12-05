@@ -29,7 +29,7 @@
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "remotion": "4.0.547",
-    "zod": "3.22.3"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/react": "18.3.18",

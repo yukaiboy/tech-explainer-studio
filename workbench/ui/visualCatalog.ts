@@ -11,10 +11,12 @@ export type BlockCategoryKey =
   | 'callout'
   | 'structure'
   | 'mockup'
+  | 'image'
+  | 'typography'
   | 'custom';
 
 export const BLOCK_CATEGORIES: Array<{ key: BlockCategoryKey; label: string }> = [
-  { key: 'all', label: '全部 (83)' },
+  { key: 'all', label: '全部 (92)' },
   { key: 'intro', label: '🌟 開場破題' },
   { key: 'compare', label: '⚖️ 對比決策' },
   { key: 'flow', label: '🔄 流程看板' },
@@ -23,6 +25,8 @@ export const BLOCK_CATEGORIES: Array<{ key: BlockCategoryKey; label: string }> =
   { key: 'callout', label: '💡 重點踩坑' },
   { key: 'structure', label: '🏛️ 結構根因' },
   { key: 'mockup', label: '📱 互動推播' },
+  { key: 'image', label: '🖼️ 圖片解說' },
+  { key: 'typography', label: '✍️ 文字動態' },
   { key: 'custom', label: '🎨 自由繪圖' },
 ];
 
@@ -1402,7 +1406,7 @@ export const VISUAL_CATALOG: VisualCatalogItem[] = [
   {
     type: 'image-spotlight',
     label: '原圖聚光燈縮放標註',
-    category: 'mockup',
+    category: 'image',
     desc: '將原圖放進舞台，依序對焦指定區域進行平滑放大平移、聚光燈高亮與標籤解說',
     sampleVisual: {
       type: 'image-spotlight',
@@ -1419,7 +1423,7 @@ export const VISUAL_CATALOG: VisualCatalogItem[] = [
   {
     type: 'image-split',
     label: '原圖＋重點圖文並列',
-    category: 'mockup',
+    category: 'image',
     desc: '左側（或右側）展示原圖或文件截圖，另一側搭配條列重點卡逐條登場',
     sampleVisual: {
       type: 'image-split',
@@ -1431,6 +1435,151 @@ export const VISUAL_CATALOG: VisualCatalogItem[] = [
       points: [
         { title: '原圖完整保留', desc: '直接呈現架構圖、報表或操作介面原貌', icon: 'image', highlight: true },
         { title: '重點條列解析', desc: '搭配旁白節奏逐張彈出核心說明卡片', icon: 'check' },
+      ],
+    },
+  },
+  {
+    type: 'image-cursor-walkthrough',
+    label: '滑鼠游標點擊演出',
+    category: 'image',
+    desc: '擬真滑鼠游標依序移動至截圖按鈕或區域，觸發點擊波紋、微縮放跟隨與操作說明',
+    sampleVisual: {
+      type: 'image-cursor-walkthrough',
+      heading: '三步完成操作示範',
+      imagePath: '__demo__',
+      caption: 'Interactive Walkthrough',
+      zoomOnAction: true,
+      frameStyle: 'macos',
+      steps: [
+        { label: '點選輸入來源', desc: '上傳截圖或貼上網址素材', x: 20, y: 48, action: 'click' },
+        { label: '啟動 AI 視覺引擎', desc: '自動對齊語意與焦點區域', x: 50, y: 48, action: 'click' },
+        { label: '輸出動態成品', desc: '產生平滑游標與高畫質影片', x: 80, y: 48, action: 'hover' },
+      ],
+    },
+  },
+  {
+    type: 'image-callout-pins',
+    label: '截圖 ①②③ 編號標註',
+    category: 'image',
+    desc: '截圖全景完整保留，依旁白節奏逐一彈出 ①②③ 發光編號圓點與右側解說清單',
+    sampleVisual: {
+      type: 'image-callout-pins',
+      heading: '介面三大核心區域解析',
+      imagePath: '__demo__',
+      caption: '一圖看懂關鍵模組分布',
+      frameStyle: 'macos',
+      pins: [
+        { label: '① 輸入與匯入區', desc: '支援多格式檔案與剪貼簿直接貼圖', x: 20, y: 48 },
+        { label: '② 核心處理引擎', desc: '即時轉換成結構化視覺元件', x: 50, y: 48 },
+        { label: '③ 動態預覽輸出', desc: '所見即所得同步預覽與 MP4 渲染', x: 80, y: 48 },
+      ],
+    },
+  },
+  {
+    type: 'image-sequence-steps',
+    label: '多張截圖步驟輪播',
+    category: 'image',
+    desc: '單一幕內放入 2～5 張連續操作截圖，搭配頂部步驟進度條自動平滑切換',
+    sampleVisual: {
+      type: 'image-sequence-steps',
+      heading: '功能操作三步驟演進',
+      frameStyle: 'macos',
+      steps: [
+        { imagePath: '__demo__', stepTitle: '匯入素材', caption: '貼上網址或上傳原始截圖' },
+        { imagePath: '__demo__', stepTitle: '框選焦點', caption: '標註按鈕位置與說明文案' },
+        { imagePath: '__demo__', stepTitle: '一鍵出片', caption: '匯出 1080p 教學解說影片' },
+      ],
+    },
+  },
+  {
+    type: 'video-clip',
+    label: '操作錄影短片嵌入',
+    category: 'image',
+    desc: '將實機錄製的 MP4 / WebM 操作短片嵌進 macOS 或 3D 視窗播放，支援倍速與靜音',
+    sampleVisual: {
+      type: 'video-clip',
+      heading: '實機操作動態錄影示範',
+      videoPath: '__demo__',
+      caption: '支援上傳 MP4 / WebM 並自訂倍速與起始秒數',
+      frameStyle: 'macos',
+      muted: true,
+      loop: true,
+      startFromSec: 0,
+      playbackRate: 1,
+    },
+  },
+  // === 文字動態與字體排印積木（5 種） ===
+  {
+    type: 'kinetic-text',
+    label: '萬用動態文字',
+    category: 'typography',
+    desc: '純文字動態排印萬用積木，支援 bounce / reveal / glitch / typewriter / pulse / wave 六種特效',
+    sampleVisual: {
+      type: 'kinetic-text',
+      kicker: 'KINETIC TYPOGRAPHY',
+      text: '少即是多\n純文字也能製造強烈節奏',
+      effect: 'bounce',
+      highlightWords: ['強烈節奏'],
+      subline: '無需繁複圖表，讓關鍵一句話直擊觀眾記憶點',
+      align: 'center',
+    },
+  },
+  {
+    type: 'big-word-impact',
+    label: '巨型單字衝擊',
+    category: 'typography',
+    desc: '專為 1～6 字核心名詞或概念設計，超大字級＋背景巨型浮水印＋發光底線與副標',
+    sampleVisual: {
+      type: 'big-word-impact',
+      kicker: 'CORE PRINCIPLE',
+      word: '聲音先行',
+      watermark: 'AUDIO FIRST',
+      subline: '先有精確毫秒語音，才反推出完美對齊的動畫影格',
+      badge: '100% 音畫同步',
+    },
+  },
+  {
+    type: 'typewriter-highlight',
+    label: '打字機與螢光筆重點句',
+    category: 'typography',
+    desc: '逐字敲出長句，並對指定關鍵字詞自動劃上發光螢光筆底線',
+    sampleVisual: {
+      type: 'typewriter-highlight',
+      kicker: 'KEY INSIGHT',
+      text: '真正的架構升級，不是堆疊更多工具，而是消除不必要的複雜度。',
+      highlights: ['消除不必要的複雜度'],
+      authorOrSource: '系統設計準則',
+      showCursor: true,
+    },
+  },
+  {
+    type: 'glitch-alert-text',
+    label: '故障風警示標語',
+    category: 'typography',
+    desc: 'RGB 色差分離＋掃描線震盪進場，適合痛點警告、破除迷思或關鍵轉折',
+    sampleVisual: {
+      type: 'glitch-alert-text',
+      tag: 'WARNING',
+      headline: '別讓重複的版型殺死觀眾注意力',
+      subline: '連續三幕相同排版，完播率平均下降 42%',
+      severity: 'danger',
+    },
+  },
+  {
+    type: 'floating-word-cloud',
+    label: '漂浮關鍵字氣泡群',
+    category: 'typography',
+    desc: '多個短詞膠囊依序彈出並微幅正弦波漂浮，適合技術關鍵字與痛點標籤盤點',
+    sampleVisual: {
+      type: 'floating-word-cloud',
+      heading: '這套架構一次解決五大關鍵痛點',
+      centerWord: '全自動閉環',
+      chips: [
+        { text: '音畫零誤差', icon: 'zap', highlight: true },
+        { text: '88 種動態積木', icon: 'layers' },
+        { text: '雙階段 AI 編導', icon: 'bot', highlight: true },
+        { text: '即時本機預覽', icon: 'laptop' },
+        { text: '一鍵輸出 1080p', icon: 'check' },
       ],
     },
   },
@@ -2527,6 +2676,103 @@ export function convertVisualBlock(
           title: x.title,
           desc: x.desc || narration.slice(0, 30),
           icon: i === 0 ? 'image' : 'check',
+          highlight: i === 0,
+        })),
+      };
+    case 'image-cursor-walkthrough':
+      return {
+        type: 'image-cursor-walkthrough',
+        heading: title,
+        imagePath: '__demo__',
+        caption: sub || '操作示範',
+        zoomOnAction: true,
+        frameStyle: 'macos',
+        steps: extractedItems.slice(0, 3).map((x, i) => ({
+          label: x.title.slice(0, 16),
+          desc: x.desc || narration.slice(0, 28),
+          x: 24 + i * 26,
+          y: 48,
+          action: 'click',
+        })),
+      };
+    case 'image-callout-pins':
+      return {
+        type: 'image-callout-pins',
+        heading: title,
+        imagePath: '__demo__',
+        caption: sub || '',
+        frameStyle: 'macos',
+        pins: extractedItems.slice(0, 4).map((x, i) => ({
+          label: x.title.slice(0, 16),
+          desc: x.desc || narration.slice(0, 28),
+          x: 20 + i * 20,
+          y: 48,
+        })),
+      };
+    case 'image-sequence-steps':
+      return {
+        type: 'image-sequence-steps',
+        heading: title,
+        frameStyle: 'macos',
+        steps: extractedItems.slice(0, 3).map((x) => ({
+          imagePath: '__demo__',
+          stepTitle: x.title.slice(0, 14),
+          caption: x.desc || narration.slice(0, 30),
+        })),
+      };
+    case 'video-clip':
+      return {
+        type: 'video-clip',
+        heading: title,
+        videoPath: '__demo__',
+        caption: sub || narration.slice(0, 36),
+        frameStyle: 'macos',
+        muted: true,
+        loop: true,
+        startFromSec: 0,
+        playbackRate: 1,
+      };
+    case 'kinetic-text':
+      return {
+        type: 'kinetic-text',
+        kicker: 'KEY STATEMENT',
+        text: title,
+        effect: 'bounce',
+        highlightWords: extractedItems[0]?.title ? [extractedItems[0].title] : [],
+        subline: sub || narration.slice(0, 40),
+        align: 'center',
+      };
+    case 'big-word-impact':
+      return {
+        type: 'big-word-impact',
+        kicker: 'CORE CONCEPT',
+        word: title.slice(0, 10),
+        watermark: title.slice(0, 10),
+        subline: sub || narration.slice(0, 42),
+      };
+    case 'typewriter-highlight':
+      return {
+        type: 'typewriter-highlight',
+        kicker: 'KEY TAKEAWAY',
+        text: narration.slice(0, 68) || title,
+        highlights: title ? [title.slice(0, 12)] : [],
+        showCursor: true,
+      };
+    case 'glitch-alert-text':
+      return {
+        type: 'glitch-alert-text',
+        tag: 'WARNING',
+        headline: title,
+        subline: sub || narration.slice(0, 42),
+        severity: 'danger',
+      };
+    case 'floating-word-cloud':
+      return {
+        type: 'floating-word-cloud',
+        heading: title,
+        chips: extractedItems.slice(0, 6).map((x, i) => ({
+          text: x.title.slice(0, 14),
+          icon: i === 0 ? 'zap' : 'check',
           highlight: i === 0,
         })),
       };
