@@ -2,12 +2,23 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Crosshair, Image as ImageIcon, Loader2, Plus, Upload, X } from 'lucide-react';
 import { ImageSpotlightFocus } from '../../src/types/episode';
 
+export interface ImagePointMarker {
+  label: string;
+  desc?: string;
+  x: number;
+  y: number;
+}
+
 interface ImageAnnotationEditorProps {
   episodeId?: string;
   imagePath: string;
   onChangeImagePath: (nextPath: string) => void;
+  mediaType?: 'image' | 'video';
   focuses?: ImageSpotlightFocus[];
   onChangeFocuses?: (nextFocuses: ImageSpotlightFocus[]) => void;
+  points?: ImagePointMarker[];
+  onChangePoints?: (nextPoints: ImagePointMarker[]) => void;
+  pointModeLabel?: string;
 }
 
 type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
@@ -41,6 +52,14 @@ type DragSession =
       targetIndex: number;
       startX: number;
       startY: number;
+    }
+  | {
+      mode: 'move-point';
+      index: number;
+      startX: number;
+      startY: number;
+      origX: number;
+      origY: number;
     };
 
 const HANDLE_SPECS: Array<{
@@ -92,29 +111,42 @@ export const ImageAnnotationEditor: React.FC<ImageAnnotationEditorProps> = ({
   episodeId,
   imagePath,
   onChangeImagePath,
+  mediaType = 'image',
   focuses,
   onChangeFocuses,
+  points,
+  onChangePoints,
+  pointModeLabel = '標註點',
 }) => {
   const [mediaList, setMediaList] = useState<string[]>([]);
+  const [videoList, setVideoList] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
   const [selectedIdx, setSelectedIdx] = useState<number>(0);
+  const [selectedPointIdx, setSelectedPointIdx] = useState<number>(0);
   const [drawNewMode, setDrawNewMode] = useState(false);
+  const [addPointMode, setAddPointMode] = useState(false);
 
   // 拖曳或縮放過程中的 60fps 本地暫存框，放開滑鼠時一次寫回劇本
   const [liveEdit, setLiveEdit] = useState<{ index: number; rect: RectPct } | null>(null);
+  const [livePointEdit, setLivePointEdit] = useState<{ index: number; x: number; y: number } | null>(null);
   const [drawPreview, setDrawPreview] = useState<RectPct | null>(null);
 
   const dragSessionRef = useRef<DragSession | null>(null);
   const liveEditRef = useRef<{ index: number; rect: RectPct } | null>(null);
+  const livePointEditRef = useRef<{ index: number; x: number; y: number } | null>(null);
   const drawPreviewRef = useRef<RectPct | null>(null);
   const focusesRef = useRef<ImageSpotlightFocus[]>(focuses || []);
   const onChangeFocusesRef = useRef(onChangeFocuses);
+  const pointsRef = useRef<ImagePointMarker[]>(points || []);
+  const onChangePointsRef = useRef(onChangePoints);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   focusesRef.current = focuses || [];
   onChangeFocusesRef.current = onChangeFocuses;
+  pointsRef.current = points || [];
+  onChangePointsRef.current = onChangePoints;
 
   useEffect(() => {
     if (!episodeId) return;
@@ -122,6 +154,7 @@ export const ImageAnnotationEditor: React.FC<ImageAnnotationEditorProps> = ({
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (Array.isArray(data?.images)) setMediaList(data.images);
+        if (Array.isArray(data?.videos)) setVideoList(data.videos);
       })
       .catch(() => {});
   }, [episodeId]);
@@ -205,6 +238,17 @@ export const ImageAnnotationEditor: React.FC<ImageAnnotationEditorProps> = ({
         };
         drawPreviewRef.current = rect;
         setDrawPreview(rect);
+        return;
+      }
+
+      if (session.mode === 'move-point') {
+        const dx = pt.xPct - session.startX;
+        const dy = pt.yPct - session.startY;
+        const nextX = Number(Math.max(2, Math.min(98, session.origX + dx)).toFixed(1));
+        const nextY = Number(Math.max(2, Math.min(98, session.origY + dy)).toFixed(1));
+        const nextPt = { index: session.index, x: nextX, y: nextY };
+        livePointEditRef.current = nextPt;
+        setLivePointEdit(nextPt);
       }
     };
 
@@ -212,6 +256,22 @@ export const ImageAnnotationEditor: React.FC<ImageAnnotationEditorProps> = ({
       const session = dragSessionRef.current;
       if (!session) return;
       dragSessionRef.current = null;
+
+      if (session.mode === 'move-point') {
+        const ptCb = onChangePointsRef.current;
+        const curPts = pointsRef.current;
+        const finalPt = livePointEditRef.current;
+        livePointEditRef.current = null;
+        setLivePointEdit(null);
+        if (ptCb && finalPt) {
+          ptCb(
+            curPts.map((p, i) =>
+              i === finalPt.index ? { ...p, x: finalPt.x, y: finalPt.y } : p
+            )
+          );
+        }
+        return;
+      }
 
       const cb = onChangeFocusesRef.current;
       const current = focusesRef.current;
@@ -275,7 +335,8 @@ export const ImageAnnotationEditor: React.FC<ImageAnnotationEditorProps> = ({
       if (!r.ok) throw new Error(await r.text());
       const data = await r.json();
       if (Array.isArray(data.images)) setMediaList(data.images);
-      if (data.imagePath) onChangeImagePath(data.imagePath);
+      if (Array.isArray(data.videos)) setVideoList(data.videos);
+      if (data.mediaPath || data.imagePath) onChangeImagePath(data.mediaPath || data.imagePath);
     } catch (err) {
       console.error('圖片上傳失敗', err);
     } finally {
@@ -283,8 +344,48 @@ export const ImageAnnotationEditor: React.FC<ImageAnnotationEditorProps> = ({
     }
   };
 
+  const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
+    if (!episodeId || uploading) return;
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (let i = 0; i < items.length; i += 1) {
+      const item = items[i];
+      if (item.type.startsWith('image/')) {
+        const blob = item.getAsFile();
+        if (blob) {
+          e.preventDefault();
+          const ext = item.type.split('/')[1] || 'png';
+          const namedFile = new File([blob], `paste_${Date.now()}.${ext}`, { type: item.type });
+          handleUploadFile(namedFile);
+          break;
+        }
+      }
+    }
+  };
+
   const handleStageMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!onChangeFocuses || e.button !== 0) return;
+    if (e.button !== 0) return;
+    if (onChangePoints) {
+      e.preventDefault();
+      const pt = toPct(e.clientX, e.clientY);
+      const x = Number(pt.xPct.toFixed(1));
+      const y = Number(pt.yPct.toFixed(1));
+      const list = points || [];
+      if (addPointMode || list.length === 0) {
+        const next = [
+          ...list,
+          { label: `${pointModeLabel} ${list.length + 1}`, desc: '', x, y },
+        ];
+        onChangePoints(next);
+        setSelectedPointIdx(next.length - 1);
+        setAddPointMode(false);
+      } else {
+        const safeIdx = Math.min(selectedPointIdx, list.length - 1);
+        onChangePoints(list.map((p, i) => (i === safeIdx ? { ...p, x, y } : p)));
+      }
+      return;
+    }
+    if (!onChangeFocuses) return;
     e.preventDefault();
     const pt = toPct(e.clientX, e.clientY);
     dragSessionRef.current = {
@@ -355,9 +456,12 @@ export const ImageAnnotationEditor: React.FC<ImageAnnotationEditorProps> = ({
   };
 
   const safeSelectedIdx = focuses && focuses.length > 0 ? Math.min(selectedIdx, focuses.length - 1) : 0;
+  const safeSelectedPointIdx = points && points.length > 0 ? Math.min(selectedPointIdx, points.length - 1) : 0;
 
   return (
     <div
+      tabIndex={0}
+      onPaste={handlePaste}
       style={{
         padding: '10px 12px',
         borderRadius: 10,
@@ -366,25 +470,31 @@ export const ImageAnnotationEditor: React.FC<ImageAnnotationEditorProps> = ({
         display: 'flex',
         flexDirection: 'column',
         gap: 9,
+        outline: 'none',
       }}
     >
       {/* 圖片來源選擇與上傳列 */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent-bright)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-          <ImageIcon size={13} /> 原圖素材與標註設定
+          <ImageIcon size={13} />{' '}
+          {mediaType === 'video'
+            ? '錄影短片素材設定（支援 MP4 / WebM / MOV）'
+            : '原圖素材與標註設定（點選此區可 Ctrl+V 貼上截圖）'}
         </span>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
-          {mediaList.length > 0 && (
+          {(mediaType === 'video' ? videoList : mediaList).length > 0 && (
             <select
               className="wb-select"
               style={{ width: 'auto', padding: '4px 8px', fontSize: 11.5 }}
-              value={mediaList.includes(imagePath) ? imagePath : ''}
+              value={(mediaType === 'video' ? videoList : mediaList).includes(imagePath) ? imagePath : ''}
               onChange={(e) => {
                 if (e.target.value) onChangeImagePath(e.target.value);
               }}
             >
-              <option value="">選擇本集已上傳圖片...</option>
-              {mediaList.map((m) => (
+              <option value="">
+                {mediaType === 'video' ? '選擇本集已上傳影片...' : '選擇本集已上傳圖片...'}
+              </option>
+              {(mediaType === 'video' ? videoList : mediaList).map((m) => (
                 <option key={m} value={m}>
                   {m.split('/').pop()}
                 </option>
@@ -394,7 +504,11 @@ export const ImageAnnotationEditor: React.FC<ImageAnnotationEditorProps> = ({
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/png,image/jpeg,image/webp,image/gif,image/bmp"
+            accept={
+              mediaType === 'video'
+                ? 'video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov'
+                : 'image/png,image/jpeg,image/webp,image/gif,image/bmp'
+            }
             style={{ display: 'none' }}
             onChange={(e) => {
               const f = e.target.files?.[0];
@@ -410,10 +524,25 @@ export const ImageAnnotationEditor: React.FC<ImageAnnotationEditorProps> = ({
             disabled={!episodeId || uploading}
           >
             {uploading ? <Loader2 size={12} className="spin" /> : <Upload size={12} />}
-            上傳／替換圖片
+            {mediaType === 'video' ? '上傳／替換影片' : '上傳／替換圖片'}
           </button>
         </div>
       </div>
+
+      {mediaType === 'video' && imagePath && imagePath !== '__demo__' && (
+        <video
+          src={resolveEditorImgSrc(imagePath)}
+          controls
+          muted
+          style={{
+            width: '100%',
+            maxHeight: 220,
+            borderRadius: 8,
+            background: '#090d16',
+            border: '1px solid var(--border-subtle)',
+          }}
+        />
+      )}
 
       {/* 互動式滑鼠拖曳畫框標註畫布（僅 image-spotlight 顯示） */}
       {onChangeFocuses && (
@@ -597,6 +726,161 @@ export const ImageAnnotationEditor: React.FC<ImageAnnotationEditorProps> = ({
                 }}
               />
             )}
+          </div>
+        </div>
+      )}
+
+      {/* 互動式點擊定位畫布（image-cursor-walkthrough / image-callout-pins 顯示） */}
+      {onChangePoints && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 11.5, color: 'var(--text-secondary)' }}>
+              <Crosshair size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+              {addPointMode || !points?.length
+                ? `在下方圖片點一下，即可新增${pointModeLabel}`
+                : `點選下方圖片任何位置，即可更新「#${safeSelectedPointIdx + 1}」的座標`}
+            </span>
+            <button
+              type="button"
+              className="wb-pill"
+              style={{
+                borderColor: addPointMode ? 'var(--accent-bright)' : undefined,
+                color: addPointMode ? 'var(--accent-bright)' : undefined,
+              }}
+              onClick={() => setAddPointMode((v) => !v)}
+            >
+              <Plus size={11} /> {addPointMode ? '取消新增模式' : `點擊新增${pointModeLabel}`}
+            </button>
+          </div>
+
+          {points && points.length > 0 && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {points.map((pt, i) => {
+                const active = !addPointMode && i === safeSelectedPointIdx;
+                return (
+                  <button
+                    key={`${pt.label}-${i}`}
+                    type="button"
+                    className="wb-pill"
+                    style={{
+                      background: active ? 'var(--accent-soft)' : undefined,
+                      borderColor: active ? 'var(--accent-bright)' : undefined,
+                      color: active ? 'var(--accent-bright)' : undefined,
+                    }}
+                    onClick={() => {
+                      setAddPointMode(false);
+                      setSelectedPointIdx(i);
+                    }}
+                  >
+                    #{i + 1} {pt.label} ({Math.round(pt.x)}%, {Math.round(pt.y)}%)
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div
+            ref={stageRef}
+            onMouseDown={handleStageMouseDown}
+            style={{
+              position: 'relative',
+              width: '100%',
+              borderRadius: 8,
+              overflow: 'hidden',
+              border: '1px solid var(--border-subtle)',
+              cursor: 'crosshair',
+              userSelect: 'none',
+              background: '#090d16',
+            }}
+          >
+            <img
+              src={resolveEditorImgSrc(imagePath)}
+              alt="點擊定位預覽"
+              draggable={false}
+              style={{ width: '100%', height: 'auto', display: 'block', pointerEvents: 'none' }}
+            />
+            {(points || []).map((pt, i) => {
+              const active = !addPointMode && i === safeSelectedPointIdx;
+              const dispX = livePointEdit && livePointEdit.index === i ? livePointEdit.x : pt.x;
+              const dispY = livePointEdit && livePointEdit.index === i ? livePointEdit.y : pt.y;
+              return (
+                <div
+                  key={`pt-${i}`}
+                  onMouseDown={(e) => {
+                    if (e.button !== 0 || !onChangePoints) return;
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setAddPointMode(false);
+                    setSelectedPointIdx(i);
+                    const p = toPct(e.clientX, e.clientY);
+                    dragSessionRef.current = {
+                      mode: 'move-point',
+                      index: i,
+                      startX: p.xPct,
+                      startY: p.yPct,
+                      origX: pt.x,
+                      origY: pt.y,
+                    };
+                    const initPt = { index: i, x: pt.x, y: pt.y };
+                    livePointEditRef.current = initPt;
+                    setLivePointEdit(initPt);
+                  }}
+                  style={{
+                    position: 'absolute',
+                    left: `${dispX}%`,
+                    top: `${dispY}%`,
+                    transform: 'translate(-50%, -50%)',
+                    width: active ? 28 : 24,
+                    height: active ? 28 : 24,
+                    borderRadius: '50%',
+                    background: active ? '#ff9800' : '#0284c7',
+                    border: '2.5px solid #ffffff',
+                    color: '#fff',
+                    fontSize: 12,
+                    fontWeight: 900,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxShadow: '0 3px 10px rgba(0,0,0,0.55)',
+                    cursor: 'grab',
+                    zIndex: active ? 6 : 3,
+                  }}
+                >
+                  {i + 1}
+                  {active && (points?.length || 0) > 1 && onChangePoints && (
+                    <button
+                      type="button"
+                      title="刪除此標註點"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        const next = (points || []).filter((_, idx) => idx !== i);
+                        onChangePoints(next);
+                        setSelectedPointIdx((prev) => Math.max(0, Math.min(prev, next.length - 1)));
+                      }}
+                      style={{
+                        position: 'absolute',
+                        top: -8,
+                        right: -8,
+                        width: 16,
+                        height: 16,
+                        borderRadius: '50%',
+                        border: '1.5px solid #fff',
+                        background: '#ef4444',
+                        color: '#fff',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        cursor: 'pointer',
+                        padding: 0,
+                      }}
+                    >
+                      <X size={10} />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

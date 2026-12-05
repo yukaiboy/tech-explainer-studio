@@ -24,8 +24,12 @@ EXTRA_STANDARD_TYPES: list[str] = [
     "myth-vs-reality", "tldr-banner", "glossary-cards",
     # 7. 結構與根因拆解 (+2)
     "dependency-chord", "layer-onion-rings",
-    # 8. 互動裝置與推播 (+4)
-    "ide-inline-diff", "toast-alert-stack", "image-spotlight", "image-split",
+    # 8. 互動裝置與推播 (+2)
+    "ide-inline-diff", "toast-alert-stack",
+    # 9. 圖片動畫與錄影解說 (+6)
+    "image-spotlight", "image-split", "image-cursor-walkthrough", "image-callout-pins", "image-sequence-steps", "video-clip",
+    # 10. 文字動態與字體排印 (+5)
+    "kinetic-text", "big-word-impact", "typewriter-highlight", "glitch-alert-text", "floating-word-cloud",
 ]
 
 CUSTOM_ESCAPE_TYPES: set[str] = {"custom-svg"}
@@ -59,8 +63,17 @@ EXTRA_SEMANTIC_SIBLINGS: dict[str, list[str]] = {
     "layer-onion-rings": ["architecture-layers", "pyramid-layers", "memory-heap-layout", "venn-diagram"],
     "ide-inline-diff": ["code-diff", "browser-mockup", "system-prompt", "chat-bubbles"],
     "toast-alert-stack": ["notification-feed", "log-stream", "phone-mockup", "warning-pitfall"],
-    "image-spotlight": ["image-split", "browser-mockup", "architecture-layers", "topology-flow"],
-    "image-split": ["image-spotlight", "feature-grid", "split-headline", "browser-mockup"],
+    "image-spotlight": ["image-cursor-walkthrough", "image-callout-pins", "image-split", "browser-mockup"],
+    "image-split": ["image-callout-pins", "image-spotlight", "feature-grid", "split-headline"],
+    "image-cursor-walkthrough": ["image-spotlight", "image-sequence-steps", "image-callout-pins", "browser-mockup"],
+    "image-callout-pins": ["image-split", "image-spotlight", "image-cursor-walkthrough", "feature-grid"],
+    "image-sequence-steps": ["image-cursor-walkthrough", "step-pipeline", "image-spotlight", "milestone-timeline"],
+    "video-clip": ["image-cursor-walkthrough", "image-sequence-steps", "image-spotlight", "browser-mockup"],
+    "kinetic-text": ["big-word-impact", "typewriter-highlight", "tldr-banner", "kinetic-word-stack"],
+    "big-word-impact": ["kinetic-text", "kinetic-metric-hook", "tldr-banner", "chapter-spotlight"],
+    "typewriter-highlight": ["quote-callout", "kinetic-text", "tldr-banner", "key-takeaways"],
+    "glitch-alert-text": ["warning-pitfall", "terminal-error-hook", "kinetic-text", "myth-vs-reality"],
+    "floating-word-cloud": ["kinetic-word-stack", "feature-grid", "mind-map", "bento-teaser-hook"],
 }
 
 # Pass 1 專用：精簡 8 大分類索引表（僅列 type + 一句話用途，避免 81 個完整 schema 稀釋注意力）
@@ -146,17 +159,28 @@ VISUAL_INDEX_TABLE = """【80+1 視覺積木 8 大分類索引表（Pass 1 選�
    - `venn-diagram`: 雙圓交集文氏圖
    - `org-tree`: 樹狀層級拆解圖
    - `sankey-flow`: 桑基分流比例圖
-8. 互動裝置、推播與原圖動畫解說 (8):
-   - `image-spotlight`: 原圖聚光燈縮放標註（有 `media/...` 圖片時首選！對原圖指定百分比區域做平滑縮放與框選解說）
-   - `image-split`: 原圖＋重點圖文並列（有 `media/...` 圖片時首選！左/右展示原圖，另一側搭配條列重點卡）
+8. 互動裝置與推播 (6):
    - `ide-inline-diff`: 編輯器行內 AI 建議與接受氣泡
    - `toast-alert-stack`: 多層系統狀態 Toast 堆疊
    - `chat-bubbles`: 雙向對話泡泡
    - `browser-mockup`: 瀏覽器看板示意
    - `phone-mockup`: 行動 App 畫面示意
    - `notification-feed`: 即時推播通知堆疊
-9. 自由繪圖逃生門 (1，保守啟用):
-   - `custom-svg`: 僅在「80 個標準積木皆無法表達」或「使用者明確要求原創插畫」時才使用，否則一律優先使用上述 80 個標準積木。"""
+9. 圖片動畫與錄影解說 (6):
+   - `image-spotlight`: 原圖聚光燈縮放標註（有 `media/...` 圖片時首選！對原圖指定百分比區域做平滑縮放與框選解說）
+   - `image-split`: 原圖＋重點圖文並列（左/右展示原圖，另一側搭配條列重點卡）
+   - `image-cursor-walkthrough`: 滑鼠游標點擊演出（擬真游標移動至按鈕觸發點擊波紋與微縮放跟隨，軟體教學首選）
+   - `image-callout-pins`: 截圖 ①②③ 編號標註（保留截圖全景，依序彈出編號圓點與右側說明清單）
+   - `image-sequence-steps`: 多張截圖步驟輪播（單一幕內放入 2～5 張連續操作截圖依步驟條切換）
+   - `video-clip`: 操作錄影短片嵌入（把錄製的 MP4/WebM 嵌進 macOS 外框靜音循環播放）
+10. 文字動態與字體排印 (5):
+   - `kinetic-text`: 萬用動態文字（支援 bounce/reveal/glitch/typewriter/pulse/wave，純文字節奏呼吸點）
+   - `big-word-impact`: 巨型單字衝擊（1～6 字核心名詞＋巨型浮水印＋發光底線）
+   - `typewriter-highlight`: 打字機與螢光筆重點句（逐字敲出＋關鍵字發光底線）
+   - `glitch-alert-text`: 故障風警示標語（RGB 色差分離＋掃描線，痛點警告／觀念翻轉）
+   - `floating-word-cloud`: 漂浮關鍵字氣泡群（多詞膠囊彈出＋正弦波漂浮）
+11. 自由繪圖逃生門 (1，保守啟用):
+   - `custom-svg`: 僅在「87 個標準積木皆無法表達」或「使用者明確要求原創插畫」時才使用，否則一律優先使用上述 87 個標準積木。"""
 
 EXTRA_VISUAL_SCHEMAS: dict[str, str] = {
     "command-palette-hook": '`command-palette-hook`（指令面板喚醒開場）: { "type": "command-palette-hook", "headline": "主標", "triggerKey": "/", "commands": [{ "cmd": "/deploy", "desc": "說明", "tag": "FAST" }, { "cmd": "/review", "desc": "說明", "tag": "AI" }] }',
@@ -189,6 +213,15 @@ EXTRA_VISUAL_SCHEMAS: dict[str, str] = {
     "toast-alert-stack": '`toast-alert-stack`（系統狀態Toast堆疊）: { "type": "toast-alert-stack", "heading": "標題", "toasts": [{ "level": "warn", "title": "負載過高", "message": "CPU 突破 85%", "timestamp": "14:02" }, { "level": "success", "title": "擴容完成", "message": "延遲恢復正常", "timestamp": "14:03" }] }',
     "image-spotlight": '`image-spotlight`（原圖聚光燈縮放標註，x/y/width/height 為 0~100 百分比座標）: { "type": "image-spotlight", "heading": "圖片重點放大解說", "imagePath": "media/<episodeId>/img.png", "caption": "整體說明", "zoomScale": 1.5, "focuses": [{ "label": "焦點1", "desc": "該區域功能說明", "x": 15, "y": 20, "width": 30, "height": 35 }, { "label": "焦點2", "desc": "第二個區域說明", "x": 55, "y": 40, "width": 32, "height": 38 }] }',
     "image-split": '`image-split`（原圖＋重點圖文並列）: { "type": "image-split", "heading": "畫面與重點解析", "imagePath": "media/<episodeId>/img.png", "imageCaption": "圖片說明", "badge": "IMAGE", "layout": "left", "points": [{ "title": "重點一", "desc": "說明", "icon": "image", "highlight": true }, { "title": "重點二", "desc": "說明", "icon": "check" }] }',
+    "image-cursor-walkthrough": '`image-cursor-walkthrough`（滑鼠游標點擊演出，x/y 為 0~100 百分比座標）: { "type": "image-cursor-walkthrough", "heading": "操作示範", "imagePath": "media/<episodeId>/img.png", "caption": "步驟說明", "zoomOnAction": true, "frameStyle": "macos", "steps": [{ "label": "點擊按鈕", "desc": "說明", "x": 30, "y": 45, "action": "click" }] }',
+    "image-callout-pins": '`image-callout-pins`（截圖 ①②③ 編號標註，x/y 為 0~100 百分比座標）: { "type": "image-callout-pins", "heading": "介面區域解析", "imagePath": "media/<episodeId>/img.png", "caption": "重點總覽", "frameStyle": "macos", "pins": [{ "label": "區域一", "desc": "說明", "x": 25, "y": 40 }, { "label": "區域二", "desc": "說明", "x": 65, "y": 55 }] }',
+    "image-sequence-steps": '`image-sequence-steps`（多張截圖步驟輪播）: { "type": "image-sequence-steps", "heading": "操作演進流程", "frameStyle": "macos", "steps": [{ "imagePath": "media/<episodeId>/1.png", "stepTitle": "步驟一", "caption": "說明" }, { "imagePath": "media/<episodeId>/2.png", "stepTitle": "步驟二", "caption": "說明" }] }',
+    "video-clip": '`video-clip`（操作錄影短片嵌入）: { "type": "video-clip", "heading": "實機操作錄影示範", "videoPath": "media/<episodeId>/demo.mp4", "caption": "說明", "frameStyle": "macos", "muted": true, "loop": true, "startFromSec": 0, "playbackRate": 1 }',
+    "kinetic-text": '`kinetic-text`（萬用動態文字）: { "type": "kinetic-text", "kicker": "CORE CONCEPT", "text": "主文字標語", "effect": "bounce", "highlightWords": ["關鍵詞"], "subline": "補充副標", "align": "center" }',
+    "big-word-impact": '`big-word-impact`（巨型單字衝擊）: { "type": "big-word-impact", "kicker": "PRINCIPLE", "word": "核心單字", "watermark": "WATERMARK", "subline": "一句話解釋說明", "badge": "重點標註" }',
+    "typewriter-highlight": '`typewriter-highlight`（打字機與螢光筆重點句）: { "type": "typewriter-highlight", "kicker": "KEY INSIGHT", "text": "完整重點句子，其中包含關鍵字詞。", "highlights": ["關鍵字詞"], "authorOrSource": "出處說明", "showCursor": true }',
+    "glitch-alert-text": '`glitch-alert-text`（故障風警示標語）: { "type": "glitch-alert-text", "tag": "WARNING", "headline": "警示主標語", "subline": "風險或轉折說明", "severity": "danger" }',
+    "floating-word-cloud": '`floating-word-cloud`（漂浮關鍵字氣泡群）: { "type": "floating-word-cloud", "heading": "標題", "centerWord": "核心主題", "chips": [{ "text": "關鍵字1", "icon": "zap", "highlight": true }, { "text": "關鍵字2", "icon": "check" }] }',
     "custom-svg": '`custom-svg`（自由繪圖分層SVG，僅於無合適標準積木時使用）: { "type": "custom-svg", "title": "主標", "subtitle": "副標", "viewBox": "0 0 1600 760", "motion": "stagger-up", "svgLayers": ["<rect .../>", "<text ...>內容</text>"] }',
 }
 
@@ -967,6 +1000,203 @@ def sanitize_extra_visual(
             "points": points,
         }
 
+    if vtype == "image-cursor-walkthrough":
+        img_path = str(vis.get("imagePath") or "__demo__").strip() or "__demo__"
+        frame_style = str(vis.get("frameStyle") or "macos").strip()
+        if frame_style not in ("plain", "macos", "tilt-3d"):
+            frame_style = "macos"
+        s_raw = vis.get("steps") if isinstance(vis.get("steps"), list) else []
+        steps = []
+        for idx, s in enumerate(s_raw[:6]):
+            if isinstance(s, dict):
+                act = "hover" if str(s.get("action") or "click").strip() == "hover" else "click"
+                step_item: dict[str, Any] = {
+                    "label": str(s.get("label") or f"操作 {idx + 1}"),
+                    "desc": str(s.get("desc") or ""),
+                    "x": max(2, min(98, float(s.get("x") or (25 + idx * 25)))),
+                    "y": max(2, min(98, float(s.get("y") or 48))),
+                    "action": act,
+                }
+                if s.get("shortcutKey"):
+                    step_item["shortcutKey"] = str(s.get("shortcutKey")).strip()
+                steps.append(step_item)
+        if not steps:
+            steps = [{"label": "點選功能", "desc": narration[:28] or "觸發操作", "x": 48, "y": 48, "action": "click"}]
+        return {
+            "type": "image-cursor-walkthrough",
+            "heading": _str_or_default(vis, "heading", "操作步驟動態示範"),
+            "imagePath": img_path,
+            "caption": str(vis.get("caption") or ""),
+            "zoomOnAction": bool(vis.get("zoomOnAction", True)),
+            "frameStyle": frame_style,
+            "steps": steps,
+        }
+
+    if vtype == "image-callout-pins":
+        img_path = str(vis.get("imagePath") or "__demo__").strip() or "__demo__"
+        frame_style = str(vis.get("frameStyle") or "macos").strip()
+        if frame_style not in ("plain", "macos", "tilt-3d"):
+            frame_style = "macos"
+        p_raw = vis.get("pins") if isinstance(vis.get("pins"), list) else []
+        pins = []
+        for idx, p in enumerate(p_raw[:6]):
+            if isinstance(p, dict):
+                pins.append({
+                    "label": str(p.get("label") or f"區域 {idx + 1}"),
+                    "desc": str(p.get("desc") or ""),
+                    "x": max(4, min(96, float(p.get("x") or (22 + idx * 22)))),
+                    "y": max(4, min(96, float(p.get("y") or 48))),
+                })
+        if not pins:
+            pins = [{"label": "重點區域", "desc": narration[:28] or "核心功能位置", "x": 50, "y": 48}]
+        return {
+            "type": "image-callout-pins",
+            "heading": _str_or_default(vis, "heading", "介面重點圖解標註"),
+            "imagePath": img_path,
+            "caption": str(vis.get("caption") or ""),
+            "frameStyle": frame_style,
+            "pins": pins,
+        }
+
+    if vtype == "image-sequence-steps":
+        frame_style = str(vis.get("frameStyle") or "macos").strip()
+        if frame_style not in ("plain", "macos", "tilt-3d"):
+            frame_style = "macos"
+        s_raw = vis.get("steps") if isinstance(vis.get("steps"), list) else []
+        steps = []
+        for idx, s in enumerate(s_raw[:5]):
+            if isinstance(s, dict):
+                steps.append({
+                    "imagePath": str(s.get("imagePath") or "__demo__").strip() or "__demo__",
+                    "stepTitle": str(s.get("stepTitle") or f"步驟 {idx + 1}"),
+                    "caption": str(s.get("caption") or ""),
+                })
+        if not steps:
+            steps = [{"imagePath": "__demo__", "stepTitle": "步驟一", "caption": narration[:28] or "操作畫面"}]
+        return {
+            "type": "image-sequence-steps",
+            "heading": _str_or_default(vis, "heading", "多步驟操作流程演進"),
+            "frameStyle": frame_style,
+            "steps": steps,
+        }
+
+    if vtype == "video-clip":
+        frame_style = str(vis.get("frameStyle") or "macos").strip()
+        if frame_style not in ("plain", "macos", "tilt-3d"):
+            frame_style = "macos"
+        try:
+            rate = max(0.5, min(2.5, float(vis.get("playbackRate") or 1)))
+        except (TypeError, ValueError):
+            rate = 1.0
+        try:
+            start_sec = max(0.0, float(vis.get("startFromSec") or 0))
+        except (TypeError, ValueError):
+            start_sec = 0.0
+        return {
+            "type": "video-clip",
+            "heading": _str_or_default(vis, "heading", "實機操作錄影示範"),
+            "videoPath": str(vis.get("videoPath") or "__demo__").strip() or "__demo__",
+            "caption": str(vis.get("caption") or ""),
+            "frameStyle": frame_style,
+            "muted": bool(vis.get("muted", True)),
+            "loop": bool(vis.get("loop", True)),
+            "startFromSec": start_sec,
+            "playbackRate": rate,
+        }
+
+    if vtype == "kinetic-text":
+        effect = str(vis.get("effect") or "bounce").strip()
+        if effect not in ("bounce", "reveal", "glitch", "typewriter", "pulse", "wave"):
+            effect = "bounce"
+        align = "left" if str(vis.get("align") or "center").strip() == "left" else "center"
+        hl_raw = vis.get("highlightWords") if isinstance(vis.get("highlightWords"), list) else []
+        res: dict[str, Any] = {
+            "type": "kinetic-text",
+            "text": _str_or_default(vis, "text", narration[:32] or "核心關鍵訊息"),
+            "effect": effect,
+            "align": align,
+        }
+        if vis.get("kicker"):
+            res["kicker"] = str(vis.get("kicker"))
+        if vis.get("subline"):
+            res["subline"] = str(vis.get("subline"))
+        if hl_raw:
+            res["highlightWords"] = [str(x) for x in hl_raw[:6] if str(x).strip()]
+        return res
+
+    if vtype == "big-word-impact":
+        word = _str_or_default(vis, "word", narration[:6] or "核心概念")
+        res = {
+            "type": "big-word-impact",
+            "word": word,
+        }
+        if vis.get("kicker"):
+            res["kicker"] = str(vis.get("kicker"))
+        if vis.get("subline"):
+            res["subline"] = str(vis.get("subline"))
+        if vis.get("watermark"):
+            res["watermark"] = str(vis.get("watermark"))
+        if vis.get("badge"):
+            res["badge"] = str(vis.get("badge"))
+        return res
+
+    if vtype == "typewriter-highlight":
+        hl_raw = vis.get("highlights") if isinstance(vis.get("highlights"), list) else []
+        res = {
+            "type": "typewriter-highlight",
+            "text": _str_or_default(vis, "text", narration[:64] or "系統設計核心原則"),
+            "showCursor": bool(vis.get("showCursor", True)),
+        }
+        if hl_raw:
+            res["highlights"] = [str(x) for x in hl_raw[:6] if str(x).strip()]
+        if vis.get("kicker"):
+            res["kicker"] = str(vis.get("kicker"))
+        if vis.get("authorOrSource"):
+            res["authorOrSource"] = str(vis.get("authorOrSource"))
+        return res
+
+    if vtype == "glitch-alert-text":
+        severity = "accent" if str(vis.get("severity") or "danger").strip() == "accent" else "danger"
+        res = {
+            "type": "glitch-alert-text",
+            "headline": _str_or_default(vis, "headline", narration[:28] or "注意潛在風險"),
+            "tag": _str_or_default(vis, "tag", "WARNING"),
+            "severity": severity,
+        }
+        if vis.get("subline"):
+            res["subline"] = str(vis.get("subline"))
+        return res
+
+    if vtype == "floating-word-cloud":
+        c_raw = vis.get("chips") if isinstance(vis.get("chips"), list) else []
+        chips = []
+        for idx, c in enumerate(c_raw[:10]):
+            if isinstance(c, dict):
+                chip_obj: dict[str, Any] = {
+                    "text": str(c.get("text") or f"關鍵詞 {idx + 1}"),
+                    "highlight": bool(c.get("highlight", False)),
+                }
+                if c.get("icon"):
+                    chip_obj["icon"] = fix_icon(c.get("icon"), "zap")
+                chips.append(chip_obj)
+            elif isinstance(c, str) and c.strip():
+                chips.append({"text": c.strip(), "highlight": idx == 0})
+        if not chips:
+            chips = [
+                {"text": "核心重點", "icon": "zap", "highlight": True},
+                {"text": "關鍵架構", "icon": "layers", "highlight": False},
+                {"text": "高效落地", "icon": "check", "highlight": False},
+            ]
+        res = {
+            "type": "floating-word-cloud",
+            "chips": chips,
+        }
+        if vis.get("heading"):
+            res["heading"] = str(vis.get("heading"))
+        if vis.get("centerWord"):
+            res["centerWord"] = str(vis.get("centerWord"))
+        return res
+
     if vtype == "custom-svg":
         l_raw = vis.get("svgLayers") if isinstance(vis.get("svgLayers"), list) else []
         layers = [sanitize_svg_layer_py(x) for x in l_raw[:6]]
@@ -1064,6 +1294,37 @@ def convert_extra_visual_dict(
         return sanitize_extra_visual(target_type, {
             "heading": title,
             "terms": [{"term": t, "tag": "CORE", "definition": d or narration[:26]} for t, d, _ in items[:4]],
+        }, narration, fix_icon)
+    if target_type == "kinetic-text":
+        return sanitize_extra_visual(target_type, {
+            "kicker": "KEY STATEMENT",
+            "text": title,
+            "effect": "bounce",
+            "highlightWords": [items[0][0][:10]] if items else [],
+            "subline": sub or narration[:36],
+        }, narration, fix_icon)
+    if target_type == "big-word-impact":
+        return sanitize_extra_visual(target_type, {
+            "kicker": "CORE CONCEPT",
+            "word": title[:8],
+            "subline": sub or narration[:38],
+        }, narration, fix_icon)
+    if target_type == "typewriter-highlight":
+        return sanitize_extra_visual(target_type, {
+            "kicker": "KEY INSIGHT",
+            "text": narration[:64] or title,
+            "highlights": [title[:12]] if title else [],
+        }, narration, fix_icon)
+    if target_type == "glitch-alert-text":
+        return sanitize_extra_visual(target_type, {
+            "tag": "WARNING",
+            "headline": title,
+            "subline": sub or narration[:36],
+        }, narration, fix_icon)
+    if target_type == "floating-word-cloud":
+        return sanitize_extra_visual(target_type, {
+            "heading": title,
+            "chips": [{"text": t[:14], "icon": ic, "highlight": i == 0} for i, (t, _, ic) in enumerate(items[:4])],
         }, narration, fix_icon)
 
     # 其餘新積木直接交由 sanitize_extra_visual 以 title/narration 生成結構化預設值

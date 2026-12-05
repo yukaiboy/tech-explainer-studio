@@ -1,7 +1,13 @@
 import React from 'react';
-import { Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
+import { Img, OffthreadVideo, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
-import { ImageSpotlightFocus } from '../../types/episode';
+import {
+  ImageCalloutPin,
+  ImageCursorStep,
+  ImageFrameStyle,
+  ImageSequenceStep,
+  ImageSpotlightFocus,
+} from '../../types/episode';
 import { IconName, IconResolver } from '../IconResolver';
 
 /** 縮圖預覽或尚未指定圖片時的示範架構圖（內嵌 SVG Data URI，免依賴外部檔案） */
@@ -65,10 +71,11 @@ export const ImageSpotlightScene: React.FC<{
   imagePath: string;
   caption?: string;
   zoomScale?: number;
+  frameStyle?: ImageFrameStyle;
   focuses: ImageSpotlightFocus[];
   durationInFrames: number;
   theme: ThemeTokens;
-}> = ({ heading, imagePath, caption, zoomScale = 1.45, focuses, durationInFrames, theme }) => {
+}> = ({ heading, imagePath, caption, zoomScale = 1.45, frameStyle = 'plain', focuses, durationInFrames, theme }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
@@ -203,16 +210,52 @@ export const ImageSpotlightScene: React.FC<{
           overflow: 'hidden',
           background: theme.bgCardElevated,
           border: `2px solid ${theme.borderSubtle}`,
-          boxShadow: theme.isLight ? theme.shadowCard : '0 24px 64px rgba(0,0,0,0.55)',
+          boxShadow:
+            frameStyle === 'tilt-3d'
+              ? '0 34px 80px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.06)'
+              : theme.isLight
+                ? theme.shadowCard
+                : '0 24px 64px rgba(0,0,0,0.55)',
           opacity: enterIn,
-          transform: `scale(${interpolate(enterIn, [0, 1], [0.96, 1])})`,
+          transform:
+            frameStyle === 'tilt-3d'
+              ? `scale(${interpolate(enterIn, [0, 1], [0.96, 1])}) perspective(1600px) rotateY(-4deg) rotateX(2deg)`
+              : `scale(${interpolate(enterIn, [0, 1], [0.96, 1])})`,
+          display: 'flex',
+          flexDirection: 'column',
         }}
       >
+        {(frameStyle === 'macos' || frameStyle === 'tilt-3d') && (
+          <div
+            style={{
+              height: 38,
+              flexShrink: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '0 18px',
+              background: theme.bgCard,
+              borderBottom: `1px solid ${theme.borderSubtle}`,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ width: 11, height: 11, borderRadius: '50%', background: '#ef4444' }} />
+              <span style={{ width: 11, height: 11, borderRadius: '50%', background: '#f59e0b' }} />
+              <span style={{ width: 11, height: 11, borderRadius: '50%', background: '#22c55e' }} />
+            </div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: theme.textMuted }}>
+              {heading || caption || 'Spotlight View'}
+            </div>
+            <div style={{ width: 48 }} />
+          </div>
+        )}
         {/* 居中外框 */}
         <div
           style={{
             width: '100%',
-            height: '100%',
+            flex: 1,
+            minHeight: 0,
+            position: 'relative',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -390,6 +433,7 @@ export const ImageSplitScene: React.FC<{
   imageCaption?: string;
   badge?: string;
   layout?: 'left' | 'right';
+  frameStyle?: ImageFrameStyle;
   points: Array<{
     title: string;
     desc?: string;
@@ -397,7 +441,7 @@ export const ImageSplitScene: React.FC<{
     highlight?: boolean;
   }>;
   theme: ThemeTokens;
-}> = ({ heading, imagePath, imageCaption, badge, layout = 'left', points, theme }) => {
+}> = ({ heading, imagePath, imageCaption, badge, layout = 'left', frameStyle = 'plain', points, theme }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
@@ -424,41 +468,82 @@ export const ImageSplitScene: React.FC<{
           overflow: 'hidden',
           background: theme.bgCardElevated,
           border: `2px solid ${theme.accentBorder}`,
-          boxShadow: theme.isLight ? theme.shadowCard : `0 22px 54px rgba(0,0,0,0.48), 0 0 32px ${theme.accentSoft}`,
+          boxShadow:
+            frameStyle === 'tilt-3d'
+              ? '0 32px 72px rgba(0,0,0,0.55)'
+              : theme.isLight
+                ? theme.shadowCard
+                : `0 22px 54px rgba(0,0,0,0.48), 0 0 32px ${theme.accentSoft}`,
+          transform:
+            frameStyle === 'tilt-3d'
+              ? 'perspective(1400px) rotateY(-4deg) rotateX(2deg)'
+              : undefined,
           position: 'relative',
           display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: 14,
+          flexDirection: 'column',
         }}
       >
-        <Img
-          src={resolveImageSrc(imagePath)}
-          style={{
-            width: '100%',
-            height: '100%',
-            objectFit: 'contain',
-            borderRadius: 12,
-          }}
-        />
-        {badge && (
+        {(frameStyle === 'macos' || frameStyle === 'tilt-3d') && (
           <div
             style={{
-              position: 'absolute',
-              top: 18,
-              left: 18,
-              padding: '5px 14px',
-              borderRadius: 999,
-              background: theme.isLight ? 'rgba(255,255,255,0.92)' : 'rgba(10, 15, 28, 0.85)',
-              border: `1.5px solid ${theme.accentBorder}`,
-              color: theme.accentBright,
-              fontSize: 14,
-              fontWeight: 800,
+              height: 36,
+              flexShrink: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '0 14px',
+              background: theme.bgCard,
+              borderBottom: `1px solid ${theme.borderSubtle}`,
             }}
           >
-            {badge}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
+              <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#ef4444' }} />
+              <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#f59e0b' }} />
+              <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#22c55e' }} />
+            </div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: theme.textMuted }}>{heading}</div>
+            <div style={{ width: 42 }} />
           </div>
         )}
+        <div
+          style={{
+            flex: 1,
+            minHeight: 0,
+            position: 'relative',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 14,
+          }}
+        >
+          <Img
+            src={resolveImageSrc(imagePath)}
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'contain',
+              borderRadius: 12,
+            }}
+          />
+          {badge && (
+            <div
+              style={{
+                position: 'absolute',
+                top: 18,
+                left: 18,
+                padding: '5px 14px',
+                borderRadius: 999,
+                background: theme.isLight ? 'rgba(255,255,255,0.92)' : 'rgba(10, 15, 28, 0.85)',
+                border: `1.5px solid ${theme.accentBorder}`,
+                color: theme.accentBright,
+                fontSize: 14,
+                fontWeight: 800,
+              }}
+            >
+              {badge}
+            </div>
+          )}
+        </div>
       </div>
       {imageCaption && (
         <div
@@ -589,6 +674,889 @@ export const ImageSplitScene: React.FC<{
             {textColumn}
           </>
         )}
+      </div>
+    </div>
+  );
+};
+
+// ============================================================================
+// 共用截圖外框包裝（plain / macos / tilt-3d）
+// ============================================================================
+const ImageFrameShell: React.FC<{
+  frameStyle?: ImageFrameStyle;
+  titleBarText?: string;
+  theme: ThemeTokens;
+  children: React.ReactNode;
+}> = ({ frameStyle = 'plain', titleBarText = 'Preview', theme, children }) => {
+  const isMac = frameStyle === 'macos';
+  const isTilt = frameStyle === 'tilt-3d';
+
+  return (
+    <div
+      style={{
+        width: '100%',
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        borderRadius: 22,
+        overflow: 'hidden',
+        background: theme.bgCardElevated,
+        border: `2px solid ${theme.borderSubtle}`,
+        boxShadow: isTilt
+          ? '0 34px 80px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.06)'
+          : theme.isLight
+            ? theme.shadowCard
+            : '0 24px 64px rgba(0,0,0,0.55)',
+        transform: isTilt
+          ? 'perspective(1600px) rotateY(-5deg) rotateX(2.5deg)'
+          : undefined,
+      }}
+    >
+      {(isMac || isTilt) && (
+        <div
+          style={{
+            height: 40,
+            flexShrink: 0,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '0 18px',
+            background: theme.bgCard,
+            borderBottom: `1px solid ${theme.borderSubtle}`,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ width: 12, height: 12, borderRadius: '50%', background: '#ef4444' }} />
+            <span style={{ width: 12, height: 12, borderRadius: '50%', background: '#f59e0b' }} />
+            <span style={{ width: 12, height: 12, borderRadius: '50%', background: '#22c55e' }} />
+          </div>
+          <div
+            style={{
+              fontSize: 13,
+              fontWeight: 700,
+              color: theme.textMuted,
+              letterSpacing: 0.4,
+            }}
+          >
+            {titleBarText}
+          </div>
+          <div style={{ width: 52 }} />
+        </div>
+      )}
+      <div style={{ position: 'relative', flex: 1, minHeight: 0, width: '100%', height: '100%' }}>
+        {children}
+      </div>
+    </div>
+  );
+};
+
+// ============================================================================
+// 89. image-cursor-walkthrough — 滑鼠游標點擊教學演出
+// ============================================================================
+export const ImageCursorWalkthroughScene: React.FC<{
+  heading?: string;
+  imagePath: string;
+  caption?: string;
+  zoomOnAction?: boolean;
+  frameStyle?: ImageFrameStyle;
+  steps: ImageCursorStep[];
+  durationInFrames: number;
+  theme: ThemeTokens;
+}> = ({
+  heading,
+  imagePath,
+  caption,
+  zoomOnAction = true,
+  frameStyle = 'macos',
+  steps = [],
+  durationInFrames,
+  theme,
+}) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+
+  const safeDur = Math.max(36, durationInFrames || 120);
+  const enterIn = spring({ frame, fps, config: { damping: 18, stiffness: 150 } });
+  const safeSteps = (steps || []).slice(0, 6).map((s) => ({
+    ...s,
+    x: Math.max(2, Math.min(98, Number(s.x) || 50)),
+    y: Math.max(2, Math.min(98, Number(s.y) || 50)),
+  }));
+
+  const introFrames = Math.min(12, Math.floor(safeDur * 0.16));
+  const stepCount = safeSteps.length;
+  const perStep = stepCount > 0 ? Math.max(18, (safeDur - introFrames) / stepCount) : safeDur;
+
+  let activeIdx = -1;
+  let localFrame = 0;
+  if (stepCount > 0 && frame >= introFrames) {
+    activeIdx = Math.min(stepCount - 1, Math.floor((frame - introFrames) / perStep));
+    localFrame = frame - introFrames - activeIdx * perStep;
+  }
+
+  const activeStep = activeIdx >= 0 ? safeSteps[activeIdx] : null;
+  const prevStep = activeIdx > 0 ? safeSteps[activeIdx - 1] : null;
+
+  const moveProgress = activeStep
+    ? spring({
+        frame: Math.max(0, localFrame),
+        fps,
+        config: { damping: 18, stiffness: 120, mass: 0.9 },
+      })
+    : 0;
+
+  const curX = activeStep
+    ? interpolate(moveProgress, [0, 1], [prevStep ? prevStep.x : 50, activeStep.x])
+    : 50;
+  const curY = activeStep
+    ? interpolate(moveProgress, [0, 1], [prevStep ? prevStep.y : 55, activeStep.y])
+    : 55;
+
+  const clickStart = Math.min(10, Math.floor(perStep * 0.32));
+  const isClick = activeStep?.action !== 'hover';
+  const clickProgress =
+    activeStep && isClick && localFrame >= clickStart
+      ? interpolate(localFrame, [clickStart, clickStart + 18], [0, 1], {
+          extrapolateLeft: 'clamp',
+          extrapolateRight: 'clamp',
+        })
+      : 0;
+
+  const cursorPressScale =
+    activeStep && isClick && localFrame >= clickStart && localFrame <= clickStart + 8
+      ? interpolate(localFrame, [clickStart, clickStart + 4, clickStart + 8], [1, 0.82, 1])
+      : 1;
+
+  const zoomTarget = zoomOnAction && activeStep ? 1.24 : 1;
+  const prevZoom = zoomOnAction && prevStep ? 1.24 : 1;
+  const curZoom = activeStep ? interpolate(moveProgress, [0, 1], [prevZoom, zoomTarget]) : 1;
+  const panX = zoomOnAction && activeStep ? (50 - curX) * (curZoom - 1) * 0.55 : 0;
+  const panY = zoomOnAction && activeStep ? (50 - curY) * (curZoom - 1) * 0.55 : 0;
+
+  const src = resolveImageSrc(imagePath);
+
+  return (
+    <div
+      style={{
+        width: '100%',
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '92px 72px 168px',
+        gap: 14,
+      }}
+    >
+      <div
+        style={{
+          width: 1460,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 16,
+          opacity: enterIn,
+        }}
+      >
+        <div style={{ fontSize: 32, fontWeight: 900, color: theme.textPrimary }}>
+          {heading || '操作步驟動態示範'}
+        </div>
+        {stepCount > 0 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {safeSteps.map((s, idx) => {
+              const isAct = idx === activeIdx;
+              return (
+                <div
+                  key={`${s.label}-${idx}`}
+                  style={{
+                    padding: '5px 14px',
+                    borderRadius: 999,
+                    fontSize: 15,
+                    fontWeight: 800,
+                    background: isAct ? theme.accentSoft : theme.bgCard,
+                    border: `1.5px solid ${isAct ? theme.accentBright : theme.borderSubtle}`,
+                    color: isAct ? theme.accentBright : theme.textMuted,
+                  }}
+                >
+                  {idx + 1}. {s.label}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <div
+        style={{
+          width: 1460,
+          flex: 1,
+          minHeight: 0,
+          opacity: enterIn,
+          transform: `scale(${interpolate(enterIn, [0, 1], [0.96, 1])})`,
+        }}
+      >
+        <ImageFrameShell frameStyle={frameStyle} titleBarText={caption || heading || 'Interactive Demo'} theme={theme}>
+          <div
+            style={{
+              width: '100%',
+              height: '100%',
+              position: 'relative',
+              overflow: 'hidden',
+            }}
+          >
+            <div
+              style={{
+                width: '100%',
+                height: '100%',
+                position: 'relative',
+                transform: `translate(${panX}%, ${panY}%) scale(${curZoom})`,
+                transformOrigin: 'center center',
+              }}
+            >
+              <Img
+                src={src}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'contain',
+                  display: 'block',
+                }}
+              />
+
+              {activeStep && clickProgress > 0 && clickProgress < 1 && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    left: `${activeStep.x}%`,
+                    top: `${activeStep.y}%`,
+                    width: interpolate(clickProgress, [0, 1], [16, 110]),
+                    height: interpolate(clickProgress, [0, 1], [16, 110]),
+                    borderRadius: '50%',
+                    border: `4px solid ${theme.accentBright}`,
+                    backgroundColor: theme.accentSoft,
+                    opacity: interpolate(clickProgress, [0, 1], [0.95, 0]),
+                    transform: 'translate(-50%, -50%)',
+                    pointerEvents: 'none',
+                  }}
+                />
+              )}
+
+              {activeStep && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    left: `${activeStep.x}%`,
+                    top: `${activeStep.y}%`,
+                    width: 28,
+                    height: 28,
+                    borderRadius: '50%',
+                    border: `3px solid ${theme.accent}`,
+                    boxShadow: `0 0 18px ${theme.accent}`,
+                    transform: 'translate(-50%, -50%)',
+                    opacity: moveProgress,
+                    pointerEvents: 'none',
+                  }}
+                />
+              )}
+
+              <svg
+                width="38"
+                height="38"
+                viewBox="0 0 32 32"
+                style={{
+                  position: 'absolute',
+                  left: `${curX}%`,
+                  top: `${curY}%`,
+                  transform: `translate(-4px, -4px) scale(${cursorPressScale})`,
+                  filter: 'drop-shadow(0 6px 12px rgba(0,0,0,0.55))',
+                  pointerEvents: 'none',
+                  zIndex: 10,
+                }}
+              >
+                <path
+                  d="M6 3 L6 25 L12 19 L17 28 L21 26 L16 17 L25 17 Z"
+                  fill="#ffffff"
+                  stroke="#0f172a"
+                  strokeWidth="2.2"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </div>
+
+            {activeStep && (
+              <div
+                style={{
+                  position: 'absolute',
+                  left: 24,
+                  bottom: 20,
+                  maxWidth: 620,
+                  padding: '12px 20px',
+                  borderRadius: 14,
+                  background: theme.isLight ? 'rgba(255,255,255,0.92)' : 'rgba(15,23,42,0.88)',
+                  border: `1.5px solid ${theme.accentBorder}`,
+                  backdropFilter: 'blur(8px)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 12,
+                  opacity: moveProgress,
+                }}
+              >
+                <div
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: 8,
+                    background: theme.accent,
+                    color: theme.textOnAccent,
+                    fontSize: 13,
+                    fontWeight: 900,
+                  }}
+                >
+                  {isClick ? 'CLICK' : 'HOVER'} #{activeIdx + 1}
+                </div>
+                <div>
+                  <div style={{ fontSize: 19, fontWeight: 900, color: theme.textPrimary }}>
+                    {activeStep.label}
+                  </div>
+                  {activeStep.desc && (
+                    <div style={{ fontSize: 14, color: theme.textSecondary, marginTop: 2 }}>
+                      {activeStep.desc}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* 立體鍵盤快捷鍵提示（Keycap） */}
+            {activeStep?.shortcutKey && activeStep.shortcutKey.trim() && (
+              <div
+                style={{
+                  position: 'absolute',
+                  right: 24,
+                  bottom: 20,
+                  padding: '10px 16px',
+                  borderRadius: 14,
+                  background: theme.isLight ? 'rgba(255,255,255,0.92)' : 'rgba(15,23,42,0.88)',
+                  border: `1.5px solid ${theme.borderSubtle}`,
+                  backdropFilter: 'blur(8px)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  opacity: moveProgress,
+                  transform: `scale(${cursorPressScale})`,
+                }}
+              >
+                <span style={{ fontSize: 13, fontWeight: 800, color: theme.textMuted, marginRight: 2 }}>
+                  ⌨️
+                </span>
+                {activeStep.shortcutKey
+                  .split('+')
+                  .map((k) => k.trim())
+                  .filter(Boolean)
+                  .map((keyCap, kIdx, arr) => (
+                    <React.Fragment key={`${keyCap}-${kIdx}`}>
+                      <span
+                        style={{
+                          padding: '5px 12px',
+                          borderRadius: 8,
+                          background: theme.bgCardElevated,
+                          border: `1.5px solid ${theme.accentBorder}`,
+                          boxShadow: `0 4px 0 ${theme.borderSubtle}`,
+                          color: theme.textPrimary,
+                          fontFamily: theme.fontMono,
+                          fontSize: 17,
+                          fontWeight: 900,
+                          letterSpacing: 0.5,
+                        }}
+                      >
+                        {keyCap}
+                      </span>
+                      {kIdx < arr.length - 1 && (
+                        <span style={{ fontSize: 16, fontWeight: 900, color: theme.textMuted }}>+</span>
+                      )}
+                    </React.Fragment>
+                  ))}
+              </div>
+            )}
+          </div>
+        </ImageFrameShell>
+      </div>
+    </div>
+  );
+};
+
+// ============================================================================
+// 90. image-callout-pins — 截圖 ①②③ 編號標註氣泡
+// ============================================================================
+export const ImageCalloutPinsScene: React.FC<{
+  heading?: string;
+  imagePath: string;
+  caption?: string;
+  frameStyle?: ImageFrameStyle;
+  pins: ImageCalloutPin[];
+  durationInFrames: number;
+  theme: ThemeTokens;
+}> = ({ heading, imagePath, caption, frameStyle = 'macos', pins = [], durationInFrames, theme }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+
+  const safeDur = Math.max(36, durationInFrames || 120);
+  const enterIn = spring({ frame, fps, config: { damping: 18, stiffness: 150 } });
+  const safePins = (pins || []).slice(0, 6).map((p) => ({
+    ...p,
+    x: Math.max(4, Math.min(96, Number(p.x) || 50)),
+    y: Math.max(4, Math.min(96, Number(p.y) || 50)),
+  }));
+
+  const stagger = Math.max(8, Math.floor((safeDur * 0.45) / Math.max(1, safePins.length)));
+  const src = resolveImageSrc(imagePath);
+
+  return (
+    <div
+      style={{
+        width: '100%',
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '92px 72px 168px',
+        gap: 14,
+      }}
+    >
+      <div
+        style={{
+          width: 1460,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          opacity: enterIn,
+        }}
+      >
+        <div style={{ fontSize: 32, fontWeight: 900, color: theme.textPrimary }}>
+          {heading || '介面重點圖解標註'}
+        </div>
+        {caption && (
+          <div style={{ fontSize: 18, fontWeight: 600, color: theme.textSecondary }}>
+            {caption}
+          </div>
+        )}
+      </div>
+
+      <div
+        style={{
+          width: 1460,
+          flex: 1,
+          minHeight: 0,
+          display: 'flex',
+          gap: 28,
+          opacity: enterIn,
+        }}
+      >
+        <div style={{ flex: 1.55, minWidth: 0, height: '100%' }}>
+          <ImageFrameShell frameStyle={frameStyle} titleBarText={heading || 'Annotated View'} theme={theme}>
+            <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}>
+              <Img
+                src={src}
+                style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+              />
+              {safePins.map((pin, idx) => {
+                const sp = spring({
+                  frame: Math.max(0, frame - 8 - idx * stagger),
+                  fps,
+                  config: { damping: 12, stiffness: 180 },
+                });
+                const pulse = 1 + Math.sin((frame / fps) * Math.PI * 2 + idx) * 0.08;
+                return (
+                  <div
+                    key={idx}
+                    style={{
+                      position: 'absolute',
+                      left: `${pin.x}%`,
+                      top: `${pin.y}%`,
+                      transform: `translate(-50%, -50%) scale(${sp * pulse})`,
+                      width: 42,
+                      height: 42,
+                      borderRadius: '50%',
+                      backgroundColor: theme.accent,
+                      border: '3px solid #ffffff',
+                      color: theme.textOnAccent,
+                      fontSize: 20,
+                      fontWeight: 900,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      boxShadow: `0 6px 20px ${theme.accentSoft}, 0 4px 12px rgba(0,0,0,0.45)`,
+                      zIndex: 5,
+                    }}
+                  >
+                    {idx + 1}
+                  </div>
+                );
+              })}
+            </div>
+          </ImageFrameShell>
+        </div>
+
+        <div
+          style={{
+            flex: 0.9,
+            minWidth: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'center',
+            gap: 14,
+          }}
+        >
+          {safePins.map((pin, idx) => {
+            const sp = spring({
+              frame: Math.max(0, frame - 8 - idx * stagger),
+              fps,
+              config: { damping: 16, stiffness: 150 },
+            });
+            return (
+              <div
+                key={idx}
+                style={{
+                  padding: '14px 18px',
+                  borderRadius: 16,
+                  background: theme.bgCard,
+                  border: `1.5px solid ${theme.borderSubtle}`,
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 14,
+                  opacity: sp,
+                  transform: `translateX(${interpolate(sp, [0, 1], [24, 0])}px)`,
+                }}
+              >
+                <div
+                  style={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: '50%',
+                    background: theme.accent,
+                    color: theme.textOnAccent,
+                    fontSize: 16,
+                    fontWeight: 900,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                    marginTop: 2,
+                  }}
+                >
+                  {idx + 1}
+                </div>
+                <div>
+                  <div style={{ fontSize: 20, fontWeight: 800, color: theme.textPrimary }}>
+                    {pin.label}
+                  </div>
+                  {pin.desc && (
+                    <div style={{ fontSize: 15, color: theme.textSecondary, marginTop: 4, lineHeight: 1.45 }}>
+                      {pin.desc}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ============================================================================
+// 91. image-sequence-steps — 多張截圖步驟輪播
+// ============================================================================
+export const ImageSequenceStepsScene: React.FC<{
+  heading?: string;
+  frameStyle?: ImageFrameStyle;
+  steps: ImageSequenceStep[];
+  durationInFrames: number;
+  theme: ThemeTokens;
+}> = ({ heading, frameStyle = 'macos', steps = [], durationInFrames, theme }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+
+  const safeDur = Math.max(36, durationInFrames || 120);
+  const enterIn = spring({ frame, fps, config: { damping: 18, stiffness: 150 } });
+  const safeSteps = (steps || []).slice(0, 5);
+  const count = Math.max(1, safeSteps.length);
+  const perStep = safeDur / count;
+  const activeIdx = Math.min(count - 1, Math.floor(frame / perStep));
+  const localFrame = frame - activeIdx * perStep;
+
+  const stepSp = spring({
+    frame: Math.max(0, localFrame),
+    fps,
+    config: { damping: 18, stiffness: 140 },
+  });
+
+  const activeStep = safeSteps[activeIdx] || {
+    imagePath: '__demo__',
+    stepTitle: '操作步驟示範',
+    caption: '',
+  };
+
+  return (
+    <div
+      style={{
+        width: '100%',
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '92px 72px 168px',
+        gap: 14,
+      }}
+    >
+      <div
+        style={{
+          width: 1460,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 16,
+          opacity: enterIn,
+        }}
+      >
+        <div style={{ fontSize: 32, fontWeight: 900, color: theme.textPrimary }}>
+          {heading || '多步驟操作流程演進'}
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {safeSteps.map((st, idx) => {
+            const isAct = idx === activeIdx;
+            const isDone = idx < activeIdx;
+            return (
+              <div
+                key={idx}
+                style={{
+                  padding: '6px 16px',
+                  borderRadius: 999,
+                  fontSize: 15,
+                  fontWeight: 800,
+                  background: isAct ? theme.accent : isDone ? theme.accentSoft : theme.bgCard,
+                  border: `1.5px solid ${isAct || isDone ? theme.accentBorder : theme.borderSubtle}`,
+                  color: isAct ? theme.textOnAccent : isDone ? theme.accentBright : theme.textMuted,
+                }}
+              >
+                STEP 0{idx + 1} · {st.stepTitle}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div
+        style={{
+          width: 1460,
+          flex: 1,
+          minHeight: 0,
+          opacity: enterIn,
+        }}
+      >
+        <ImageFrameShell
+          frameStyle={frameStyle}
+          titleBarText={`STEP 0${activeIdx + 1} — ${activeStep.stepTitle}`}
+          theme={theme}
+        >
+          <div
+            style={{
+              width: '100%',
+              height: '100%',
+              position: 'relative',
+              overflow: 'hidden',
+              opacity: interpolate(stepSp, [0, 1], [0.45, 1]),
+              transform: `scale(${interpolate(stepSp, [0, 1], [0.97, 1])})`,
+            }}
+          >
+            <Img
+              src={resolveImageSrc(activeStep.imagePath)}
+              style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+            />
+
+            {activeStep.caption && (
+              <div
+                style={{
+                  position: 'absolute',
+                  left: '50%',
+                  bottom: 18,
+                  transform: 'translateX(-50%)',
+                  padding: '10px 24px',
+                  borderRadius: 999,
+                  background: theme.isLight ? 'rgba(255,255,255,0.92)' : 'rgba(15,23,42,0.88)',
+                  border: `1.5px solid ${theme.accentBorder}`,
+                  fontSize: 18,
+                  fontWeight: 700,
+                  color: theme.textPrimary,
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {activeStep.caption}
+              </div>
+            )}
+          </div>
+        </ImageFrameShell>
+      </div>
+    </div>
+  );
+};
+
+// ============================================================================
+// 92. video-clip — 操作錄影短片嵌入演出
+// ============================================================================
+export const VideoClipScene: React.FC<{
+  heading?: string;
+  videoPath: string;
+  caption?: string;
+  frameStyle?: ImageFrameStyle;
+  muted?: boolean;
+  loop?: boolean;
+  startFromSec?: number;
+  playbackRate?: number;
+  durationInFrames: number;
+  theme: ThemeTokens;
+}> = ({
+  heading,
+  videoPath = '',
+  caption,
+  frameStyle = 'macos',
+  muted = true,
+  loop = true,
+  startFromSec = 0,
+  playbackRate = 1,
+  durationInFrames,
+  theme,
+}) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+
+  const enterIn = spring({ frame, fps, config: { damping: 18, stiffness: 150 } });
+  const cleanPath = (videoPath || '').trim();
+  const isDemo = !cleanPath || cleanPath === '__demo__';
+  const resolvedSrc = isDemo ? '' : resolveImageSrc(cleanPath);
+  const startFromFrames = Math.max(0, Math.round((Number(startFromSec) || 0) * fps));
+  const rate = Math.max(0.5, Math.min(2.5, Number(playbackRate) || 1));
+
+  const videoNode = isDemo ? (
+    <div
+      style={{
+        width: '100%',
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 16,
+        background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
+        color: '#e2e8f0',
+      }}
+    >
+      <div
+        style={{
+          width: 84,
+          height: 84,
+          borderRadius: '50%',
+          background: theme.accentSoft,
+          border: `2.5px solid ${theme.accent}`,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontSize: 34,
+          color: theme.accent,
+        }}
+      >
+        ▶
+      </div>
+      <div style={{ fontSize: 26, fontWeight: 900 }}>操作錄影短片預覽區（MP4 / WebM）</div>
+      <div style={{ fontSize: 16, color: '#94a3b8' }}>
+        於工作台上傳螢幕錄影檔後，將自動嵌入此視窗播放
+      </div>
+    </div>
+  ) : (
+    <OffthreadVideo
+      src={resolvedSrc}
+      startFrom={startFromFrames}
+      playbackRate={rate}
+      muted={muted}
+      style={{
+        width: '100%',
+        height: '100%',
+        objectFit: 'contain',
+        backgroundColor: '#090d16',
+      }}
+    />
+  );
+
+  return (
+    <div
+      style={{
+        width: '100%',
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '92px 72px 168px',
+        gap: 14,
+      }}
+    >
+      <div
+        style={{
+          width: 1460,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 16,
+          opacity: enterIn,
+        }}
+      >
+        <div style={{ fontSize: 32, fontWeight: 900, color: theme.textPrimary }}>
+          {heading || '實機操作錄影示範'}
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {rate !== 1 && (
+            <span
+              style={{
+                padding: '5px 12px',
+                borderRadius: 999,
+                background: theme.accentSoft,
+                border: `1.5px solid ${theme.accentBorder}`,
+                color: theme.accentBright,
+                fontSize: 14,
+                fontWeight: 800,
+              }}
+            >
+              {rate}x 播放
+            </span>
+          )}
+          {caption && (
+            <span style={{ fontSize: 18, fontWeight: 600, color: theme.textSecondary }}>
+              {caption}
+            </span>
+          )}
+        </div>
+      </div>
+
+      <div
+        style={{
+          width: 1460,
+          flex: 1,
+          minHeight: 0,
+          opacity: enterIn,
+          transform: `scale(${interpolate(enterIn, [0, 1], [0.96, 1])})`,
+        }}
+      >
+        <ImageFrameShell
+          frameStyle={frameStyle}
+          titleBarText={caption || heading || 'Screen Recording'}
+          theme={theme}
+        >
+          <div style={{ width: '100%', height: '100%', position: 'relative', overflow: 'hidden' }}>
+            {videoNode}
+          </div>
+        </ImageFrameShell>
       </div>
     </div>
   );

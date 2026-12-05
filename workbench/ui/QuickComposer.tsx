@@ -46,6 +46,7 @@ interface QuickComposerProps {
     customEpisodeId: string,
     overwriteExisting: boolean
   ) => Promise<void>;
+  onCreateFromTemplate?: (title: string, customEpisodeId: string) => Promise<void>;
 }
 
 export const QuickComposer: React.FC<QuickComposerProps> = ({
@@ -61,6 +62,7 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
   onDeleteSource,
   onClearSources,
   onSubmitJob,
+  onCreateFromTemplate,
 }) => {
   const [prompt, setPrompt] = useState(initialDraft?.prompt ?? '');
   const [customEpisodeId, setCustomEpisodeId] = useState(initialDraft?.episodeId ?? '');
@@ -190,6 +192,22 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
     }
   };
 
+  const handleTemplateLaunch = async () => {
+    if (!onCreateFromTemplate) return;
+    setSubmitting(true);
+    setErrorMsg('');
+    try {
+      const title = prompt.trim().split(/\r?\n/)[0].slice(0, 28) || '功能實戰教學';
+      await onCreateFromTemplate(title, customEpisodeId);
+      setPrompt('');
+      setCustomEpisodeId('');
+    } catch (err: any) {
+      setErrorMsg(err?.message || '建立教學骨架單集失敗');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const enabledSources = sources.filter((s) => s.enabled);
 
   const renderSourceIcon = (kind: StagedSource['kind']) => {
@@ -236,7 +254,7 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
           }}
         >
           <Sparkles size={13} />
-          Audio-First · 80+1 種 2D 動態圖解製片台
+          Audio-First · 91+1 種 2D 動態圖解製片台
         </div>
         <h1 style={{ margin: 0, fontSize: 28, fontWeight: 800, letterSpacing: '-0.02em' }}>
           今天想拆解什麼硬核主題？
@@ -926,20 +944,34 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
           </div>
         </label>
 
-        <button
-          type="button"
-          className="wb-btn wb-btn-primary"
-          style={{ padding: '12px 26px', fontSize: 15, borderRadius: 11 }}
-          onClick={handleLaunch}
-          disabled={submitting || !!ingestingLabel}
-        >
-          {submitting ? <Loader2 size={18} className="spin" /> : <Rocket size={18} />}
-          {submitting
-            ? '正在啟動 AI 製片...'
-            : prefs.autoRenderMp4
-              ? '開始全自動製片＋渲染 MP4'
-              : '生成分鏡劇本＋語音預覽'}
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          {onCreateFromTemplate && (
+            <button
+              type="button"
+              className="wb-btn"
+              style={{ padding: '12px 16px', fontSize: 13.5, borderRadius: 11 }}
+              onClick={handleTemplateLaunch}
+              disabled={submitting || !!ingestingLabel}
+              title="不需等待 AI，直接用 6 幕標準教學骨架建立新單集並合成語音"
+            >
+              📋 教學骨架開拍（免 AI）
+            </button>
+          )}
+          <button
+            type="button"
+            className="wb-btn wb-btn-primary"
+            style={{ padding: '12px 26px', fontSize: 15, borderRadius: 11 }}
+            onClick={handleLaunch}
+            disabled={submitting || !!ingestingLabel}
+          >
+            {submitting ? <Loader2 size={18} className="spin" /> : <Rocket size={18} />}
+            {submitting
+              ? '正在啟動 AI 製片...'
+              : prefs.autoRenderMp4
+                ? '開始全自動製片＋渲染 MP4'
+                : '生成分鏡劇本＋語音預覽'}
+          </button>
+        </div>
       </div>
 
       {/* 貼上純文字／逐字稿彈窗 */}

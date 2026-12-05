@@ -33,6 +33,8 @@ export const RemotionRoot: React.FC = () => {
               showProgressBar: true,
               enableVoiceover: true,
               enableSfx: true,
+              bgmTrack: 'none' as const,
+              bgmVolume: 0.1,
             }}
           />
         );

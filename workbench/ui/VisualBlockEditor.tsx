@@ -300,6 +300,28 @@ const FIELD_LABELS: Record<string, string> = {
   notifications: '推播通知卡片',
   body: '通知內文',
   urgent: '緊急紅框告警',
+  effect: '文字動畫特效模式',
+  subline: '下方補充副標',
+  highlightWords: '高亮關鍵字詞清單',
+  align: '文字對齊方式',
+  word: '核心單字 / 短詞',
+  watermark: '背景巨型浮水印',
+  authorOrSource: '出處 / 來源說明',
+  showCursor: '顯示打字游標',
+  severity: '警示色調風格',
+  centerWord: '中央焦點關鍵詞',
+  chips: '漂浮氣泡標籤清單',
+  frameStyle: '截圖視窗外框樣式',
+  zoomOnAction: '點擊時自動微縮放跟隨',
+  action: '滑鼠動作類型',
+  pins: '編號標註點清單',
+  stepTitle: '步驟名稱',
+  videoPath: '影片檔案路徑 (media/...)',
+  muted: '靜音播放（避免與旁白重疊）',
+  loop: '循環播放短片',
+  startFromSec: '影片起始秒數',
+  playbackRate: '播放倍速 (0.5~2.5)',
+  shortcutKey: '快捷鍵提示 (如 Ctrl + V)',
 };
 
 const ENUM_OPTIONS: Record<string, Array<{ value: string; label: string }>> = {
@@ -339,6 +361,31 @@ const ENUM_OPTIONS: Record<string, Array<{ value: string; label: string }>> = {
   layout: [
     { value: 'left', label: '◀️ 左圖右文 (left)' },
     { value: 'right', label: '▶️ 左文右圖 (right)' },
+  ],
+  effect: [
+    { value: 'bounce', label: '🏀 彈性跳入 (bounce)' },
+    { value: 'reveal', label: '🎬 遮罩滑現 (reveal)' },
+    { value: 'glitch', label: '⚡ RGB 故障風 (glitch)' },
+    { value: 'typewriter', label: '⌨️ 打字機敲出 (typewriter)' },
+    { value: 'pulse', label: '💓 呼吸脈動 (pulse)' },
+    { value: 'wave', label: '🌊 波浪浮動 (wave)' },
+  ],
+  align: [
+    { value: 'center', label: '置中對齊 (center)' },
+    { value: 'left', label: '靠左對齊 (left)' },
+  ],
+  severity: [
+    { value: 'danger', label: '🔴 警示紅故障 (danger)' },
+    { value: 'accent', label: '🔵 主題強調色 (accent)' },
+  ],
+  frameStyle: [
+    { value: 'macos', label: '🖥️ macOS 視窗外框 (macos)' },
+    { value: 'tilt-3d', label: '📐 3D 微傾斜投影 (tilt-3d)' },
+    { value: 'plain', label: '🖼️ 純淨無外框 (plain)' },
+  ],
+  action: [
+    { value: 'click', label: '🖱️ 點擊觸發波紋 (click)' },
+    { value: 'hover', label: '✨ 懸停聚焦提示 (hover)' },
   ],
 };
 
@@ -571,6 +618,21 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
               </div>
             );
           }
+          if (k === 'imagePath') {
+            return (
+              <div key={k} style={{ gridColumn: '1 / -1', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <label style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)' }}>
+                  {FIELD_LABELS[k] || k}
+                </label>
+                {renderScalarInput(k, v, (nv) => onObjChange({ ...obj, [k]: nv }))}
+                <ImageAnnotationEditor
+                  episodeId={episodeId}
+                  imagePath={String(v || '')}
+                  onChangeImagePath={(nextPath) => onObjChange({ ...obj, [k]: nextPath })}
+                />
+              </div>
+            );
+          }
           return (
             <div key={k} style={{ gridColumn: k === 'code' || k === 'text' || k === 'answer' || k === 'question' ? '1 / -1' : undefined }}>
               <label style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)', marginBottom: 3 }}>
@@ -649,7 +711,18 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {(visual.type === 'image-spotlight' || visual.type === 'image-split') && (
+          {visual.type === 'video-clip' && (
+            <ImageAnnotationEditor
+              episodeId={episodeId}
+              mediaType="video"
+              imagePath={visual.videoPath}
+              onChangeImagePath={(nextPath) => setField('videoPath', nextPath)}
+            />
+          )}
+          {(visual.type === 'image-spotlight' ||
+            visual.type === 'image-split' ||
+            visual.type === 'image-cursor-walkthrough' ||
+            visual.type === 'image-callout-pins') && (
             <ImageAnnotationEditor
               episodeId={episodeId}
               imagePath={visual.imagePath}
@@ -659,6 +732,32 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
                 visual.type === 'image-spotlight'
                   ? (nextFocuses) => setField('focuses', nextFocuses)
                   : undefined
+              }
+              points={
+                visual.type === 'image-cursor-walkthrough'
+                  ? visual.steps
+                  : visual.type === 'image-callout-pins'
+                    ? visual.pins
+                    : undefined
+              }
+              pointModeLabel={
+                visual.type === 'image-cursor-walkthrough' ? '游標動作點' : '編號標註點'
+              }
+              onChangePoints={
+                visual.type === 'image-cursor-walkthrough'
+                  ? (nextPts) => {
+                      const prevSteps = visual.steps || [];
+                      setField(
+                        'steps',
+                        nextPts.map((pt, idx) => ({
+                          ...pt,
+                          action: prevSteps[idx]?.action || 'click',
+                        }))
+                      );
+                    }
+                  : visual.type === 'image-callout-pins'
+                    ? (nextPts) => setField('pins', nextPts)
+                    : undefined
               }
             />
           )}
