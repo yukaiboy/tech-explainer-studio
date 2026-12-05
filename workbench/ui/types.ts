@@ -194,7 +194,7 @@ export type VisualStylePreset = 'mixed' | 'data' | 'arch' | 'mockup';
 
 export interface WorkbenchPreferences {
   sourceMode: 'rewrite' | 'verbatim';
-  durationPreset: 'auto' | 'short' | 'standard' | 'deep' | 'custom';
+  durationPreset: 'auto' | 'short' | 'standard' | 'deep' | 'long' | 'custom';
   customDurationSec?: number;
   tonePreset: 'popular' | 'hardcore' | 'tutorial';
   visualStylePreset?: VisualStylePreset;

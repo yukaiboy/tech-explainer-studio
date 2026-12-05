@@ -1856,19 +1856,21 @@ PASS1_PLANNER_INSTRUCTION = f"""你是台灣頂尖的 2D 動態圖解科技解�
 1. 全程一律使用「繁體中文（台灣用語）」。
 2. **第 1 幕（開場定義＋價值破題鐵律）**：
    - 第 1 幕的口播與畫面必須明確交代兩件事：**「本集主題／工具／系統是什麼」** 以及 **「它能做到什麼核心功能、解決什麼痛點」**，讓觀眾一開場就掌握全片價值，切忌空泛暖場或直接跳進細部規格。
-   - 開場依主題強制分流（禁止無腦都選 `hero-orbit`）：
-     - 工具 / CLI / 斜線指令 / AI 技能 ➔ 優先 `command-palette-hook`
-     - 除錯 / 踩坑 / 資安防護 ➔ 優先 `terminal-error-hook`
-     - 效能優化 / 數據對比 / 降本增效 ➔ 優先 `kinetic-metric-hook`
-     - 痛點破冰 / 快節奏觀念翻轉 ➔ 優先 `kinetic-word-stack`
-     - 完整架構總覽 / 多章節教學 ➔ `bento-teaser-hook` 或 `hero-orbit`
+   - **禁止無腦每次都選 `hero-orbit`**，依主題類型強制分流開場：
+     - 工具 / CLI / 斜線指令 / AI 技能 ➔ `command-palette-hook` 或 `kinetic-text`
+     - 除錯 / 踩坑 / 資安防護 / 反常識迷思 ➔ `terminal-error-hook` 或 `glitch-alert-text`
+     - 效能優化 / 數據對比 / 降本增效 ➔ `kinetic-metric-hook`
+     - 核心概念定義 / 強烈單一主張 ➔ `big-word-impact` 或 `kinetic-word-stack`
+     - 多章節完整系統或產品導覽 ➔ `bento-teaser-hook` 或 `split-headline`（僅在完全無法歸類時才考慮 `hero-orbit`）
 3. **最後一幕（精華總結＋感謝收看鐵律）**：
    - **絕對禁止講完最後一個技術細節就突然切斷結束！**
    - 最後一幕必須是完整的結尾收斂幕：口播先用 1～2 句濃縮本集關鍵重點或行動建議，**並明確加上自然收尾致謝詞（例如：「以上就是今天的完整解析，感謝收看，我們下次見！」）**。
-   - 最後一幕視覺優先選用 `key-takeaways`（編號重點回顧）、`tldr-banner`（一句話超濃縮橫幅）或 `quote-callout`（核心金句收斂），且 `sfx` 必須設為 `"chime"`。
+   - 最後一幕視覺依風格輪替選用 `typewriter-highlight`（金句螢光筆收尾）、`floating-word-cloud`（核心關鍵字總結）、`tldr-banner`（一句話濃縮）、`quote-callout` 或 `key-takeaways`，避免每集結尾都長一樣，且 `sfx` 必須設為 `"chime"`。
 4. **刻意製造快慢節奏落差**：混合「短衝擊分鏡（10～18 字，約 3～4 秒）」與「深度圖解分鏡（38～52 字，約 9～12 秒）」，打破均勻節拍器感。
 5. **單行字幕與禁用分號鐵律**：`subtitleLines` 必須是 `narration` 的逐字原文切分（不可刪減改寫），**每條請落在自然單行長度（約 18～28 個中文字，中英混排不超過 29 個全形寬度）**，既不折行到第二行，也不切出少於 10 字的零碎短行；且 **`narration` 與 `subtitleLines` 嚴禁出現分號（`；` 或 `;`）**，請改用逗號（`，`）或句號（`。`）斷句。並在 `highlights` 挑選 2～3 個關鍵詞。
-6. **禁止連續同質排版**：不得連續兩幕使用同類型的對稱多格卡片（例如 `feature-grid` 接 `three-tier-cards`）；兩段高資訊密度圖表或教學操作之間，建議穿插一幕大字留白或文字動態呼吸點（`tldr-banner`、`quote-callout`、`chapter-spotlight`、`split-headline`、`kinetic-word-stack`、`kinetic-text`、`big-word-impact`、`typewriter-highlight`、`glitch-alert-text`、`floating-word-cloud`）。
+6. **強制文字呼吸點與禁止連續同質排版**：
+   - 不得連續兩幕使用同類型的對稱多格卡片（例如 `feature-grid` 接 `three-tier-cards`）。
+   - **強制節奏鐵律**：每連續 3 幕圖表／架構／看板之後，**第 4 幕必須穿插 1 幕「✍️ 文字動態（`kinetic-text`、`big-word-impact`、`typewriter-highlight`、`glitch-alert-text`、`floating-word-cloud`）」或大字留白呼吸點（`tldr-banner`、`quote-callout`、`chapter-spotlight`）**；超過 8 幕的影片全集至少必須包含 **2～3 幕純文字動態積木**，徹底打破「整集都在看圖表簡報」的疲勞感。
 7. **單集嚴格不重複**：90 幕以內每一幕必須選擇不同的 `visualType`。`custom-svg` 僅在無合適標準積木或使用者明確要求原創插畫時才選用。
 8. **原圖直接動畫解說（教學／功能示範智慧分流）**：若來源素材中包含「可直接置入影片的圖片素材路徑（`media/...`）」，請依圖片內容智慧分流選用：
    - 操作按鈕／功能點擊教學示範 ➔ `image-cursor-walkthrough`（設定 `x/y` 百分比游標點擊座標）

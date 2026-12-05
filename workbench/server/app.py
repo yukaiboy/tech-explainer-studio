@@ -656,13 +656,24 @@ DURATION_DESC = {
     "auto": "依來源資訊量自動拿捏最佳長度（通常約 8～16 個分鏡 Beat）",
     "short": "短精華節奏：約 1.5～2 分鐘（約 8～11 個分鏡 Beat，直擊痛點與核心結論）",
     "standard": "標準深度解說：約 3～4 分鐘（約 15～22 個分鏡 Beat，完整展開背景、架構對比與實戰步驟）",
-    "deep": "完整深度拆解：5 分鐘以上（25 個分鏡 Beat 以上，深入細節與完整案例脈絡）",
+    "deep": "完整深度拆解：5～6 分鐘（約 25～34 個分鏡 Beat，深入細節與完整案例脈絡）",
+    "long": "超長深度完整版：8～10 分鐘（35～50 個分鏡 Beat 以上，完整展開所有章節、案例與實作細節，切勿草率濃縮）",
 }
 
 
-def _format_duration_desc(duration_preset: str, custom_duration_sec: int | None) -> str:
+def _format_duration_desc(
+    duration_preset: str,
+    custom_duration_sec: int | None,
+    source_mode: str = "rewrite",
+) -> str:
+    if source_mode == "verbatim" and duration_preset == "auto":
+        return (
+            "【依原稿完整長度（忠於逐字稿模式）】：嚴禁因幕數上限而刪減、壓縮或改寫原稿！"
+            "請完整保留來源逐字稿的所有內容與語句，依自然語意切分為多個 6～12 秒的分鏡 Beat"
+            "（原稿多長就切多少個 Beat，不限於 8～16 幕）。"
+        )
     if duration_preset == "custom":
-        sec = max(5, min(600, int(custom_duration_sec or 15)))
+        sec = max(5, min(900, int(custom_duration_sec or 15)))
         est_chars = max(18, round(sec * 4.2))
         est_beats = max(1, round(sec / 8))
         if sec <= 12:
@@ -684,7 +695,7 @@ TONE_DESC = {
 }
 
 VISUAL_STYLE_DESC = {
-    "mixed": "全類別豐富混搭（預設）：從 27 種內建積木中均衡挑選對比、數據、流程、結構、程式碼與情境積木，嚴格禁止重複！",
+    "mixed": "全類別豐富混搭（預設）：從 91+1 種內建積木中均衡挑選對比、數據、流程、結構、程式碼、文字動態與情境積木，嚴格禁止重複！",
     "data": "偏重數據與看板圖表：優先多採用 `bar-chart`、`stat-counter`、`donut-chart`、`funnel-flow`、`browser-mockup`、`checklist-table` 等量化視覺，且每一幕嚴格不重複！",
     "arch": "偏重系統架構與程式碼：優先多採用 `sequence-diagram`、`code-diff`、`file-tree`、`topology-flow`、`sandbox-diagram`、`system-prompt`、`pyramid-layers`、`mind-map`，且每一幕嚴格不重複！",
     "mockup": "偏重互動情境與步驟教學：優先多採用 `chat-bubbles`、`browser-mockup`、`phone-mockup`、`before-after`、`milestone-timeline`、`step-pipeline`、`faq-cards`，且每一幕嚴格不重複！",
@@ -716,10 +727,10 @@ def _build_brief_and_prompt(
         f"- **預設視覺主題 (`themeName`)**：`{body.themeName}`",
         f"- **頻道名稱 (`channelName`)**：`{body.channelName}`",
         f"- **來源處理模式**：{mode_instruction}",
-        f"- **目標片長設定**：{_format_duration_desc(body.durationPreset, body.customDurationSec)}",
+        f"- **目標片長設定**：{_format_duration_desc(body.durationPreset, body.customDurationSec, body.sourceMode)}",
         f"- **受眾與口吻**：{TONE_DESC.get(body.tonePreset, TONE_DESC['popular'])}",
         f"- **視覺積木選用傾向**：{VISUAL_STYLE_DESC.get(body.visualStylePreset, VISUAL_STYLE_DESC['mixed'])}",
-        "- **【嚴格不重複鐵律】**：專案現已內建 80+1 種 `visual.type`，同一支影片在 80 幕以內，**每一幕都必須選用不同的 `visual.type`，每種積木最多只能出現 1 次！**",
+        "- **【嚴格不重複鐵律】**：專案現已內建 91+1 種 `visual.type`，同一支影片在 90 幕以內，**每一幕都必須選用不同的 `visual.type`，每種積木最多只能出現 1 次！**",
         "- **【單行字幕與標點規範】**：每條 `subtitleLines` 請落在自然單行長度（約 18～28 個中文字、中英混排不超過 29 個全形寬度），既不要過長折行到第二行，也不要切出少於 10 字的零碎短句；且 `narration` 與 `subtitleLines` **嚴禁使用分號（`；` 或 `;`）**，請一律改用逗號（`，`）或句號（`。`）。",
         "",
         "## 2. 使用者需求說明",
@@ -808,7 +819,7 @@ def _build_brief_and_prompt(
 2. 本集完整需求與已解析來源素材包：`{brief_path}`
 {mm_notice}{url_notice}
 接著請嚴格依序完成（全程使用繁體中文台灣用語，無須詢問問題，直接自主完成）：
-1. 根據需求書撰寫高品質分鏡劇本並寫入 `d:\\Git\\tech-explainer-studio\\src\\episodes\\{episode_id}-script.json`（voice 設為 `{body.voice}`，rate 設為 `{body.rate}`；請從技能規範內建的 **52 種視覺積木** 中挑選，**同一集 52 幕內嚴格禁止重複使用任何一種 `visual.type`**！）。
+1. 根據需求書撰寫高品質分鏡劇本並寫入 `d:\\Git\\tech-explainer-studio\\src\\episodes\\{episode_id}-script.json`（voice 設為 `{body.voice}`，rate 設為 `{body.rate}`；請從專案內建的 **92 種視覺積木** 中挑選，**同一集內嚴格禁止重複使用任何一種 `visual.type`**，且每 3 幕圖表之間務必穿插 1 幕 `typography` 文字動態積木當作視覺呼吸點！）。
 2. 在 `d:\\Git\\tech-explainer-studio` 執行：`.\\.venv\\Scripts\\python.exe scripts/build_audio.py --script src/episodes/{episode_id}-script.json --dedup-visuals` 合成台灣繁中語音、自動檢查視覺去重並產出 `{episode_id}-timeline.json` 與 `out/{episode_id}.srt`（腳本會自動同步 `src/episodes/registry.ts`）。
 3. 執行 `npm run typecheck` 確認所有型別零錯誤（若有錯誤請立即修正）。
 {render_step}

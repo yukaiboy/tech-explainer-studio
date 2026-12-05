@@ -46,7 +46,6 @@ interface QuickComposerProps {
     customEpisodeId: string,
     overwriteExisting: boolean
   ) => Promise<void>;
-  onCreateFromTemplate?: (title: string, customEpisodeId: string) => Promise<void>;
 }
 
 export const QuickComposer: React.FC<QuickComposerProps> = ({
@@ -62,7 +61,6 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
   onDeleteSource,
   onClearSources,
   onSubmitJob,
-  onCreateFromTemplate,
 }) => {
   const [prompt, setPrompt] = useState(initialDraft?.prompt ?? '');
   const [customEpisodeId, setCustomEpisodeId] = useState(initialDraft?.episodeId ?? '');
@@ -187,22 +185,6 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
       setCustomEpisodeId('');
     } catch (err: any) {
       setErrorMsg(err?.message || '發起製片任務失敗');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleTemplateLaunch = async () => {
-    if (!onCreateFromTemplate) return;
-    setSubmitting(true);
-    setErrorMsg('');
-    try {
-      const title = prompt.trim().split(/\r?\n/)[0].slice(0, 28) || '功能實戰教學';
-      await onCreateFromTemplate(title, customEpisodeId);
-      setPrompt('');
-      setCustomEpisodeId('');
-    } catch (err: any) {
-      setErrorMsg(err?.message || '建立教學骨架單集失敗');
     } finally {
       setSubmitting(false);
     }
@@ -642,13 +624,14 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
             </button>
           </div>
 
-          <div className="wb-seg-row" style={{ gridTemplateColumns: 'repeat(5, 1fr)' }}>
+          <div className="wb-seg-row" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}>
             {(
               [
-                ['auto', '⚡ 自動'],
+                ['auto', prefs.sourceMode === 'verbatim' ? '⚡ 依原稿' : '⚡ 自動'],
                 ['short', '⏱ 1~2m'],
                 ['standard', '🎯 3~4m'],
-                ['deep', '📚 5m+'],
+                ['deep', '📚 5~6m'],
+                ['long', '🎬 8~10m'],
                 ['custom', '🎛 自訂'],
               ] as const
             ).map(([val, label]) => (
@@ -669,8 +652,14 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
             ))}
           </div>
 
+          {prefs.sourceMode === 'verbatim' && prefs.durationPreset === 'auto' && (
+            <div style={{ fontSize: 11.5, color: 'var(--accent-bright)', marginTop: 2 }}>
+              📜 忠於原逐字稿：自動依原稿字數完整分段，不限制幕數與刪減內容
+            </div>
+          )}
+
           {prefs.durationPreset === 'custom' && (() => {
-            const sec = Math.max(5, Math.min(600, Math.round(prefs.customDurationSec || 15)));
+            const sec = Math.max(5, Math.min(900, Math.round(prefs.customDurationSec || 15)));
             const estBeats = Math.max(1, Math.round(sec / 8));
             const estChars = Math.round(sec * 4.2);
             return (
@@ -681,7 +670,7 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
                     type="number"
                     className="wb-custom-duration-input"
                     min={5}
-                    max={600}
+                    max={900}
                     step={5}
                     value={prefs.customDurationSec ?? 15}
                     onChange={(e) => {
@@ -694,7 +683,7 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
                     onBlur={() => {
                       const clamped = Math.max(
                         5,
-                        Math.min(600, Math.round(prefs.customDurationSec || 15))
+                        Math.min(900, Math.round(prefs.customDurationSec || 15))
                       );
                       if (clamped !== prefs.customDurationSec) {
                         onChangePrefs({ ...prefs, customDurationSec: clamped });
@@ -705,14 +694,14 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
                 </div>
 
                 <div className="wb-custom-duration-presets">
-                  {[10, 15, 30, 45].map((s) => (
+                  {[15, 30, 180, 300, 480, 600].map((s) => (
                     <button
                       key={s}
                       type="button"
                       className={`wb-mini-chip ${sec === s ? 'selected' : ''}`}
                       onClick={() => onChangePrefs({ ...prefs, customDurationSec: s })}
                     >
-                      {s}s
+                      {s >= 60 ? `${s / 60}m` : `${s}s`}
                     </button>
                   ))}
                 </div>
@@ -926,15 +915,17 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
             fontSize: 13.5,
             color: 'var(--text-secondary)',
             cursor: 'pointer',
+            flex: '1 1 260px',
+            minWidth: 0,
           }}
         >
           <input
             type="checkbox"
             checked={prefs.autoRenderMp4}
             onChange={(e) => onChangePrefs({ ...prefs, autoRenderMp4: e.target.checked })}
-            style={{ accentColor: '#ff9800', width: 16, height: 16, cursor: 'pointer' }}
+            style={{ accentColor: '#ff9800', width: 16, height: 16, cursor: 'pointer', flexShrink: 0 }}
           />
-          <div>
+          <div style={{ minWidth: 0 }}>
             <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
               全自動一條龍直出 MP4
             </div>
@@ -944,23 +935,20 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
           </div>
         </label>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          {onCreateFromTemplate && (
-            <button
-              type="button"
-              className="wb-btn"
-              style={{ padding: '12px 16px', fontSize: 13.5, borderRadius: 11 }}
-              onClick={handleTemplateLaunch}
-              disabled={submitting || !!ingestingLabel}
-              title="不需等待 AI，直接用 6 幕標準教學骨架建立新單集並合成語音"
-            >
-              📋 教學骨架開拍（免 AI）
-            </button>
-          )}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            flexWrap: 'wrap',
+            marginLeft: 'auto',
+            flexShrink: 0,
+          }}
+        >
           <button
             type="button"
             className="wb-btn wb-btn-primary"
-            style={{ padding: '12px 26px', fontSize: 15, borderRadius: 11 }}
+            style={{ padding: '12px 26px', fontSize: 15, borderRadius: 11, whiteSpace: 'nowrap' }}
             onClick={handleLaunch}
             disabled={submitting || !!ingestingLabel}
           >

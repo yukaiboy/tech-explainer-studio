@@ -24,7 +24,6 @@ import {
 import { ComposerDraftPayload, QuickComposer } from './QuickComposer';
 import { EpisodeWorkspace } from './EpisodeWorkspace';
 import { AiSettingsModal } from './AiSettingsModal';
-import { buildTutorialSkeletonScript } from './tutorialTemplate';
 
 // 由 vite.config.ts 於建置時從 package.json 注入
 declare const __APP_VERSION__: string;
@@ -385,7 +384,7 @@ export const App: React.FC = () => {
         durationPreset: prefs.durationPreset,
         customDurationSec:
           prefs.durationPreset === 'custom'
-            ? Math.max(5, Math.min(600, Math.round(prefs.customDurationSec || 15)))
+            ? Math.max(5, Math.min(900, Math.round(prefs.customDurationSec || 15)))
             : undefined,
         tonePreset: prefs.tonePreset,
         visualStylePreset: prefs.visualStylePreset || 'mixed',
@@ -409,32 +408,6 @@ export const App: React.FC = () => {
     await fetchEpisodes();
     if (data.job?.episodeId) {
       setActiveEpisodeId(data.job.episodeId);
-    }
-  };
-
-  const handleCreateFromTemplate = async (title: string, customEpisodeId: string) => {
-    const script = buildTutorialSkeletonScript(customEpisodeId || 'tutorial', title);
-    const r = await fetch('/api/episodes/from-template', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title,
-        episodeId: customEpisodeId,
-        themeName: prefs.themeName,
-        channelName: prefs.channelName,
-        voice: prefs.voice,
-        rate: prefs.rate,
-        script,
-      }),
-    });
-    if (!r.ok) {
-      const err = await r.json().catch(() => ({}));
-      throw new Error(err.detail || '建立教學骨架單集失敗');
-    }
-    const data = await r.json();
-    await fetchEpisodes();
-    if (data.episodeId) {
-      setActiveEpisodeId(data.episodeId);
     }
   };
 
@@ -774,7 +747,6 @@ export const App: React.FC = () => {
             onDeleteSource={handleDeleteSource}
             onClearSources={handleClearSources}
             onSubmitJob={handleSubmitJob}
-            onCreateFromTemplate={handleCreateFromTemplate}
           />
         ) : activeDetail ? (
           <EpisodeWorkspace
