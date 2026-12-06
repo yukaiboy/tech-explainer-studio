@@ -1,6 +1,6 @@
 """
 Schema-driven 視覺積木通用清洗與轉換引擎：
-直接從 src/shared/visual_registry.json 的 92 個積木原型推導預設骨架，
+直接從 src/shared/visual_registry.json 的 102 個積木原型推導預設骨架，
 以通用遞迴清洗取代近 2,000 行手寫 if/elif 分支，並對 custom-svg XSS 淨化、
 圖片百分比座標夾限與圖表索引邊界保留專屬 Hook。
 """
@@ -237,7 +237,7 @@ def _apply_special_hooks(vtype: str, out: dict[str, Any], raw: dict[str, Any]) -
 
 
 def sanitize_visual(raw: Any, narration: str = "") -> dict[str, Any]:
-    """Schema-driven 視覺積木校驗與自動容錯補齊（支援全部 92 種積木）"""
+    """Schema-driven 視覺積木校驗與自動容錯補齊（支援全部 102 種積木）"""
     vis = raw if isinstance(raw, dict) else {}
     vtype = str(vis.get("type") or "").strip()
     if vtype not in ALLOWED_VISUAL_TYPES:

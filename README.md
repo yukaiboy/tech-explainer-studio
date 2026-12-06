@@ -14,12 +14,12 @@
 
 ### ✨ 核心特色
 
-1. **52 種程式化 2D 動態視覺積木（嚴格不重複鐵律）**
-   - 內建 8 大分類、共 **52 種**動態 UI 積木（涵蓋星軌破題、章節聚光燈、左右 PK 對比、前後演進、2×2 象限矩陣、長條圖、折線趨勢、多維雷達圖、稼動率儀表板、瀑布圖、熱力圖、時序圖、程式碼 Diff、API 檢視器、資料表 PK/FK 關聯、魚骨圖、文氏圖、樹狀圖、桑基圖、泳道圖、飛輪循環、WIP 看板、狀態機、即時日誌流、推播通知與裝置外框等）。
-   - 支援 **52 幕以內全集不重複**自動防呆（`deduplicate_script_visuals`），避免長片出現重複版型。
+1. **101+1 種程式化 2D 動態視覺積木（嚴格不重複鐵律）**
+   - 內建 10 大分類、共 **101 種標準動態 UI 積木 ＋ 1 種 `custom-svg` 自由繪圖積木（合計 102 種）**（涵蓋星軌破題、章節聚光燈、左右 PK 對比、前後演進、2×2 象限矩陣、長條圖、折線趨勢、多維雷達圖、稼動率儀表板、瀑布圖、熱力圖、時序圖、程式碼 Diff、API 檢視器、資料表 PK/FK 關聯、魚骨圖、文氏圖、樹狀圖、桑基圖、泳道圖、飛輪循環、WIP 看板、狀態機、即時日誌流、圖影解說、文字動態排印與裝置外框等，完整明細見 [doc/BLOCKS_CATALOG.md](doc/BLOCKS_CATALOG.md)）。
+   - 支援 **100 幕以內全集不重複**自動防呆（`deduplicate_script_visuals`），避免長片出現重複版型。
 2. **一體化製片工作台（Workbench `localhost:4320`）**
    - **5 大來源一鍵匯入**：網頁 URL、YouTube 連結（自動擷取字幕／摘要）、本機檔案拖放（`.pdf` / `.docx` / `.md` / `.txt`）、純文字逐字稿，以及 `Ctrl+V` 直接貼入截圖。
-   - **52 種縮圖挑選器與 0 Token 換版**：提供 16:9 即時縮圖預覽與分類篩選，切換積木時自動無損搬移原標題與條列文字，停筆 1 秒自動儲存純畫面變更（不重算語音）。
+   - **102 種縮圖挑選器與 0 Token 換版**：提供 16:9 即時縮圖預覽與分類篩選，切換積木時自動無損搬移原標題與條列文字，停筆 1 秒自動儲存純畫面變更（不重算語音）。
    - **單幕 AI 重寫與真人錄音**：支援針對單一分鏡呼叫 AI 重寫畫面欄位，也支援瀏覽器麥克風直接錄音或上傳 `.mp3` / `.wav` 取代該段 AI 配音。
 3. **多 AI 引擎與離線／內網雙重備援**
    - **LLM 引擎切換**：支援 `Antigravity`、本機模型（`Ollama` / `LM Studio`）、`Gemini API` 與任何 `OpenAI 相容端點`。
@@ -87,12 +87,12 @@ npx remotion render src/index.ts DemoEpisode out/demo-clean.mp4 --props="{\"show
 
 ### ✨ Key Features
 
-1. **52 Procedural 2D Dynamic Visual Blocks (Strict No-Repeat Rule)**
-   - Ships with **52 animated React/SVG visual blocks** across 8 categories: Hero Orbit, Chapter Spotlight, Split Headline, Comparison Split, Before/After, Mode Toggle, Checklist Table, 2×2 Quadrant Matrix, Pros/Cons, Three-Tier Cards, Step Pipeline, Milestone Timeline, Topology Flow, Funnel Flow, Swimlane Board, Loop Flywheel, Kanban Board, State Machine, Bar Chart, Stat Counter, Donut Chart, Line Trend, Radar Chart, Gauge Meter, Waterfall Chart, Heatmap Grid, Code Diff, Sequence Diagram, File Tree, System Prompt, Sandbox Diagram, API Endpoint, DB Schema, Architecture Layers, Log Stream, Feature Grid, Prompt Template, FAQ Cards, Warning/Pitfall, Key Takeaways, Hex Swarm, Mind Map, Pyramid Layers, Fishbone Cause, Venn Diagram, Org Tree, Sankey Flow, Chat Bubbles, Browser Mockup, Phone Mockup, and Notification Feed.
-   - Enforces unique block selection across up to **52 beats** per episode (`deduplicate_script_visuals`) so long-form videos stay visually fresh.
+1. **101+1 Procedural 2D Dynamic Visual Blocks (Strict No-Repeat Rule)**
+   - Ships with **101 standard animated React/SVG visual blocks + 1 `custom-svg` free-draw block (102 total)** across 10 categories (see [doc/BLOCKS_CATALOG.md](doc/BLOCKS_CATALOG.md)): Hero & Hooks, Comparison & Decisions, Flow & State, Data & Trends, Systems & API, Callouts & Takeaways, Structure & Root-Cause, Device Mockups, Image/Video Explainers, and Kinetic Typography.
+   - Enforces unique block selection across up to **100 beats** per episode (`deduplicate_script_visuals`) so long-form videos stay visually fresh.
 2. **All-in-One Production Workbench (`http://localhost:4320`)**
    - **5 Ingestion Sources**: Web URLs, YouTube links (auto transcript / summary), local files (`.pdf`, `.docx`, `.md`, `.txt`), raw text/scripts, and `Ctrl+V` pasted screenshots.
-   - **Interactive 52-Block Thumbnail Picker & 0-Token Conversion**: Browse 16:9 live previews by category, switch any beat's visual block with automatic client-side content migration, edit via structured forms or raw JSON with **1-second auto-save** (without re-running TTS), or trigger single-beat AI visual rewrites.
+   - **Interactive 102-Block Thumbnail Picker & 0-Token Conversion**: Browse 16:9 live previews by category, switch any beat's visual block with automatic client-side content migration, edit via structured forms or raw JSON with **1-second auto-save** (without re-running TTS), or trigger single-beat AI visual rewrites.
    - **Voiceover Override**: Record directly from your microphone in the browser or upload `.mp3` / `.wav` files per beat.
 3. **Multi-Provider AI & Offline / Intranet Fallback**
    - **LLM Providers**: Supports `Antigravity`, local models (`Ollama` / `LM Studio`), `Gemini API`, and any `OpenAI-compatible` intranet endpoint.

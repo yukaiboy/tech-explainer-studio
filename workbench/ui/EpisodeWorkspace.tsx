@@ -58,6 +58,65 @@ interface EpisodeWorkspaceProps {
   onRefresh: () => Promise<void>;
 }
 
+/** 將秒數格式化為 mm:ss 顯示 */
+function formatElapsedTime(totalSec: number): string {
+  const s = Math.max(0, Math.floor(totalSec));
+  const mins = Math.floor(s / 60);
+  const secs = s % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+/** 依後端實際產物階段與經過時間推算建集進度百分比 */
+function computeGenerationProgress(
+  detail: EpisodeDetailResponse,
+  elapsedSec: number,
+  isFailed: boolean
+): { percent: number; stageText: string } {
+  const gp = detail.generationProgress;
+  const hasBrief = gp?.hasBrief ?? Boolean(detail.briefMarkdown);
+  const hasScript = gp?.hasScript ?? Boolean(detail.script);
+  const hasTimeline = gp?.hasTimeline ?? Boolean(detail.timeline);
+  const totalBeats = gp?.totalBeats ?? (detail.script?.beats?.length || 0);
+  const audioCount = gp?.audioCount ?? 0;
+
+  if (hasTimeline && hasScript) {
+    return { percent: 100, stageText: '時間軸對齊完成，即將切換至預覽工作台...' };
+  }
+
+  if (hasScript) {
+    if (totalBeats > 0) {
+      if (audioCount < totalBeats) {
+        const pct = 50 + Math.round((audioCount / totalBeats) * 45);
+        return {
+          percent: Math.min(95, Math.max(50, pct)),
+          stageText: isFailed
+            ? `合成各幕語音時中斷 (${audioCount}/${totalBeats} 幕)`
+            : `正在合成各幕語音 (${audioCount}/${totalBeats} 幕)`,
+        };
+      }
+      return {
+        percent: 96,
+        stageText: isFailed ? '對齊毫秒時間軸時中斷' : '語音合成完成，正在對齊毫秒時間軸...',
+      };
+    }
+    return {
+      percent: 50,
+      stageText: isFailed ? '劇本產出後任務中斷' : '劇本已寫入，準備合成語音...',
+    };
+  }
+
+  // 尚未產出 script.json 前，依經過時間柔和推進（15% -> 最多 45%）
+  const smoothPct = 15 + Math.floor(30 * (1 - Math.exp(-Math.max(0, elapsedSec) / 35)));
+  return {
+    percent: Math.min(45, Math.max(15, smoothPct)),
+    stageText: isFailed
+      ? 'AI 規劃劇本時發生錯誤'
+      : hasBrief
+        ? '正在消化來源素材與規劃分鏡劇本...'
+        : '正在打包製片需求書...',
+  };
+}
+
 /** 比對字幕與旁白時只看文字本身（去除空白與標點），與後端 build_audio 的 _text_key 一致 */
 const textKey = (s: string): string => s.replace(/[\s\p{P}\p{S}]/gu, '');
 
@@ -173,6 +232,26 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   const [concurrencyMode, setConcurrencyMode] = useState<'auto' | 'fast' | 'eco'>('auto');
   const [exportingStill, setExportingStill] = useState(false);
   const [startingRender, setStartingRender] = useState<string | null>(null);
+
+  // 初次建集等待畫面的已耗時秒數（支援頁面重整後接續計時，失敗時凍結）
+  const fallbackStartRef = useRef<number>(Date.now());
+  const isWaitingGeneration = !detail.timeline || !draftScript;
+  const isGenerationFailed = detail.job?.runState === 'RUN_STATE_FAILED';
+  const [elapsedSec, setElapsedSec] = useState<number>(() => {
+    const startMs = detail.job?.createdAt || fallbackStartRef.current;
+    return Math.max(0, Math.floor((Date.now() - startMs) / 1000));
+  });
+
+  useEffect(() => {
+    if (!isWaitingGeneration || isGenerationFailed) return;
+    const startMs = detail.job?.createdAt || fallbackStartRef.current;
+    const syncElapsed = () => {
+      setElapsedSec(Math.max(0, Math.floor((Date.now() - startMs) / 1000)));
+    };
+    syncElapsed();
+    const timer = window.setInterval(syncElapsed, 1000);
+    return () => window.clearInterval(timer);
+  }, [isWaitingGeneration, isGenerationFailed, detail.job?.createdAt, detail.episodeId]);
   const [toastMsg, setToastMsg] = useState('');
 
   // 渲染完成 5 秒後自動隱藏進度提示卡片（失敗卡片保留至手動關閉）
@@ -1150,6 +1229,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   // 若劇本與時間軸尚在初次產製中（或直連模型回報錯誤）
   if (!detail.timeline || !draftScript) {
     const isFailed = detail.job?.runState === 'RUN_STATE_FAILED';
+    const genProgress = computeGenerationProgress(detail, elapsedSec, isFailed);
     return (
       <div style={{ maxWidth: 820, margin: '64px auto', padding: '0 24px' }}>
         <div
@@ -1177,6 +1257,58 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
               ? '請檢查左下角「⚙️ AI 引擎設定」中的本機 Ollama / API Key 狀態是否正常，修正後可重新建立任務。'
               : '系統正自動消化來源素材、規劃 2D 動態圖解積木，並執行 build_audio.py 對齊毫秒時間軸。完成瞬間此畫面將自動切換為 16:9 即時預覽工作台！'}
           </p>
+          <div style={{ width: '100%', maxWidth: 540, marginTop: 4 }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 12,
+                fontSize: 13,
+                marginBottom: 8,
+              }}
+            >
+              <span
+                style={{
+                  color: isFailed ? '#ff8da1' : 'var(--text-secondary)',
+                  fontWeight: 600,
+                  textAlign: 'left',
+                }}
+              >
+                {genProgress.stageText}
+              </span>
+              <span
+                style={{
+                  color: isFailed ? '#ff8da1' : 'var(--text-muted)',
+                  fontVariantNumeric: 'tabular-nums',
+                  flexShrink: 0,
+                }}
+              >
+                {genProgress.percent}% · 已耗時 {formatElapsedTime(elapsedSec)}
+              </span>
+            </div>
+            <div
+              style={{
+                width: '100%',
+                height: 8,
+                borderRadius: 999,
+                background: 'rgba(255, 255, 255, 0.08)',
+                overflow: 'hidden',
+              }}
+            >
+              <div
+                style={{
+                  width: `${genProgress.percent}%`,
+                  height: '100%',
+                  borderRadius: 999,
+                  background: isFailed
+                    ? 'var(--danger)'
+                    : 'linear-gradient(90deg, var(--accent) 0%, var(--accent-bright) 100%)',
+                  transition: 'width 0.5s ease',
+                }}
+              />
+            </div>
+          </div>
           {detail.job?.summary && (
             <div
               style={{
@@ -1703,7 +1835,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                         gap: 5,
                         cursor: 'pointer',
                       }}
-                      title="點擊更換此幕的 2D 動態 UI 積木（共 83 種）"
+                      title={`點擊更換此幕的 2D 動態 UI 積木（共 ${Object.keys(CATALOG_BY_TYPE).length} 種）`}
                     >
                       <Palette size={12} style={{ color: 'var(--accent-bright)' }} />
                       <span>{CATALOG_BY_TYPE[beat.visual.type]?.label || beat.visual.type}</span>

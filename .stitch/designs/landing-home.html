@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="zh-Hant"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>TECH EXPLAINER STUDIO — Audio-First AI 科技影片剪輯與動態圖解工作室</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "primary": "#e8453c",
+            "background-light": "#f8f6f6",
+            "background-dark": "#211211",
+          },
+          fontFamily: {
+            "display": ["Public Sans"]
+          },
+          borderRadius: {"DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px"},
+        },
+      },
+    }
+  </script>
+<style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+  </style>
+</head>
+<body class="bg-background-light dark:bg-background-dark text-background-dark dark:text-background-light font-display antialiased selection:bg-primary selection:text-white transition-colors duration-150">
+<!-- 1. Top Navigation Bar -->
+<header class="sticky top-0 z-50 w-full h-14 bg-background-light/95 dark:bg-background-dark/95 backdrop-blur-sm border-b border-black/10 dark:border-white/10">
+<div class="max-w-7xl mx-auto h-full px-6 flex items-center justify-between">
+<!-- Brand Mark & Title -->
+<a class="flex items-center gap-3 group" href="#">
+<div class="w-7 h-7 bg-primary text-white flex items-center justify-center font-extrabold text-xs tracking-tighter rounded-sm">
+          TE
+        </div>
+<span class="font-bold text-sm tracking-widest uppercase text-background-dark dark:text-background-light">
+          TECH EXPLAINER STUDIO
+        </span>
+</a>
+<!-- Center Navigation Links -->
+<nav class="hidden md:flex items-center gap-8 text-xs font-semibold tracking-wider">
+<a class="text-primary font-bold" href="#">官網首頁</a>
+<a class="text-background-dark/60 dark:text-background-light/60 hover:text-background-dark dark:hover:text-background-light transition-colors duration-150" href="#studio-preview">AI 創作台</a>
+<a class="text-background-dark/60 dark:text-background-light/60 hover:text-background-dark dark:hover:text-background-light transition-colors duration-150" href="#recent-projects">近期專案</a>
+</nav>
+<!-- Right Controls -->
+<div class="flex items-center gap-3">
+<button aria-label="切換深淺主題" class="w-8 h-8 flex items-center justify-center border border-black/15 dark:border-white/15 rounded text-background-dark/70 dark:text-background-light/70 hover:bg-black/5 dark:hover:bg-white/5 transition-colors duration-150" id="theme-toggle" type="button">
+<span class="material-symbols-outlined text-base dark:hidden">dark_mode</span>
+<span class="material-symbols-outlined text-base hidden dark:inline">light_mode</span>
+</button>
+<a class="px-4 py-1.5 bg-primary text-white text-xs font-bold tracking-wide rounded hover:opacity-90 transition-opacity duration-150" href="#studio-preview">
+          開始製作影片
+        </a>
+</div>
+</div>
+</header>
+<main class="max-w-7xl mx-auto px-6">
+<!-- 2. Asymmetric Split Hero Section (45% / 55%) -->
+<section class="py-16 lg:py-24 border-b border-black/10 dark:border-white/10">
+<div class="flex flex-col lg:flex-row items-start lg:items-center gap-12 lg:gap-10">
+<!-- Left Column (45%) -->
+<div class="w-full lg:w-[45%] space-y-6">
+<div class="inline-flex items-center gap-2 px-2.5 py-1 border border-black/15 dark:border-white/15 rounded-sm text-[11px] font-semibold tracking-widest uppercase text-background-dark/70 dark:text-background-light/70">
+<span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+            Audio-First · 101+1 種 2D 動態圖解
+          </div>
+<h1 class="text-3xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight leading-[1.15] text-background-dark dark:text-background-light">
+            用聲音與程式化動態圖解，重新定義科技影片剪輯
+          </h1>
+<p class="text-sm sm:text-base leading-relaxed text-background-dark/70 dark:text-background-light/70 max-w-lg">
+            從 Prompt、技術文件 PDF 或 YouTube 連結出發，自動萃取核心架構並生成 Edge / Gemini TTS 語音旁白，精準對軌 101+1 種 2D 向量視覺積木，一鍵渲染 1080p 60fps 專業科技解說影片。
+          </p>
+<div class="pt-2 flex flex-wrap items-center gap-5">
+<a class="inline-flex items-center gap-2 px-6 py-3 bg-primary text-white text-sm font-bold tracking-wide rounded hover:opacity-90 transition-opacity duration-150" href="#studio-preview">
+<span>進入 AI 製片台</span>
+<span class="material-symbols-outlined text-base">arrow_forward</span>
+</a>
+<a class="inline-flex items-center gap-1.5 text-sm font-semibold text-background-dark/80 dark:text-background-light/80 hover:text-primary dark:hover:text-primary transition-colors duration-150" href="#recent-projects">
+<span>瀏覽範例作品</span>
+<span class="material-symbols-outlined text-base">south_east</span>
+</a>
+</div>
+</div>
+<!-- Right Column (55%): Interactive Live Studio Preview Mockup -->
+<div class="w-full lg:w-[55%]" id="studio-preview">
+<div class="border border-black/15 dark:border-white/15 bg-black/[0.02] dark:bg-white/[0.02] rounded-lg overflow-hidden">
+<!-- Studio Top Bar -->
+<div class="px-4 py-2.5 border-b border-black/10 dark:border-white/10 flex items-center justify-between text-[11px] font-mono">
+<div class="flex items-center gap-2 text-background-dark/70 dark:text-background-light/70">
+<span class="material-symbols-outlined text-sm text-primary">movie_edit</span>
+<span class="font-bold">EP.04_KV_CACHE_PAGEDATTENTION.tsx</span>
+</div>
+<div class="flex items-center gap-3 text-background-dark/50 dark:text-background-light/50">
+<span>1920×1080</span>
+<span>60 FPS</span>
+<span class="px-1.5 py-0.5 bg-primary/15 text-primary font-bold rounded-sm">LIVE</span>
+</div>
+</div>
+<!-- 16:9 Vector Motion Canvas -->
+<div class="aspect-video p-5 sm:p-7 bg-background-light dark:bg-background-dark border-b border-black/10 dark:border-white/10 flex flex-col justify-between relative">
+<!-- Canvas Grid Header -->
+<div class="flex items-center justify-between text-[10px] font-mono uppercase tracking-widest text-background-dark/50 dark:text-background-light/50">
+<span>BEAT 04 / 14 · PAGED ATTENTION MEMORY BLOCKS</span>
+<span class="text-primary font-bold" id="canvas-timecode">00:48:12</span>
+</div>
+<!-- 2D Vector Diagram: Transformer KV Cache / PagedAttention -->
+<div class="my-auto grid grid-cols-12 gap-3 items-center py-4">
+<!-- Logical KV Blocks -->
+<div class="col-span-4 border border-black/15 dark:border-white/15 p-3 rounded bg-black/[0.02] dark:bg-white/[0.02]">
+<div class="text-[10px] font-bold uppercase tracking-wider mb-2 text-background-dark/70 dark:text-background-light/70">Logical KV</div>
+<div class="space-y-1.5">
+<div class="h-5 px-2 flex items-center justify-between text-[10px] font-mono border border-primary/60 bg-primary/10 text-primary rounded-sm">
+<span>Block 0</span><span>[T1..T4]</span>
+</div>
+<div class="h-5 px-2 flex items-center justify-between text-[10px] font-mono border border-black/15 dark:border-white/15 rounded-sm">
+<span>Block 1</span><span>[T5..T8]</span>
+</div>
+<div class="h-5 px-2 flex items-center justify-between text-[10px] font-mono border border-black/15 dark:border-white/15 rounded-sm opacity-50">
+<span>Block 2</span><span>[Empty]</span>
+</div>
+</div>
+</div>
+<!-- Mapping Arrows -->
+<div class="col-span-2 flex flex-col items-center justify-center gap-2 text-primary">
+<span class="material-symbols-outlined text-lg">east</span>
+<span class="text-[9px] font-mono uppercase tracking-widest text-background-dark/50 dark:text-background-light/50">Page Table</span>
+<span class="material-symbols-outlined text-lg">east</span>
+</div>
+<!-- Physical GPU VRAM -->
+<div class="col-span-6 border border-black/15 dark:border-white/15 p-3 rounded bg-black/[0.02] dark:bg-white/[0.02]">
+<div class="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider mb-2 text-background-dark/70 dark:text-background-light/70">
+<span>Physical GPU VRAM</span>
+<span class="text-primary font-mono">98.4% Utilized</span>
+</div>
+<div class="grid grid-cols-4 gap-1.5">
+<div class="h-6 bg-primary text-white text-[9px] font-mono flex items-center justify-center rounded-sm font-bold">P0</div>
+<div class="h-6 border border-black/15 dark:border-white/15 text-[9px] font-mono flex items-center justify-center rounded-sm">P1</div>
+<div class="h-6 bg-primary/20 border border-primary/50 text-primary text-[9px] font-mono flex items-center justify-center rounded-sm font-bold">P2</div>
+<div class="h-6 border border-black/15 dark:border-white/15 text-[9px] font-mono flex items-center justify-center rounded-sm">P3</div>
+<div class="h-6 border border-black/15 dark:border-white/15 text-[9px] font-mono flex items-center justify-center rounded-sm">P4</div>
+<div class="h-6 bg-primary text-white text-[9px] font-mono flex items-center justify-center rounded-sm font-bold">P5</div>
+<div class="h-6 border border-black/15 dark:border-white/15 text-[9px] font-mono flex items-center justify-center rounded-sm opacity-40">Free</div>
+<div class="h-6 border border-black/15 dark:border-white/15 text-[9px] font-mono flex items-center justify-center rounded-sm opacity-40">Free</div>
+</div>
+</div>
+</div>
+<!-- Subtitle Overlay -->
+<div class="text-center">
+<span class="inline-block px-3 py-1 bg-black/80 dark:bg-white/10 text-white text-xs font-medium rounded-sm">
+                  「透過非連續的實體記憶體分頁，消除高達 60% 的 KV Cache 內部碎片。」
+                </span>
+</div>
+</div>
+<!-- Synced Audio Waveform & Multi-Beat Timeline Scrubber -->
+<div class="p-4 space-y-3 bg-black/[0.03] dark:bg-white/[0.02]">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<button class="w-7 h-7 flex items-center justify-center bg-primary text-white rounded-sm hover:opacity-90 transition-opacity" id="play-toggle" type="button">
+<span class="material-symbols-outlined text-base" id="play-icon">play_arrow</span>
+</button>
+<span class="text-[11px] font-mono text-background-dark/70 dark:text-background-light/70">Edge TTS · zh-TW-YunJheNeural</span>
+</div>
+<span class="text-[11px] font-mono text-background-dark/50 dark:text-background-light/50">00:48 / 03:42</span>
+</div>
+<!-- Timeline Track with Coral Playhead -->
+<div class="relative h-12 border border-black/10 dark:border-white/10 rounded bg-background-light dark:bg-background-dark p-1.5 cursor-pointer select-none" id="timeline-track">
+<!-- Beat Segments -->
+<div class="grid grid-cols-12 gap-1 h-4 mb-1.5">
+<div class="col-span-2 bg-black/10 dark:bg-white/10 rounded-sm text-[9px] font-mono px-1 truncate flex items-center">01 Intro</div>
+<div class="col-span-3 bg-black/10 dark:bg-white/10 rounded-sm text-[9px] font-mono px-1 truncate flex items-center">02 Problem</div>
+<div class="col-span-4 bg-primary/20 border border-primary/50 text-primary rounded-sm text-[9px] font-mono px-1 truncate flex items-center font-bold">03 PagedAttention</div>
+<div class="col-span-3 bg-black/10 dark:bg-white/10 rounded-sm text-[9px] font-mono px-1 truncate flex items-center">04 Benchmark</div>
+</div>
+<!-- Audio Waveform Bars -->
+<div class="flex items-end gap-[3px] h-3.5 opacity-60">
+<div class="w-1 bg-background-dark dark:bg-background-light h-2"></div>
+<div class="w-1 bg-background-dark dark:bg-background-light h-3"></div>
+<div class="w-1 bg-background-dark dark:bg-background-light h-1.5"></div>
+<div class="w-1 bg-background-dark dark:bg-background-light h-3.5"></div>
+<div class="w-1 bg-background-dark dark:bg-background-light h-2.5"></div>
+<div class="w-1 bg-background-dark dark:bg-background-light h-1"></div>
+<div class="w-1 bg-primary h-3.5"></div>
+<div class="w-1 bg-primary h-2.5"></div>
+<div class="w-1 bg-primary h-3"></div>
+<div class="w-1 bg-background-dark dark:bg-background-light h-2"></div>
+<div class="w-1 bg-background-dark dark:bg-background-light h-3.5"></div>
+<div class="w-1 bg-background-dark dark:bg-background-light h-1.5"></div>
+<div class="w-1 bg-background-dark dark:bg-background-light h-2.5"></div>
+<div class="w-1 bg-background-dark dark:bg-background-light h-3"></div>
+<div class="w-1 bg-background-dark dark:bg-background-light h-1"></div>
+<div class="w-1 bg-background-dark dark:bg-background-light h-2.5"></div>
+<div class="w-1 bg-background-dark dark:bg-background-light h-3.5"></div>
+<div class="w-1 bg-background-dark dark:bg-background-light h-2"></div>
+<div class="w-1 bg-background-dark dark:bg-background-light h-1.5"></div>
+<div class="w-1 bg-background-dark dark:bg-background-light h-3"></div>
+<div class="w-1 bg-background-dark dark:bg-background-light h-2"></div>
+</div>
+<!-- Coral Playhead -->
+<div class="absolute top-0 bottom-0 left-[42%] w-0.5 bg-primary pointer-events-none" id="playhead">
+<div class="w-2 h-2 bg-primary -ml-[3px] rotate-45"></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- 3. Recent Projects & Templates Showcase -->
+<section class="py-16 border-b border-black/10 dark:border-white/10" id="recent-projects">
+<div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+<div>
+<p class="text-xs font-mono uppercase tracking-widest text-primary font-bold mb-2">
+            01 / RECENT PROJECTS
+          </p>
+<h2 class="text-2xl sm:text-3xl font-extrabold tracking-tight">
+            近期專案與範例作品
+          </h2>
+</div>
+<div class="flex items-center gap-3">
+<button class="px-3 py-1.5 border border-black/15 dark:border-white/15 rounded text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5 transition-colors" type="button">
+            全部專案 (12)
+          </button>
+<a class="px-3 py-1.5 bg-primary text-white rounded text-xs font-bold hover:opacity-90 transition-opacity flex items-center gap-1.5" href="#studio-preview">
+<span class="material-symbols-outlined text-sm">add_circle</span>
+<span>新增劇集</span>
+</a>
+</div>
+</div>
+<!-- Asymmetric 2-Column Grid -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+<!-- Project Card 1 (Wider 7 cols) -->
+<article class="lg:col-span-7 group border border-black/15 dark:border-white/15 rounded-lg overflow-hidden bg-black/[0.01] dark:bg-white/[0.01] hover:border-primary/60 transition-colors duration-150">
+<div class="aspect-video relative overflow-hidden border-b border-black/10 dark:border-white/10">
+<img class="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300" data-alt="A clean 2D vector technical architecture diagram illustrating Transformer KV Cache and PagedAttention memory blocks on a deep graphite dark background (#211211). Crisp 1px white grid lines, minimalist Swiss International Typographic Style layout, with vibrant coral red (#e8453c) highlights showing active memory allocation paths and geometric nodes. Flat editorial aesthetic, zero heavy shadows, sharp vector precision." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBF2fPJdcUSIl-PDBPQtwLc0CnzXPAc4taWv_pnouMZy3Hm4xYPDH3tfBMHkdmgnD0WFdHEdU9XHUO8kYd2gZb-pjYsIo6ry03Tu324NCNZP8jfPIq-u1VNizf4t2oXyjnaIIHmP9dXss7IzSYR6yceMhpEbNDppwMistiPM08yinTB8b0qQ6EbAMjnLuQGMgDVppq0XKR_9rE9cpwQefCWGo3C-FlyO470miou2wD4NB-gyOrLnxozsag6PAeYFA"/>
+<div class="absolute top-3 left-3 px-2 py-0.5 bg-background-dark/90 text-white text-[10px] font-mono uppercase tracking-wider border border-white/15 rounded-sm">
+              1080p 60fps
+            </div>
+<div class="absolute inset-0 bg-background-dark/60 opacity-0 group-hover:opacity-100 transition-opacity duration-150 flex items-center justify-center">
+<span class="px-4 py-2 bg-primary text-white text-xs font-bold tracking-wide rounded flex items-center gap-1.5">
+<span class="material-symbols-outlined text-sm">open_in_new</span>
+                開啟剪輯室
+              </span>
+</div>
+</div>
+<div class="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+<div>
+<h3 class="text-base sm:text-lg font-bold tracking-tight mb-1">
+                EP.04 — Transformer KV Cache 記憶體最佳化原理解析
+              </h3>
+<p class="text-xs font-mono text-background-dark/60 dark:text-background-light/60">
+                03:42 · 14 Beats · 1080p 60fps
+              </p>
+</div>
+<span class="text-xs font-semibold text-primary group-hover:underline">開啟剪輯室 →</span>
+</div>
+</article>
+<!-- Project Card 2 (Compact 5 cols) -->
+<article class="lg:col-span-5 group border border-black/15 dark:border-white/15 rounded-lg overflow-hidden bg-black/[0.01] dark:bg-white/[0.01] hover:border-primary/60 transition-colors duration-150 flex flex-col justify-between">
+<div class="aspect-video relative overflow-hidden border-b border-black/10 dark:border-white/10">
+<img class="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300" data-alt="A minimalist 2D vector system diagram of Anthropic MCP three-layer communication architecture on a dark graphite background (#211211). Clean Swiss typographic grid with crisp 1px structural borders, flat editorial surfaces, geometric client-host-server nodes, and vibrant coral red (#e8453c) data flow arrows. High contrast, sharp technical illustration." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBdoygL66PqUpFQ5WJUxP8y_4Y3npPIvYuEPbDyikSXWBzym7vS6tVNHNSkE3pqKXnyQKyqsEKBUNA3fxrfDBNjQ1ZFoRVz8pc7tZZ0DsoUinVZjnvOl3UR77ZtW_vqiSKKt2GIWOCANyOt4KbBWyYxNDADquLe_34Phg2L6k3EPmqlpMcENjbpy-jN3YXyVg2UBsOEJL9_kztsMsNvQYMWA29-iM7FiZ9wNRe0SFBMELb3JgKDzfhhnrBSSohW_A"/>
+<div class="absolute top-3 left-3 px-2 py-0.5 bg-background-dark/90 text-white text-[10px] font-mono uppercase tracking-wider border border-white/15 rounded-sm">
+              1080p 60fps
+            </div>
+<div class="absolute inset-0 bg-background-dark/60 opacity-0 group-hover:opacity-100 transition-opacity duration-150 flex items-center justify-center">
+<span class="px-4 py-2 bg-primary text-white text-xs font-bold tracking-wide rounded flex items-center gap-1.5">
+<span class="material-symbols-outlined text-sm">open_in_new</span>
+                開啟剪輯室
+              </span>
+</div>
+</div>
+<div class="p-5 flex flex-col justify-between flex-1 gap-3">
+<div>
+<h3 class="text-base sm:text-lg font-bold tracking-tight mb-1">
+                EP.03 — Anthropic MCP 三層通訊架構實戰
+              </h3>
+<p class="text-xs font-mono text-background-dark/60 dark:text-background-light/60">
+                04:15 · 18 Beats · 1080p 60fps
+              </p>
+</div>
+<div class="pt-2 border-t border-black/10 dark:border-white/10 flex items-center justify-between">
+<span class="text-[11px] font-mono text-background-dark/50 dark:text-background-light/50">JSON-RPC 2.0</span>
+<span class="text-xs font-semibold text-primary group-hover:underline">開啟剪輯室 →</span>
+</div>
+</div>
+</article>
+</div>
+</section>
+<!-- 4. Audio-First Workflow & 101+1 Visual Blocks (Asymmetric Bento Grid) -->
+<section class="py-16">
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+<!-- Left Wide Block (7 cols) -->
+<div class="lg:col-span-7 border border-black/15 dark:border-white/15 rounded-lg p-6 sm:p-8 flex flex-col justify-between bg-black/[0.01] dark:bg-white/[0.01]">
+<div class="mb-8">
+<p class="text-xs font-mono uppercase tracking-widest text-primary font-bold mb-2">
+              02 / PIPELINE ARCHITECTURE
+            </p>
+<h2 class="text-xl sm:text-2xl font-extrabold tracking-tight">
+              Audio-First 聲音先行製片引擎
+            </h2>
+</div>
+<!-- 3-Step Horizontal Pipeline Diagram -->
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+<div class="border border-black/15 dark:border-white/15 p-4 rounded bg-background-light dark:bg-background-dark">
+<div class="text-xs font-mono text-primary font-bold mb-2">01</div>
+<h3 class="text-sm font-bold mb-1">素材與逐字稿萃取</h3>
+<p class="text-xs text-background-dark/60 dark:text-background-light/60 leading-relaxed">
+                自動解析 Prompt、PDF 論文或 YouTube 字幕，拆解為結構化 Beats。
+              </p>
+</div>
+<div class="border border-black/15 dark:border-white/15 p-4 rounded bg-background-light dark:bg-background-dark">
+<div class="text-xs font-mono text-primary font-bold mb-2">02</div>
+<h3 class="text-sm font-bold mb-1">Edge/Gemini TTS 精準對軌</h3>
+<p class="text-xs text-background-dark/60 dark:text-background-light/60 leading-relaxed">
+                生成自然語音旁白並鎖定毫秒級時間軸，確保畫面與聲音零誤差同步。
+              </p>
+</div>
+<div class="border border-primary/50 p-4 rounded bg-primary/5">
+<div class="text-xs font-mono text-primary font-bold mb-2">03</div>
+<h3 class="text-sm font-bold mb-1">Remotion 1080p 60fps 渲染</h3>
+<p class="text-xs text-background-dark/60 dark:text-background-light/60 leading-relaxed">
+                程式化驅動 2D 向量元件，輸出高幀率、無鋸齒的科技解說影片。
+              </p>
+</div>
+</div>
+</div>
+<!-- Right Compact Block (5 cols) -->
+<div class="lg:col-span-5 border border-black/15 dark:border-white/15 rounded-lg p-6 sm:p-8 flex flex-col justify-between bg-black/[0.01] dark:bg-white/[0.01]">
+<div class="mb-6">
+<p class="text-xs font-mono uppercase tracking-widest text-primary font-bold mb-2">
+              03 / VISUAL BLOCKS
+            </p>
+<h2 class="text-xl sm:text-2xl font-extrabold tracking-tight">
+              101+1 種不重複 2D 視覺積木
+            </h2>
+</div>
+<div class="grid grid-cols-2 gap-3">
+<div class="border border-black/15 dark:border-white/15 p-3.5 rounded flex items-center gap-2.5 hover:border-primary/60 transition-colors">
+<span class="material-symbols-outlined text-primary text-lg">account_tree</span>
+<span class="text-xs font-bold">架構流程圖</span>
+</div>
+<div class="border border-black/15 dark:border-white/15 p-3.5 rounded flex items-center gap-2.5 hover:border-primary/60 transition-colors">
+<span class="material-symbols-outlined text-primary text-lg">monitoring</span>
+<span class="text-xs font-bold">數據儀表板</span>
+</div>
+<div class="border border-black/15 dark:border-white/15 p-3.5 rounded flex items-center gap-2.5 hover:border-primary/60 transition-colors">
+<span class="material-symbols-outlined text-primary text-lg">terminal</span>
+<span class="text-xs font-bold">終端機與程式碼</span>
+</div>
+<div class="border border-black/15 dark:border-white/15 p-3.5 rounded flex items-center gap-2.5 hover:border-primary/60 transition-colors">
+<span class="material-symbols-outlined text-primary text-lg">chat</span>
+<span class="text-xs font-bold">對話與系統介面</span>
+</div>
+</div>
+</div>
+</div>
+</section>
+</main>
+<!-- 5. Minimal Footer -->
+<footer class="border-t border-black/10 dark:border-white/10 py-8">
+<div class="max-w-7xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs">
+<div class="flex items-center gap-3">
+<span class="font-bold tracking-widest uppercase">TECH EXPLAINER STUDIO</span>
+<span class="px-2 py-0.5 border border-black/15 dark:border-white/15 rounded-sm font-mono text-[10px] text-background-dark/60 dark:text-background-light/60">
+          V2.4 · Audio-First Engine
+        </span>
+</div>
+<a class="flex items-center gap-1.5 text-background-dark/70 dark:text-background-light/70 hover:text-primary dark:hover:text-primary transition-colors font-semibold" href="#studio-preview">
+<span class="material-symbols-outlined text-sm">settings</span>
+<span>AI 引擎設定</span>
+</a>
+</div>
+</footer>
+<script>
+    // Theme toggle
+    const themeToggle = document.getElementById('theme-toggle');
+    themeToggle.addEventListener('click', () => {
+      document.documentElement.classList.toggle('dark');
+    });
+
+    // Interactive timeline scrubber & playhead
+    const timelineTrack = document.getElementById('timeline-track');
+    const playhead = document.getElementById('playhead');
+    const timecode = document.getElementById('canvas-timecode');
+    const playToggle = document.getElementById('play-toggle');
+    const playIcon = document.getElementById('play-icon');
+
+    let isPlaying = false;
+    let progress = 42;
+    let timer = null;
+
+    function updatePlayhead(pct) {
+      progress = Math.max(0, Math.min(100, pct));
+      playhead.style.left = progress + '%';
+      const totalSec = Math.floor((progress / 100) * 222);
+      const mins = String(Math.floor(totalSec / 60)).padStart(2, '0');
+      const secs = String(totalSec % 60).padStart(2, '0');
+      const frames = String(Math.floor((progress * 6) % 60)).padStart(2, '0');
+      timecode.textContent = `${mins}:${secs}:${frames}`;
+    }
+
+    timelineTrack.addEventListener('click', (e) => {
+      const rect = timelineTrack.getBoundingClientRect();
+      const pct = ((e.clientX - rect.left) / rect.width) * 100;
+      updatePlayhead(pct);
+    });
+
+    playToggle.addEventListener('click', () => {
+      isPlaying = !isPlaying;
+      playIcon.textContent = isPlaying ? 'pause' : 'play_arrow';
+      if (isPlaying) {
+        timer = setInterval(() => {
+          updatePlayhead((progress + 0.5) % 100);
+        }, 100);
+      } else {
+        clearInterval(timer);
+      }
+    });
+  </script>
+</body></html>

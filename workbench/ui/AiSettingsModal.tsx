@@ -365,21 +365,33 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
               {cfg.provider === 'antigravity' && (
                 <div
                   style={{
-                    padding: 14,
-                    borderRadius: 11,
-                    background: 'rgba(0,0,0,0.32)',
-                    border: '1px solid var(--border-subtle)',
+                    padding: '12px 14px',
+                    borderRadius: 10,
+                    background: agyConnected ? 'var(--success-soft)' : 'var(--warning-soft)',
+                    border: `1px solid ${agyConnected ? 'rgba(22, 163, 74, 0.32)' : 'rgba(217, 119, 6, 0.32)'}`,
                     fontSize: 13,
-                    color: 'var(--text-secondary)',
-                    lineHeight: 1.6,
+                    color: 'var(--text-primary)',
+                    lineHeight: 1.55,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
                   }}
                 >
-                  <div>
+                  <span
+                    style={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: '50%',
+                      flexShrink: 0,
+                      background: agyConnected ? 'var(--success)' : 'var(--warning)',
+                    }}
+                  />
+                  <span>
                     連線狀態：
-                    <strong style={{ color: agyConnected ? 'var(--success)' : 'var(--warning)', marginLeft: 6 }}>
-                      {agyConnected ? '🟢 已直連本機 Antigravity ConversationService' : '🟡 未偵測到連線（將以本機 Gemini CLI 備援）'}
+                    <strong style={{ color: agyConnected ? 'var(--success)' : 'var(--warning)', marginLeft: 4 }}>
+                      {agyConnected ? '已直連本機 Antigravity ConversationService' : '未偵測到連線（將以本機 Gemini CLI 備援）'}
                     </strong>
-                  </div>
+                  </span>
                 </div>
               )}
 
@@ -388,7 +400,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                   style={{
                     padding: 14,
                     borderRadius: 11,
-                    background: 'rgba(0,0,0,0.32)',
+                    background: 'var(--bg-inset)',
                     border: '1px solid var(--border-subtle)',
                     display: 'flex',
                     flexDirection: 'column',
@@ -479,7 +491,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                   style={{
                     padding: 14,
                     borderRadius: 11,
-                    background: 'rgba(0,0,0,0.32)',
+                    background: 'var(--bg-inset)',
                     border: '1px solid var(--border-subtle)',
                     display: 'flex',
                     flexDirection: 'column',
@@ -543,7 +555,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                   style={{
                     padding: 14,
                     borderRadius: 11,
-                    background: 'rgba(0,0,0,0.32)',
+                    background: 'var(--bg-inset)',
                     border: '1px solid var(--border-subtle)',
                     display: 'flex',
                     flexDirection: 'column',
@@ -659,7 +671,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                   style={{
                     padding: 14,
                     borderRadius: 11,
-                    background: 'rgba(0,0,0,0.32)',
+                    background: 'var(--bg-inset)',
                     border: '1px solid var(--border-subtle)',
                     display: 'flex',
                     flexDirection: 'column',
@@ -734,7 +746,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                   style={{
                     padding: 14,
                     borderRadius: 11,
-                    background: 'rgba(0,0,0,0.32)',
+                    background: 'var(--bg-inset)',
                     border: '1px solid var(--border-subtle)',
                     display: 'flex',
                     flexDirection: 'column',
@@ -830,7 +842,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                 style={{
                   padding: 13,
                   borderRadius: 11,
-                  background: 'rgba(0,0,0,0.26)',
+                  background: 'var(--bg-inset)',
                   border: '1px solid var(--border-subtle)',
                   display: 'flex',
                   flexDirection: 'column',
@@ -896,7 +908,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                 style={{
                   padding: 15,
                   borderRadius: 12,
-                  background: 'rgba(0,0,0,0.28)',
+                  background: 'var(--bg-inset)',
                   border: '1px solid var(--border-subtle)',
                   display: 'flex',
                   flexDirection: 'column',
@@ -943,7 +955,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                 style={{
                   padding: 15,
                   borderRadius: 12,
-                  background: 'rgba(0,0,0,0.28)',
+                  background: 'var(--bg-inset)',
                   border: '1px solid var(--border-subtle)',
                   display: 'flex',
                   flexDirection: 'column',

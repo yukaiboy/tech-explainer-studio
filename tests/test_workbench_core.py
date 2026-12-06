@@ -1,6 +1,6 @@
 """
 Tech Explainer Studio 核心迴歸測試（同時相容 unittest 與 pytest）：
-1. 92 種視覺積木清洗契約與安全／座標邊界
+1. 102 種視覺積木清洗契約與安全／座標邊界
 2. 單集不重複去重器 (deduplicate_script_visuals)
 3. FastAPI 核心路由 (TestClient)
 """

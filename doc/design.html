@@ -240,7 +240,7 @@
       <div class="header-eyebrow">ARCHITECTURE · AUDIO-FIRST PIPELINE</div>
       <h1>Tech Explainer Studio 系統設計與架構</h1>
       <p class="subtitle">
-        以「聲音先行（Audio-First）」為核心原則的 2D 動態圖解影片產線。透過雙軌儲存機制分離「語音時間軸重算」與「純視覺積木編輯」，達成前端零延遲預覽、52 種積木不重複防呆與離線可移植能力。
+        以「聲音先行（Audio-First）」為核心原則的 2D 動態圖解影片產線。透過雙軌儲存機制分離「語音時間軸重算」與「純視覺積木編輯」，達成前端零延遲預覽、102 種積木不重複防呆與離線可移植能力。
       </p>
     </header>
 
@@ -433,7 +433,7 @@
       </div>
     </div>
 
-    <h2 class="section-title">2. 52 種動態視覺積木與防呆機制</h2>
+    <h2 class="section-title">2. 102 種動態視覺積木與防呆機制</h2>
     <div class="cards-2">
       <div class="card">
         <div class="card-header">
@@ -441,7 +441,7 @@
           <span class="card-title">嚴格不重複鐵律與同質替換</span>
         </div>
         <p>
-          系統內建 8 大分類、共 <strong>52 種</strong> <code>visual.type</code> 積木（涵蓋破題、對比、數據圖表、時序演進、程式碼 Diff、心智圖、金字塔、漏斗與裝置外框）。在 AI 生成劇本與 <code>build_audio.py</code> 編譯階段，<code>deduplicate_script_visuals()</code> 會檢查全集 52 幕內是否出現重複積木，並依語意群組自動替換為最接近且尚未使用的積木類型。
+          系統內建 8 大分類、共 <strong>102 種</strong> <code>visual.type</code> 積木（涵蓋破題、對比、數據圖表、時序演進、程式碼 Diff、心智圖、金字塔、漏斗與裝置外框）。在 AI 生成劇本與 <code>build_audio.py</code> 編譯階段，<code>deduplicate_script_visuals()</code> 會檢查全集 100 幕內是否出現重複積木，並依語意群組自動替換為最接近且尚未使用的積木類型。
         </p>
       </div>
 
@@ -495,11 +495,11 @@
       <tbody>
         <tr>
           <td><code>src/types/episode.ts</code></td>
-          <td>定義 52 種 <code>VisualBlockSpec</code> 聯合型別、章節資訊、字幕與時間軸資料結構。</td>
+          <td>定義 102 種 <code>VisualBlockSpec</code> 聯合型別、章節資訊、字幕與時間軸資料結構。</td>
         </tr>
         <tr>
           <td><code>src/components/blocks/*.tsx</code></td>
-          <td>52 種程式化 2D 動態圖解元件與 <code>SingleBlockPreview</code> 獨立預覽包裝器。</td>
+          <td>102 種程式化 2D 動態圖解元件與 <code>SingleBlockPreview</code> 獨立預覽包裝器。</td>
         </tr>
         <tr>
           <td><code>scripts/build_audio.py</code></td>

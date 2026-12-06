@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="zh-Hant"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>AI 科技解說製片室 — Broadcast Studio</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&amp;family=Noto+Sans+TC:wght@400;500;600;700&amp;family=Public+Sans:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "primary": "#f59e0b",
+            "background-light": "#f8f7f5",
+            "background-dark": "#221b10",
+          },
+          fontFamily: {
+            "display": ["Public Sans", "Noto Sans TC", "sans-serif"],
+            "mono": ["JetBrains Mono", "monospace"]
+          },
+          borderRadius: {"DEFAULT": "0.5rem", "lg": "1rem", "xl": "1.5rem", "full": "9999px"},
+        },
+      },
+    }
+  </script>
+<style>
+    body {
+      font-family: 'Public Sans', 'Noto Sans TC', sans-serif;
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+    }
+    /* Custom subtle scrollbars for studio panels */
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(245, 158, 11, 0.4);
+    }
+  </style>
+</head>
+<body class="bg-background-dark text-stone-100 h-screen overflow-hidden flex select-none antialiased">
+<!-- Left Slim Navigation Rail (SideNavBar) -->
+<aside class="flex flex-col justify-between items-center h-screen py-4 w-16 shrink-0 bg-stone-950/80 z-20">
+<!-- Top Brand & Primary Nav -->
+<div class="flex flex-col items-center gap-5 w-full">
+<!-- Brand Emblem -->
+<div class="w-10 h-10 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center text-primary shadow-sm" title="AI 科技解說工作室 · Broadcast Studio">
+<span class="material-symbols-outlined text-xl" style="font-variation-settings: 'FILL' 1;">graphic_eq</span>
+</div>
+<!-- Nav Items -->
+<nav class="flex flex-col items-center gap-2 w-full px-2">
+<!-- 劇集列表 (Inactive with badge) -->
+<button class="relative group w-11 h-11 rounded-lg flex items-center justify-center text-stone-400 hover:bg-stone-800/80 hover:text-stone-100 active:scale-95 transition-all duration-150" title="劇集列表" type="button">
+<span class="material-symbols-outlined text-[22px]">video_library</span>
+<span class="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-primary text-stone-950 text-[10px] font-mono font-bold flex items-center justify-center leading-none">3</span>
+</button>
+<!-- 新增專案 (Active) -->
+<button class="relative group w-11 h-11 rounded-lg flex items-center justify-center bg-primary/15 text-primary font-bold hover:bg-primary/20 active:scale-95 transition-all duration-150" title="新增專案" type="button">
+<span class="material-symbols-outlined text-[22px]" style="font-variation-settings: 'FILL' 1;">add_circle</span>
+<span class="absolute left-0 top-2.5 bottom-2.5 w-0.5 rounded-r bg-primary"></span>
+</button>
+</nav>
+</div>
+<!-- Bottom Utility Icons -->
+<div class="flex flex-col items-center gap-2 w-full px-2">
+<button class="w-11 h-11 rounded-lg flex items-center justify-center text-stone-400 hover:bg-stone-800/80 hover:text-stone-100 active:scale-95 transition-all duration-150" title="設定" type="button">
+<span class="material-symbols-outlined text-[20px]">settings</span>
+</button>
+<button class="w-11 h-11 rounded-lg flex items-center justify-center text-stone-400 hover:bg-stone-800/80 hover:text-stone-100 active:scale-95 transition-all duration-150" title="說明" type="button">
+<span class="material-symbols-outlined text-[20px]">help</span>
+</button>
+</div>
+</aside>
+<!-- Main Studio Shell -->
+<div class="flex-1 flex flex-col min-w-0 h-screen overflow-hidden bg-background-dark">
+<!-- Top Studio Header (TopNavBar) -->
+<header class="flex justify-between items-center w-full h-14 px-6 bg-stone-950/40 shrink-0">
+<div class="flex items-center gap-4 min-w-0">
+<span class="text-base font-display font-bold tracking-tight text-stone-100 whitespace-nowrap">AI 科技解說製片室</span>
+<span class="h-4 w-px bg-white/10 hidden sm:inline-block"></span>
+<div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-primary/10 border border-primary/25 text-primary text-xs font-medium whitespace-nowrap">
+<span class="w-1.5 h-1.5 rounded-full bg-primary animate-pulse"></span>
+<span>Audio-First · 101+1 種 2D 動態圖解製片台</span>
+</div>
+</div>
+<div class="flex items-center gap-3 text-xs text-stone-400">
+<span class="hidden lg:inline">支援直接貼上截圖或架構圖</span>
+<kbd class="px-2 py-0.5 rounded bg-stone-800/90 border border-white/10 font-mono text-[11px] text-stone-200 shadow-inner">Ctrl+V</kbd>
+</div>
+</header>
+<!-- Studio Sub-header Headline Bar -->
+<div class="px-6 pt-3 pb-2.5 flex items-baseline justify-between shrink-0">
+<div class="flex items-baseline gap-3">
+<h1 class="text-xl font-display font-bold tracking-tight text-stone-50">今天想拆解什麼硬核主題？</h1>
+<p class="text-xs text-stone-400 hidden md:inline">輸入核心概念或匯入技術文件，系統將自動編排分鏡、動態圖解與旁白語音</p>
+</div>
+<div class="font-mono text-[11px] text-stone-500 uppercase tracking-wider hidden sm:block">
+        STUDIO WORKBENCH · V2.4
+      </div>
+</div>
+<!-- Primary Two-Column Studio Workspace -->
+<main class="flex-1 min-h-0 px-6 pb-5 flex gap-5 overflow-hidden">
+<!-- Left Creative Canvas (60% width) -->
+<section class="w-[60%] flex flex-col min-h-0 gap-3.5">
+<!-- Unified Prompt & Source Dock -->
+<div class="flex-1 min-h-0 flex flex-col rounded-xl bg-stone-900/70 border border-white/10 shadow-xl overflow-hidden">
+<!-- Textarea Area -->
+<div class="flex-1 min-h-0 p-5 flex flex-col">
+<div class="flex items-center justify-between mb-2.5">
+<span class="font-mono text-[11px] uppercase tracking-wider text-stone-400 flex items-center gap-1.5">
+<span class="material-symbols-outlined text-sm text-primary">edit_note</span>
+                TOPIC PROMPT — 主題與結構提示詞
+              </span>
+<span class="font-mono text-[11px] text-stone-500">支援 Markdown / 條列重點</span>
+</div>
+<textarea class="flex-1 w-full resize-none bg-transparent border-0 p-0 text-sm leading-relaxed text-stone-100 placeholder:text-stone-500 focus:ring-0 focus:outline-none" id="topic-prompt" placeholder="描述你想講解的主題、切入痛點或結構重點...
+
+例如：拆解 Anthropic 最新 MCP (Model Context Protocol) 架構，從傳統 Function Calling 的痛點切入，對比 Client-Host-Server 三層通訊流程，最後示範如何用 20 行程式碼掛載本地資料庫。"></textarea>
+</div>
+<!-- Integrated Bottom Attachment Toolbar & Source Cards -->
+<div class="bg-stone-950/60 border-t border-white/10 px-5 py-3.5 flex flex-col gap-3 shrink-0">
+<!-- Action Buttons -->
+<div class="flex items-center justify-between gap-2">
+<div class="flex items-center gap-2 flex-wrap">
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-800/80 hover:bg-stone-800 border border-white/10 text-xs font-medium text-stone-200 transition-colors active:scale-95" type="button">
+<span class="material-symbols-outlined text-base text-primary">link</span>
+<span>網址 / YouTube</span>
+</button>
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-800/80 hover:bg-stone-800 border border-white/10 text-xs font-medium text-stone-200 transition-colors active:scale-95" type="button">
+<span class="material-symbols-outlined text-base text-primary">description</span>
+<span>貼上長文 / 逐字稿</span>
+</button>
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-800/80 hover:bg-stone-800 border border-white/10 text-xs font-medium text-stone-200 transition-colors active:scale-95" type="button">
+<span class="material-symbols-outlined text-base text-primary">upload_file</span>
+<span>上傳文件 / 圖片</span>
+</button>
+</div>
+<span class="font-mono text-[11px] text-stone-500 shrink-0">已掛載 3 個參考來源</span>
+</div>
+<!-- Compact Grid of Attached Source Cards -->
+<div class="grid grid-cols-3 gap-2.5">
+<!-- Source Card 1 -->
+<div class="group flex items-center gap-2.5 p-2.5 rounded-lg bg-stone-900/90 border border-white/10 hover:border-primary/40 transition-colors">
+<div class="w-8 h-8 rounded bg-primary/15 text-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-lg">picture_as_pdf</span>
+</div>
+<div class="min-w-0 flex-1">
+<p class="text-xs font-medium text-stone-200 truncate">MCP_Architecture_Spec.pdf</p>
+<div class="flex items-center gap-1.5 mt-0.5">
+<span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+<span class="font-mono text-[10px] text-stone-400">已解析 · 14 頁</span>
+</div>
+</div>
+</div>
+<!-- Source Card 2 -->
+<div class="group flex items-center gap-2.5 p-2.5 rounded-lg bg-stone-900/90 border border-white/10 hover:border-primary/40 transition-colors">
+<div class="w-8 h-8 rounded bg-stone-800 text-stone-300 flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-lg">smart_display</span>
+</div>
+<div class="min-w-0 flex-1">
+<p class="text-xs font-medium text-stone-200 truncate">Anthropic Keynote 逐字稿</p>
+<div class="flex items-center gap-1.5 mt-0.5">
+<span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+<span class="font-mono text-[10px] text-stone-400">YouTube · 18:42</span>
+</div>
+</div>
+</div>
+<!-- Source Card 3 -->
+<div class="group flex items-center gap-2.5 p-2.5 rounded-lg bg-stone-900/90 border border-white/10 hover:border-primary/40 transition-colors">
+<div class="w-8 h-8 rounded bg-stone-800 text-stone-300 flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-lg">image</span>
+</div>
+<div class="min-w-0 flex-1">
+<p class="text-xs font-medium text-stone-200 truncate">系統時序圖_截圖.png</p>
+<div class="flex items-center gap-1.5 mt-0.5">
+<span class="w-1.5 h-1.5 rounded-full bg-primary"></span>
+<span class="font-mono text-[10px] text-stone-400">Vision 就緒</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Bottom Launch Action Bar -->
+<div class="shrink-0 flex items-center justify-between px-5 py-3.5 rounded-xl bg-stone-900/80 border border-white/10">
+<!-- Tactile Toggle Switch -->
+<label class="flex items-center gap-3 cursor-pointer group">
+<div class="relative inline-flex items-center">
+<input checked="" class="sr-only peer" id="auto-mp4-toggle" type="checkbox"/>
+<div class="w-10 h-5 bg-stone-700 peer-focus:outline-none rounded-full peer peer-checked:bg-primary transition-colors"></div>
+<div class="absolute left-0.5 top-0.5 w-4 h-4 bg-stone-100 rounded-full transition-transform peer-checked:translate-x-5 shadow-sm"></div>
+</div>
+<div class="flex flex-col">
+<span class="text-xs font-semibold text-stone-100 group-hover:text-primary transition-colors">全自動一條龍直出 MP4</span>
+<span class="text-[11px] text-stone-400">跳過分鏡微調，直接合成 1080p 60fps 動態解說成片</span>
+</div>
+</label>
+<!-- Prominent Amber Primary CTA -->
+<button class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-primary hover:bg-primary/90 text-stone-950 font-display font-bold text-sm shadow-lg shadow-primary/20 active:scale-[0.98] transition-all" type="button">
+<span class="material-symbols-outlined text-lg" style="font-variation-settings: 'FILL' 1;">rocket_launch</span>
+<span>生成分鏡劇本＋語音預覽</span>
+</button>
+</div>
+</section>
+<!-- Right Production Specs Inspector (40% width) -->
+<aside class="w-[40%] flex flex-col min-h-0 rounded-xl bg-stone-900/70 border border-white/10 overflow-y-auto divide-y divide-white/10">
+<!-- Section 1: VISUAL LAYOUT -->
+<div class="p-4 flex flex-col gap-2.5">
+<div class="flex items-center justify-between">
+<span class="font-mono text-[11px] uppercase tracking-wider text-stone-400">VISUAL LAYOUT — 視覺積木傾向</span>
+<span class="font-mono text-[10px] text-primary">101+1 圖解庫</span>
+</div>
+<div class="grid grid-cols-2 gap-2" data-segment-group="visual-layout">
+<button class="segment-btn flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-medium transition-all bg-primary/15 border-primary text-primary" data-active="true" type="button">
+<span class="material-symbols-outlined text-base">auto_awesome_mosaic</span>
+<span class="truncate">全自動豐富混搭</span>
+</button>
+<button class="segment-btn flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-medium transition-all bg-stone-950/50 border-white/10 text-stone-300 hover:bg-stone-800/70" data-active="false" type="button">
+<span class="material-symbols-outlined text-base">monitoring</span>
+<span class="truncate">偏重數據與看板</span>
+</button>
+<button class="segment-btn flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-medium transition-all bg-stone-950/50 border-white/10 text-stone-300 hover:bg-stone-800/70" data-active="false" type="button">
+<span class="material-symbols-outlined text-base">terminal</span>
+<span class="truncate">偏重系統與程式碼</span>
+</button>
+<button class="segment-btn flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-medium transition-all bg-stone-950/50 border-white/10 text-stone-300 hover:bg-stone-800/70" data-active="false" type="button">
+<span class="material-symbols-outlined text-base">forum</span>
+<span class="truncate">偏重對話與介面</span>
+</button>
+</div>
+</div>
+<!-- Section 2: TONE & MODEL -->
+<div class="p-4 flex flex-col gap-3">
+<span class="font-mono text-[11px] uppercase tracking-wider text-stone-400">TONE &amp; MODEL — 講解口吻與推理模型</span>
+<!-- 3-segment control -->
+<div class="grid grid-cols-3 gap-1.5 p-1 rounded-lg bg-stone-950/70 border border-white/10" data-segment-group="tone">
+<button class="segment-pill py-1.5 rounded-md text-xs font-medium text-stone-400 hover:text-stone-200 transition-all" data-active="false" type="button">通俗科普</button>
+<button class="segment-pill py-1.5 rounded-md text-xs font-semibold bg-primary text-stone-950 shadow-sm transition-all" data-active="true" type="button">硬核架構</button>
+<button class="segment-pill py-1.5 rounded-md text-xs font-medium text-stone-400 hover:text-stone-200 transition-all" data-active="false" type="button">實戰教學</button>
+</div>
+<!-- 2-segment AI model selector -->
+<div class="grid grid-cols-2 gap-2" data-segment-group="model">
+<button class="segment-btn flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg border text-xs font-medium bg-stone-950/50 border-white/10 text-stone-300 hover:bg-stone-800/70 transition-all" data-active="false" type="button">
+<span class="material-symbols-outlined text-sm">bolt</span>
+<span>Flash 極速生成</span>
+</button>
+<button class="segment-btn flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg border text-xs font-medium bg-primary/15 border-primary text-primary transition-all" data-active="true" type="button">
+<span class="material-symbols-outlined text-sm">psychology</span>
+<span>Pro 深度推理</span>
+</button>
+</div>
+</div>
+<!-- Section 3: SCRIPT & LENGTH -->
+<div class="p-4 flex flex-col gap-3">
+<span class="font-mono text-[11px] uppercase tracking-wider text-stone-400">SCRIPT &amp; LENGTH — 腳本模式與目標片長</span>
+<!-- 2-segment script mode -->
+<div class="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-stone-950/70 border border-white/10" data-segment-group="script-mode">
+<button class="segment-pill py-1.5 rounded-md text-xs font-semibold bg-primary text-stone-950 shadow-sm transition-all" data-active="true" type="button">AI 統整改寫解說</button>
+<button class="segment-pill py-1.5 rounded-md text-xs font-medium text-stone-400 hover:text-stone-200 transition-all" data-active="false" type="button">忠於原逐字稿</button>
+</div>
+<!-- Compact 3x2 duration selector grid -->
+<div class="grid grid-cols-3 gap-1.5" data-segment-group="duration">
+<button class="segment-btn py-1.5 rounded-lg border text-xs font-mono bg-stone-950/50 border-white/10 text-stone-300 hover:bg-stone-800/70 transition-all" data-active="false" type="button">自動</button>
+<button class="segment-btn py-1.5 rounded-lg border text-xs font-mono bg-stone-950/50 border-white/10 text-stone-300 hover:bg-stone-800/70 transition-all" data-active="false" type="button">1~2m</button>
+<button class="segment-btn py-1.5 rounded-lg border text-xs font-mono bg-primary/15 border-primary text-primary font-semibold transition-all" data-active="true" type="button">3~4m</button>
+<button class="segment-btn py-1.5 rounded-lg border text-xs font-mono bg-stone-950/50 border-white/10 text-stone-300 hover:bg-stone-800/70 transition-all" data-active="false" type="button">5~6m</button>
+<button class="segment-btn py-1.5 rounded-lg border text-xs font-mono bg-stone-950/50 border-white/10 text-stone-300 hover:bg-stone-800/70 transition-all" data-active="false" type="button">8~10m</button>
+<button class="segment-btn py-1.5 rounded-lg border text-xs font-mono bg-stone-950/50 border-white/10 text-stone-300 hover:bg-stone-800/70 transition-all" data-active="false" type="button">自訂</button>
+</div>
+</div>
+<!-- Section 4: THEME & VOICE -->
+<div class="p-4 flex flex-col gap-3">
+<span class="font-mono text-[11px] uppercase tracking-wider text-stone-400">THEME &amp; VOICE — 主題色系與旁白配音</span>
+<!-- 4x2 compact theme swatch grid -->
+<div class="grid grid-cols-4 gap-1.5" data-segment-group="theme-swatch">
+<button class="segment-btn flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] font-medium bg-primary/15 border-primary text-primary transition-all" data-active="true" type="button">
+<span class="w-2.5 h-2.5 rounded-full bg-stone-800 border border-stone-500 shrink-0"></span>
+<span class="truncate">群創深色</span>
+</button>
+<button class="segment-btn flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] font-medium bg-stone-950/50 border-white/10 text-stone-300 hover:bg-stone-800/70 transition-all" data-active="false" type="button">
+<span class="w-2.5 h-2.5 rounded-full bg-stone-200 shrink-0"></span>
+<span class="truncate">群創淺色</span>
+</button>
+<button class="segment-btn flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] font-medium bg-stone-950/50 border-white/10 text-stone-300 hover:bg-stone-800/70 transition-all" data-active="false" type="button">
+<span class="w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0"></span>
+<span class="truncate">暖橘</span>
+</button>
+<button class="segment-btn flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] font-medium bg-stone-950/50 border-white/10 text-stone-300 hover:bg-stone-800/70 transition-all" data-active="false" type="button">
+<span class="w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0"></span>
+<span class="truncate">電光藍</span>
+</button>
+<button class="segment-btn flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] font-medium bg-stone-950/50 border-white/10 text-stone-300 hover:bg-stone-800/70 transition-all" data-active="false" type="button">
+<span class="w-2.5 h-2.5 rounded-full bg-lime-500 shrink-0"></span>
+<span class="truncate">駭客綠</span>
+</button>
+<button class="segment-btn flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] font-medium bg-stone-950/50 border-white/10 text-stone-300 hover:bg-stone-800/70 transition-all" data-active="false" type="button">
+<span class="w-2.5 h-2.5 rounded-full bg-violet-500 shrink-0"></span>
+<span class="truncate">紫羅蘭</span>
+</button>
+<button class="segment-btn flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] font-medium bg-stone-950/50 border-white/10 text-stone-300 hover:bg-stone-800/70 transition-all" data-active="false" type="button">
+<span class="w-2.5 h-2.5 rounded-full bg-white border border-stone-500 shrink-0"></span>
+<span class="truncate">極簡黑白</span>
+</button>
+<button class="segment-btn flex items-center gap-1.5 px-2 py-1.5 rounded-lg border text-[11px] font-medium bg-stone-950/50 border-white/10 text-stone-300 hover:bg-stone-800/70 transition-all" data-active="false" type="button">
+<span class="w-2.5 h-2.5 rounded-full bg-fuchsia-500 shrink-0"></span>
+<span class="truncate">霓虹洋紅</span>
+</button>
+</div>
+<!-- Voice selector dropdown + compact speech rate input -->
+<div class="flex items-center gap-2 pt-0.5">
+<div class="relative flex-1">
+<select class="w-full appearance-none rounded-lg bg-stone-950/80 border border-white/10 pl-3 pr-8 py-2 text-xs font-medium text-stone-200 focus:border-primary focus:ring-0">
+<option selected="">語音：曉臻（沉穩清晰）</option>
+<option>語音：雲哲（硬核科技男聲）</option>
+<option>語音：語涵（輕快科普女聲）</option>
+</select>
+<span class="material-symbols-outlined text-base text-stone-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none">expand_more</span>
+</div>
+<div class="w-28 shrink-0">
+<input class="w-full rounded-lg bg-stone-950/80 border border-white/10 px-2.5 py-2 text-xs font-mono text-center text-primary focus:border-primary focus:ring-0" type="text" value="語速 +10%"/>
+</div>
+</div>
+</div>
+</aside>
+</main>
+</div>
+<script>
+    // Lightweight interactive segmented controls for the studio inspector
+    document.querySelectorAll('[data-segment-group]').forEach(group => {
+      const buttons = group.querySelectorAll('button');
+      buttons.forEach(btn => {
+        btn.addEventListener('click', () => {
+          const isPill = btn.classList.contains('segment-pill');
+          buttons.forEach(b => {
+            b.dataset.active = 'false';
+            if (isPill) {
+              b.className = 'segment-pill py-1.5 rounded-md text-xs font-medium text-stone-400 hover:text-stone-200 transition-all';
+            } else {
+              b.classList.remove('bg-primary/15', 'border-primary', 'text-primary', 'font-semibold');
+              b.classList.add('bg-stone-950/50', 'border-white/10', 'text-stone-300');
+            }
+          });
+          btn.dataset.active = 'true';
+          if (isPill) {
+            btn.className = 'segment-pill py-1.5 rounded-md text-xs font-semibold bg-primary text-stone-950 shadow-sm transition-all';
+          } else {
+            btn.classList.remove('bg-stone-950/50', 'border-white/10', 'text-stone-300');
+            btn.classList.add('bg-primary/15', 'border-primary', 'text-primary');
+          }
+        });
+      });
+    });
+  </script>
+</body></html>

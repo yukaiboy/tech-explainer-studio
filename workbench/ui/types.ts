@@ -96,6 +96,14 @@ export interface EpisodeSummaryItem {
   activeRenders: RenderTask[];
 }
 
+export interface GenerationProgress {
+  hasBrief: boolean;
+  hasScript: boolean;
+  hasTimeline: boolean;
+  totalBeats: number;
+  audioCount: number;
+}
+
 export interface EpisodeDetailResponse {
   episodeId: string;
   compositionId: string;
@@ -106,6 +114,7 @@ export interface EpisodeDetailResponse {
   outputs: EpisodeOutputs;
   job?: JobRecord | null;
   briefMarkdown: string;
+  generationProgress?: GenerationProgress;
   renders: RenderTask[];
 }
 

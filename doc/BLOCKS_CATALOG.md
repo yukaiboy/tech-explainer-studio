@@ -23,13 +23,13 @@
 | `image` | 🖼️ 圖影解說 | **7** | 將實際截圖、錄影短片或情境底圖放上舞台，搭配聚光燈放大、游標點擊、圖文並列或節目名牌解析。 |
 | `typography` | ✍️ 文字動態 | **8** | 專注於「純文字動態排印（Kinetic Typography）」，不依賴複雜圖表，以字體節奏、打字機、故障風、跑馬燈、翻牌與關鍵字氣泡製造強烈焦點。 |
 | `custom` | 🎨 自由繪圖 | **1** | 自由創作逃生門：當 101 個標準積木仍無法表達特殊構圖時，可直接撰寫分層 SVG 與動態參數。 |
-| **合計** | **全專案視覺積木** | **92** | **91 個標準積木 ＋ 1 個 `custom-svg` 自由繪圖積木** |
+| **合計** | **全專案視覺積木** | **102** | **101 個標準積木 ＋ 1 個 `custom-svg` 自由繪圖積木** |
 
 ---
 
 ## 二、各分類積木完整清單
 
-### 1. 🌟 開場破題（`intro`，共 9 個）
+### 1. 🌟 開場破題（`intro`，共 10 個）
 
 > 用於影片開場前 5 秒搶抓注意力（Hook）、大章節過場聚光燈，或全片綱要定調。
 
@@ -45,7 +45,7 @@
 | 8 | `kinetic-word-stack` | **動態關鍵字快閃堆疊** | 痛點短詞依序堆疊退灰，最後以主題亮色放大定格核心主張，節奏明快 | `words`: `string[]`<br>`punchline`: `string`<br>`subheadline?`: `string` | [`KineticWordStackScene`](../src/components/blocks/IntroHookBlocks.tsx) (`IntroHookBlocks.tsx`) |
 | 9 | `bento-teaser-hook` | **多格縮圖預告開場** | 不對稱 Bento 預覽格依序點亮，適合大型功能總覽與多章節完整教學 | `headline`: `string`<br>`badge?`: `string`<br>`teasers`: `BentoTeaserItem[]` | [`BentoTeaserHookScene`](../src/components/blocks/IntroHookBlocks.tsx) (`IntroHookBlocks.tsx`) |
 
-### 2. ⚖️ 對比決策（`compare`，共 11 個）
+### 2. ⚖️ 對比決策（`compare`，共 12 個）
 
 > 用於呈現「舊做法 vs 新方案」、「優缺點權衡」、「多維度矩陣評比」與「技術選型取捨」。
 
@@ -82,7 +82,7 @@
 | 11 | `retry-backoff-loop` | **指數退避重試迴圈** | 等待時間呈指數階梯拉長的重試柱狀圖，適合講解網路韌性與雪崩防護 | `heading`: `string`<br>`policyBadge?`: `string`<br>`attempts`: `RetryAttemptItem[]` | [`RetryBackoffLoopScene`](../src/components/blocks/FlowStateExtraBlocks.tsx) (`FlowStateExtraBlocks.tsx`) |
 | 12 | `event-bus-stream` | **發布／訂閱事件匯流排** | 左側發布者 ➔ 中央動態流動封包匯流排 ➔ 右側多訂閱者解耦架構 | `heading`: `string`<br>`publishers`: `string[]`<br>`busTopic`: `string`<br>`subscribers`: `string[]`<br>`eventPayload?`: `string` | [`EventBusStreamScene`](../src/components/blocks/FlowStateExtraBlocks.tsx) (`FlowStateExtraBlocks.tsx`) |
 
-### 4. 📊 數據趨勢（`data`，共 12 個）
+### 4. 📊 數據趨勢（`data`，共 15 個）
 
 > 用於視覺化「效能實測數據」、「趨勢走勢」、「佔比結構」、「長尾延遲」與「熱力分布」。
 
@@ -121,7 +121,7 @@
 | 12 | `memory-heap-layout` | **記憶體／快取分層圖** | 由快到慢展示 L1/L2、RAM、Redis、SSD 等容量與速度分層對比 | `heading`: `string`<br>`tiers`: `MemoryTierItem[]` | [`MemoryHeapLayoutScene`](../src/components/blocks/TechInfraExtraBlocks.tsx) (`TechInfraExtraBlocks.tsx`) |
 | 13 | `docker-compose-stack` | **容器微服務拓撲卡** | 虛線容器網路框內並列展示各微服務映像、連接埠與依賴關係 | `heading`: `string`<br>`networkLabel?`: `string`<br>`services`: `DockerServiceItem[]` | [`DockerComposeStackScene`](../src/components/blocks/TechInfraExtraBlocks.tsx) (`TechInfraExtraBlocks.tsx`) |
 
-### 6. 💡 重點踩坑（`callout`，共 8 個）
+### 6. 💡 重點踩坑（`callout`，共 9 個）
 
 > 用於「重點條列總結」、「常見迷思糾偏」、「踩坑警告與正解」、「FAQ 問答」與「術語詞典」。
 

@@ -2,6 +2,22 @@
 
 本檔案記錄各版本的重要變更。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號遵循[語意化版本](https://semver.org/lang/zh-TW/)。
 
+## [1.1.2] - 2026-12-06
+
+### 新增與視覺設計更新
+
+- **全新工作台首頁與雙主題焦糖橘配色**（[LandingPage.tsx](workbench/ui/components/LandingPage.tsx)、[HeroStudioPreview.tsx](workbench/ui/components/HeroStudioPreview.tsx)、[styles.css](workbench/ui/styles.css)）：
+  - 新增工作台 Landing Page 與即時互動製片預覽卡（展示劇本、動態圖解與語音時間軸同步結構）。
+  - 全面調整深色與淺色主題主色系為**焦糖沉穩橘**（`#ea580c` / `#fb923c` / `#c2410c`），與錯誤提示（`--danger` 紅）明確區隔，消除誤判警告感。
+- **劇本與語音生成即時進度條**（[app.py](workbench/server/app.py)、[EpisodeWorkspace.tsx](workbench/ui/EpisodeWorkspace.tsx)、[types.ts](workbench/ui/types.ts)）：
+  - 後端 `GET /api/episodes/{episode_id}` 新增 `generationProgress` 欄位，即時偵測 `BRIEF.md`、`-script.json`、已合成語音幕數與 `-timeline.json`，並為 JSON 讀取加上寫入中容錯。
+  - 前端等待畫面新增混合式階段進度條、百分比與已耗時計時器（支援頁面重整接續計時，失敗時切換紅色並凍結當下進度）。
+
+### 修正與同步
+
+- **全專案 101+1（共 102 種）積木數量一致化**：
+  - 同步更新前端 UI（[QuickComposer.tsx](workbench/ui/QuickComposer.tsx)、[LandingPage.tsx](workbench/ui/components/LandingPage.tsx)、[EpisodeWorkspace.tsx](workbench/ui/EpisodeWorkspace.tsx)、[visualCatalog.ts](workbench/ui/visualCatalog.ts)）、後端 Prompt 與註解（[app.py](workbench/server/app.py)、[llm_runner.py](workbench/server/llm_runner.py)、[visual_registry.py](workbench/server/visual_registry.py)、[visual_sanitizer.py](workbench/server/visual_sanitizer.py)）以及全套文件（[README.md](README.md)、[BLOCKS_CATALOG.md](doc/BLOCKS_CATALOG.md)、[PROJECT_OVERVIEW.md](doc/PROJECT_OVERVIEW.md) 等），確保前後端與文件皆完整對齊 101+1 種積木規格。
+
 ## [1.1.1] - 2026-12-06
 
 ### 新增

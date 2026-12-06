@@ -868,7 +868,7 @@ export const VISUAL_CATALOG: VisualCatalogItem[] = [
       rootSub: 'Master Coordinator',
       childrenNodes: [
         { title: '多來源擷取器', sub: 'Ingestor', items: ['網頁與字幕提取', '文件圖片解析'] },
-        { title: '視覺編排引擎', sub: 'Director', items: ['52 種積木選配', '嚴格去重校驗'], highlight: true },
+        { title: '視覺編排引擎', sub: 'Director', items: ['102 種積木選配', '嚴格去重校驗'], highlight: true },
         { title: '語音與渲染器', sub: 'Builder', items: ['離線 TTS 備援', '1080p MP4 輸出'] },
       ],
     },
@@ -916,7 +916,7 @@ export const VISUAL_CATALOG: VisualCatalogItem[] = [
       badge: 'KEY TAKEAWAYS',
       takeaways: [
         { title: '聲音先行鎖定節奏', desc: '先有配音毫秒數，再驅動動畫影格零誤差同步' },
-        { title: '52 種動態積木零重複', desc: '豐富的圖表與架構版型讓長片依然保持新鮮感' },
+        { title: '102 種動態積木零重複', desc: '豐富的圖表與架構版型讓長片依然保持新鮮感' },
         { title: '離線內網隨時可跑', desc: '內建本機模型與系統離線語音雙重備援' },
       ],
     },
@@ -1576,7 +1576,7 @@ export const VISUAL_CATALOG: VisualCatalogItem[] = [
       centerWord: '全自動閉環',
       chips: [
         { text: '音畫零誤差', icon: 'zap', highlight: true },
-        { text: '88 種動態積木', icon: 'layers' },
+        { text: '102 種動態積木', icon: 'layers' },
         { text: '雙階段 AI 編導', icon: 'bot', highlight: true },
         { text: '即時本機預覽', icon: 'laptop' },
         { text: '一鍵輸出 1080p', icon: 'check' },

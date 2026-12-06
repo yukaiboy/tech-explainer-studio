@@ -5,12 +5,14 @@ import {
   Film,
   History,
   Loader2,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
   Plus,
   RotateCcw,
   Settings,
+  Sun,
   Trash2,
   UploadCloud,
   Video,
@@ -23,6 +25,7 @@ import {
   WorkbenchPreferences,
 } from './types';
 import { ComposerDraftPayload, QuickComposer } from './QuickComposer';
+import { LandingPage } from './components/LandingPage';
 import { EpisodeWorkspace } from './EpisodeWorkspace';
 import { AiSettingsModal } from './AiSettingsModal';
 import { ChangelogModal } from './ChangelogModal';
@@ -31,6 +34,19 @@ import { ChangelogModal } from './ChangelogModal';
 declare const __APP_VERSION__: string;
 
 const PREFS_STORAGE_KEY = 'tech_explainer_workbench_prefs_v1';
+const UI_THEME_STORAGE_KEY = 'tech_explainer_ui_theme_v1';
+
+type UiThemeMode = 'dark' | 'light';
+
+function loadInitialUiTheme(): UiThemeMode {
+  try {
+    const raw = localStorage.getItem(UI_THEME_STORAGE_KEY);
+    if (raw === 'light' || raw === 'dark') return raw;
+  } catch {
+    // ignore
+  }
+  return 'dark';
+}
 
 const DEFAULT_PREFS: WorkbenchPreferences = {
   sourceMode: 'rewrite',
@@ -59,7 +75,18 @@ function loadInitialPrefs(): WorkbenchPreferences {
 const BUILTIN_DEMO_IDS = new Set(['demo-agent', 'skill-store', 'slides-rescue']);
 
 export const App: React.FC = () => {
+  const [uiTheme, setUiTheme] = useState<UiThemeMode>(loadInitialUiTheme);
+  const [showLanding, setShowLanding] = useState(true);
   const [prefs, setPrefs] = useState<WorkbenchPreferences>(loadInitialPrefs);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', uiTheme);
+    try {
+      localStorage.setItem(UI_THEME_STORAGE_KEY, uiTheme);
+    } catch {
+      // ignore
+    }
+  }, [uiTheme]);
   const [sources, setSources] = useState<StagedSource[]>([]);
   const [episodes, setEpisodes] = useState<EpisodeSummaryItem[]>([]);
   const [activeEpisodeId, setActiveEpisodeId] = useState<string | null>(null);
@@ -438,9 +465,53 @@ export const App: React.FC = () => {
     setComposerDraft(null);
     await fetchEpisodes();
     if (data.job?.episodeId) {
+      setShowLanding(false);
       setActiveEpisodeId(data.job.episodeId);
     }
   };
+
+  if (showLanding && !activeEpisodeId) {
+    return (
+      <>
+        <LandingPage
+          episodes={episodes}
+          uiTheme={uiTheme}
+          appVersion={appVersion}
+          onToggleUiTheme={setUiTheme}
+          onEnterComposer={(preset) => {
+            if (preset) {
+              handlePrefsChange({ ...prefs, visualStylePreset: preset });
+            }
+            setShowLanding(false);
+          }}
+          onOpenEpisode={(episodeId) => {
+            setShowLanding(false);
+            setActiveEpisodeId(episodeId);
+          }}
+          onOpenSettings={() => setShowAiModal(true)}
+        />
+        <ChangelogModal
+          open={showChangelogModal}
+          currentVersion={appVersion}
+          onClose={() => setShowChangelogModal(false)}
+        />
+        {showAiModal && aiConfig && (
+          <AiSettingsModal
+            initialConfig={aiConfig}
+            agyConnected={agyConnected}
+            onClose={() => setShowAiModal(false)}
+            onSaved={(next) => {
+              setAiConfig(next);
+              if (typeof next.defaultChannelName === 'string') {
+                handlePrefsChange({ ...prefs, channelName: next.defaultChannelName });
+              }
+              fetchEpisodes();
+            }}
+          />
+        )}
+      </>
+    );
+  }
 
   return (
     <div
@@ -472,8 +543,22 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* 左側極簡收合導覽條（48px） */}
+      {/* 左側極簡收合導覽條（56px） */}
       <div className="wb-rail">
+        <button
+          type="button"
+          className="wb-rail-brand"
+          style={{ border: 'none', cursor: 'pointer' }}
+          title="返回產品官網首頁"
+          onClick={() => {
+            setActiveEpisodeId(null);
+            setShowLanding(true);
+            setDrawerOpen(false);
+          }}
+        >
+          TE
+        </button>
+
         <button
           type="button"
           className="wb-rail-btn"
@@ -486,7 +571,7 @@ export const App: React.FC = () => {
 
         <button
           type="button"
-          className="wb-rail-btn"
+          className={`wb-rail-btn ${!activeEpisodeId ? 'active' : ''}`}
           title="新建解說影片"
           onClick={() => {
             setComposerDraft(null);
@@ -514,6 +599,15 @@ export const App: React.FC = () => {
         )}
 
         <div style={{ flex: 1 }} />
+
+        <button
+          type="button"
+          className="wb-rail-btn"
+          title={uiTheme === 'dark' ? '切換為淺色紙感介面' : '切換為深色石墨介面'}
+          onClick={() => setUiTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+        >
+          {uiTheme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+        </button>
 
         <button
           type="button"
@@ -797,6 +891,8 @@ export const App: React.FC = () => {
             sources={sources}
             prefs={prefs}
             aiConfig={aiConfig}
+            uiTheme={uiTheme}
+            onToggleUiTheme={setUiTheme}
             initialDraft={composerDraft}
             onChangePrefs={handlePrefsChange}
             onAddUrl={handleAddUrl}

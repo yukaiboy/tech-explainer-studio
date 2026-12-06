@@ -109,7 +109,7 @@ from workbench.server.models import (
 from workbench.server.routes.renders import api_render_episode, router as renders_router
 from workbench.server.routes.sources import api_clear_sources, router as sources_router
 
-app = FastAPI(title="Tech Explainer Studio Workbench", version="1.1.1")
+app = FastAPI(title="Tech Explainer Studio Workbench", version="1.1.2")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -457,7 +457,7 @@ TONE_DESC = {
 }
 
 VISUAL_STYLE_DESC = {
-    "mixed": "全類別豐富混搭（預設）：從 91+1 種內建積木中均衡挑選對比、數據、流程、結構、程式碼、文字動態與情境積木，嚴格禁止重複！",
+    "mixed": "全類別豐富混搭（預設）：從 101+1 種內建積木中均衡挑選對比、數據、流程、結構、程式碼、文字動態與情境積木，嚴格禁止重複！",
     "data": "偏重數據與看板圖表：優先多採用 `bar-chart`、`stat-counter`、`donut-chart`、`funnel-flow`、`browser-mockup`、`checklist-table` 等量化視覺，且每一幕嚴格不重複！",
     "arch": "偏重系統架構與程式碼：優先多採用 `sequence-diagram`、`code-diff`、`file-tree`、`topology-flow`、`sandbox-diagram`、`system-prompt`、`pyramid-layers`、`mind-map`，且每一幕嚴格不重複！",
     "mockup": "偏重互動情境與步驟教學：優先多採用 `chat-bubbles`、`browser-mockup`、`phone-mockup`、`before-after`、`milestone-timeline`、`step-pipeline`、`faq-cards`，且每一幕嚴格不重複！",
@@ -492,7 +492,7 @@ def _build_brief_and_prompt(
         f"- **目標片長設定**：{_format_duration_desc(body.durationPreset, body.customDurationSec, body.sourceMode)}",
         f"- **受眾與口吻**：{TONE_DESC.get(body.tonePreset, TONE_DESC['popular'])}",
         f"- **視覺積木選用傾向**：{VISUAL_STYLE_DESC.get(body.visualStylePreset, VISUAL_STYLE_DESC['mixed'])}",
-        "- **【嚴格不重複鐵律】**：專案現已內建 91+1 種 `visual.type`，同一支影片在 90 幕以內，**每一幕都必須選用不同的 `visual.type`，每種積木最多只能出現 1 次！**",
+        "- **【嚴格不重複鐵律】**：專案現已內建 101+1 種 `visual.type`，同一支影片在 100 幕以內，**每一幕都必須選用不同的 `visual.type`，每種積木最多只能出現 1 次！**",
         "- **【單行字幕與標點規範】**：每條 `subtitleLines` 請落在自然單行長度（約 18～28 個中文字、中英混排不超過 29 個全形寬度），既不要過長折行到第二行，也不要切出少於 10 字的零碎短句；且 `narration` 與 `subtitleLines` **嚴禁使用分號（`；` 或 `;`）**，請一律改用逗號（`，`）或句號（`。`）。",
         "",
         "## 2. 使用者需求說明",
@@ -1383,14 +1383,21 @@ async def api_get_episode(episode_id: str) -> dict[str, Any]:
     script = None
     timeline = None
     if os.path.exists(script_path):
-        with open(script_path, "r", encoding="utf-8") as sf:
-            script = json.load(sf)
+        try:
+            with open(script_path, "r", encoding="utf-8") as sf:
+                script = json.load(sf)
+        except (json.JSONDecodeError, OSError) as exc:
+            logger.debug("讀取草稿劇本 %s 失敗（可能正在寫入）: %s", script_path, exc)
     if os.path.exists(timeline_path):
-        with open(timeline_path, "r", encoding="utf-8") as tf:
-            timeline = json.load(tf)
+        try:
+            with open(timeline_path, "r", encoding="utf-8") as tf:
+                timeline = json.load(tf)
+        except (json.JSONDecodeError, OSError) as exc:
+            logger.debug("讀取時間軸 %s 失敗（可能正在寫入）: %s", timeline_path, exc)
 
     audio_dir = os.path.join(PUBLIC_DIR, "audio", episode_id)
     custom_beats: dict[str, str] = {}
+    generated_audio_ids: set[str] = set()
     audio_version = 0
     if os.path.isdir(audio_dir):
         for fname in os.listdir(audio_dir):
@@ -1402,12 +1409,26 @@ async def api_get_episode(episode_id: str) -> dict[str, Any]:
             ):
                 bid = os.path.splitext(fname[len("custom_") :])[0]
                 custom_beats[bid] = fname
+            elif fname.endswith(".mp3") or fname.endswith(".wav"):
+                generated_audio_ids.add(os.path.splitext(fname)[0])
 
     brief_md = ""
     brief_path = os.path.join(BRIEFS_DIR, episode_id, "BRIEF.md")
-    if os.path.exists(brief_path):
+    has_brief = os.path.exists(brief_path)
+    if has_brief:
         with open(brief_path, "r", encoding="utf-8") as bf:
             brief_md = bf.read()
+
+    raw_beats = script.get("beats", []) if isinstance(script, dict) else []
+    beat_ids = {
+        str(b.get("id")) for b in raw_beats if isinstance(b, dict) and b.get("id")
+    }
+    total_beats = len(raw_beats)
+    audio_count = (
+        len(generated_audio_ids & beat_ids)
+        if beat_ids
+        else min(len(generated_audio_ids), total_beats)
+    )
 
     return {
         "episodeId": episode_id,
@@ -1419,6 +1440,13 @@ async def api_get_episode(episode_id: str) -> dict[str, Any]:
         "outputs": _inspect_outputs(episode_id),
         "job": job,
         "briefMarkdown": brief_md,
+        "generationProgress": {
+            "hasBrief": has_brief,
+            "hasScript": script is not None,
+            "hasTimeline": timeline is not None,
+            "totalBeats": total_beats,
+            "audioCount": audio_count,
+        },
         "renders": [
             r for r in RENDER_TASKS.values() if r["episodeId"] == episode_id
         ],

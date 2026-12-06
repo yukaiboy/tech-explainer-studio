@@ -1,6 +1,6 @@
 """
 視覺積木單一真實來源（Single Source of Truth）載入器：
-從 src/shared/visual_registry.json 動態組裝 92 種積木的型別清單、分類索引表、
+從 src/shared/visual_registry.json 動態組裝 102 種積木的型別清單、分類索引表、
 語意鄰居表（去重用）與精準 Schema 範例，消除前後端與 Prompt 規格脫節。
 """
 
@@ -41,7 +41,7 @@ BLOCK_BY_TYPE: dict[str, dict[str, Any]] = {b["type"]: b for b in _BLOCKS}
 
 
 def build_visual_index_table() -> str:
-    """動態產生供 Pass 1 選角使用的完整分類索引表（含全部 92 種積木）。"""
+    """動態產生供 Pass 1 選角使用的完整分類索引表（含全部 102 種積木）。"""
     by_cat: dict[str, list[dict[str, Any]]] = {}
     for b in _BLOCKS:
         cat = str(b.get("category") or "未分類")

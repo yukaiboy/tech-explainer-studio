@@ -1,8 +1,8 @@
 """
-多引擎 AI 劇本直連生成器與 92 種視覺積木校驗／去重／單幕重寫引擎：
+多引擎 AI 劇本直連生成器與 102 種視覺積木校驗／去重／單幕重寫引擎：
 1. 支援 4 種引擎：antigravity (CLI 單幕快寫) / local (Ollama & LM Studio) / innolux (gemini) / openai_compat
-2. 完整支援 92 種（91 標準 + custom-svg）2D 動態視覺積木規格校驗與自動容錯補齊
-3. 內建「單集嚴格不重複去重器」(deduplicate_script_visuals)：91 幕內自動將重複積木無損轉為相近未登場積木
+2. 完整支援 102 種（101 標準 + custom-svg）2D 動態視覺積木規格校驗與自動容錯補齊
+3. 內建「單集嚴格不重複去重器」(deduplicate_script_visuals)：101 幕內自動將重複積木無損轉為相近未登場積木
 4. 支援單一分鏡「AI 重寫此幕畫面」(regenerate_single_beat_visual) 與單幕草稿生成
 """
 
@@ -849,7 +849,7 @@ async def generate_single_beat_draft(
     multimodal_paths: list[str] | None = None,
 ) -> dict[str, Any]:
     """根據使用者輸入的一句話或圖片，結合前後幕脈絡生成單一分鏡草稿（含 narration、subtitleLines、highlights、sfx、visual）"""
-    # 依媒體需求、關鍵字與分類均衡挑選候選積木（涵蓋全部 91 種標準積木）
+    # 依媒體需求、關鍵字與分類均衡挑選候選積木（涵蓋全部 101 種標準積木）
     focus_types = select_candidate_types_for_single_beat(
         used_types=used_types,
         has_media=bool(available_media or multimodal_paths),
