@@ -2,6 +2,22 @@
 
 本檔案記錄各版本的重要變更。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號遵循[語意化版本](https://semver.org/lang/zh-TW/)。
 
+## [1.1.3] - 2026-12-06
+
+### 新增與設計系統更新
+
+- **導入 `awesome-design-md` 技能並套用 Apple 淺色主題**（[.agents/skills/awesome-design-md](.agents/skills/awesome-design-md/SKILL.md)、[styles.css](workbench/ui/styles.css)）：
+  - 下載並整合 `VoltAgent/awesome-design-md`（含 130+ 品牌 `DESIGN.md` 規範）至專案技能庫。
+  - 依據 `apple/DESIGN.md` 規範全面重設淺色模式 Token（`#f5f5f7` 畫布、`#ffffff` 卡片、`#1d1d1f` 深曜石文字與 `#0066cc` / `#0071e3` Action Blue 互動色），並透過 `--accent-hover` 與 `--accent-shadow` 變數分離，讓深色模式維持焦糖沉穩橘配色。
+- **重繪首頁雙欄工作台預覽卡並連動深淺主題**（[HeroStudioPreview.tsx](workbench/ui/components/HeroStudioPreview.tsx)、[LandingPage.tsx](workbench/ui/components/LandingPage.tsx)）：
+  - 依真實工作台介面重新打造迷你雙欄剪輯室預覽（左側分鏡卡、轉場、積木標籤與 AI 指令列；右側 16:9 模擬播放器、主題色塊、字幕／角標開關與 MP4 匯出條）。
+  - 預覽舞台主題自動跟隨頂部深／淺色開關連動（深色預設「群創深色」、淺色預設「群創淺色」），亦可點選色塊即時切換預覽。
+
+### 修正
+
+- **移除首頁展示區非必要跳轉連結**（[HeroStudioPreview.tsx](workbench/ui/components/HeroStudioPreview.tsx)、[LandingPage.tsx](workbench/ui/components/LandingPage.tsx)、[styles.css](workbench/ui/styles.css)）：
+  - 取消右側預覽舞台與「101+1 種不重複 2D 視覺積木」分類卡片點擊進入工作台的連結與游標手勢，維持純展示與內部互動體驗。
+
 ## [1.1.2] - 2026-12-06
 
 ### 新增與視覺設計更新

@@ -174,7 +174,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
 
           <div className="wb-hero-visual">
-            <HeroStudioPreview />
+            <HeroStudioPreview uiTheme={uiTheme} />
           </div>
         </section>
 
