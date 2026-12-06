@@ -1,5 +1,6 @@
 import React from 'react';
 import { THEMES, THEME_OPTIONS, ThemeName } from '../../src/theme/tokens';
+import { BGM_TRACK_OPTIONS, BgmTrackId } from '../../src/theme/bgm';
 
 interface PreviewSettingsPanelProps {
   themeName: ThemeName;
@@ -12,8 +13,8 @@ interface PreviewSettingsPanelProps {
   onShowProgressBarChange: (value: boolean) => void;
   enableSfx: boolean;
   onEnableSfxChange: (value: boolean) => void;
-  bgmTrack: 'none' | 'tech-ambient' | 'upbeat-pulse';
-  onBgmTrackChange: (track: 'none' | 'tech-ambient' | 'upbeat-pulse') => void;
+  bgmTrack: BgmTrackId;
+  onBgmTrackChange: (track: BgmTrackId) => void;
   bgmVolume: number;
   onBgmVolumeChange: (vol: number) => void;
   channelName: string;
@@ -144,12 +145,14 @@ export const PreviewSettingsPanel: React.FC<PreviewSettingsPanelProps> = ({
         <select
           className="wb-select"
           value={bgmTrack}
-          onChange={(e) => onBgmTrackChange(e.target.value as 'none' | 'tech-ambient' | 'upbeat-pulse')}
+          onChange={(e) => onBgmTrackChange(e.target.value as BgmTrackId)}
           style={{ padding: '6px 10px', fontSize: 12.5 }}
         >
-          <option value="none">🔇 無背景音樂</option>
-          <option value="tech-ambient">🌊 柔和科技氛圍 (tech-ambient)</option>
-          <option value="upbeat-pulse">⚡ 輕快節奏脈動 (upbeat-pulse)</option>
+          {BGM_TRACK_OPTIONS.map((opt) => (
+            <option key={opt.id} value={opt.id}>
+              {opt.label}
+            </option>
+          ))}
         </select>
       </div>
 

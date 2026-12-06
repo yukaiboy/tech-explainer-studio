@@ -2299,6 +2299,17 @@ async def api_render_episode(
     os.makedirs(active_out, exist_ok=True)
     out_abs = os.path.join(active_out, out_name)
 
+    valid_bgm = {
+        "none",
+        "tech-ambient",
+        "upbeat-pulse",
+        "lofi-chill",
+        "corporate-clean",
+        "cinematic-tension",
+        "synthwave-drive",
+        "minimal-piano",
+        "arcade-chiptune",
+    }
     props = {
         "themeName": body.themeName,
         "channelName": body.channelName,
@@ -2307,7 +2318,7 @@ async def api_render_episode(
         "showProgressBar": (not is_clean) and body.showProgressBar,
         "enableVoiceover": body.enableVoiceover,
         "enableSfx": body.enableSfx,
-        "bgmTrack": body.bgmTrack if body.bgmTrack in ("none", "tech-ambient", "upbeat-pulse") else "none",
+        "bgmTrack": body.bgmTrack if body.bgmTrack in valid_bgm else "none",
         "bgmVolume": max(0.0, min(0.5, float(body.bgmVolume or 0.1))),
     }
 

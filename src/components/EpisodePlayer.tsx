@@ -11,6 +11,7 @@ import {
 } from 'remotion';
 import { z } from 'zod';
 import { THEMES, THEME_NAMES, ThemeName } from '../theme/tokens';
+import { BGM_TRACK_IDS, BgmTrackId } from '../theme/bgm';
 import { ChapterInfo, StageCanvas } from './StageCanvas';
 import { KineticSubtitle, SubtitleCue } from './KineticSubtitle';
 import { VideoProgressBar } from './VideoProgressBar';
@@ -141,7 +142,7 @@ export const episodePropsSchema = z.object({
   showProgressBar: z.boolean().default(true),
   enableVoiceover: z.boolean(),
   enableSfx: z.boolean(),
-  bgmTrack: z.enum(['none', 'tech-ambient', 'upbeat-pulse']).optional().default('none'),
+  bgmTrack: z.enum(BGM_TRACK_IDS as unknown as [BgmTrackId, ...BgmTrackId[]]).optional().default('none'),
   bgmVolume: z.number().min(0).max(0.5).optional().default(0.1),
 });
 

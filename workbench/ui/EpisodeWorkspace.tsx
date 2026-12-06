@@ -34,6 +34,7 @@ import {
   VisualBlockType,
 } from '../../src/types/episode';
 import { ThemeName } from '../../src/theme/tokens';
+import { BgmTrackId } from '../../src/theme/bgm';
 import { PreviewSettingsPanel } from './PreviewSettingsPanel';
 import {
   AiEngineConfig,
@@ -149,7 +150,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   const [showProgressBar, setShowProgressBar] = useState(true);
   const [enableVoiceover, setEnableVoiceover] = useState(true);
   const [enableSfx, setEnableSfx] = useState(true);
-  const [bgmTrack, setBgmTrack] = useState<'none' | 'tech-ambient' | 'upbeat-pulse'>('none');
+  const [bgmTrack, setBgmTrack] = useState<BgmTrackId>('none');
   const [bgmVolume, setBgmVolume] = useState(0.1);
 
   // AI 自然語言修改指令（支援附加參考檔案／截圖）
