@@ -9,6 +9,7 @@ Antigravity 本機 ConversationService 橋接器：
 from __future__ import annotations
 
 import json
+import logging
 import os
 import subprocess
 import time
@@ -16,11 +17,14 @@ from typing import Any
 
 import httpx
 
+logger = logging.getLogger(__name__)
+
 
 class AntigravityBridge:
     def __init__(self, project_root: str) -> None:
         self.project_root = project_root
         self.bridge_file = os.path.join(project_root, "workbench", ".runtime_bridge.json")
+        self._cli_procs: dict[str, subprocess.Popen[str]] = {}
         self._sync_from_env()
 
     def _sync_from_env(self) -> None:
@@ -54,7 +58,8 @@ class AntigravityBridge:
             try:
                 with open(self.bridge_file, "r", encoding="utf-8") as f:
                     file_data = json.load(f)
-            except Exception:
+            except Exception as exc:
+                logger.warning("讀取橋接憑證檔 %s 失敗: %s", self.bridge_file, exc)
                 file_data = {}
 
         return {
@@ -93,8 +98,8 @@ class AntigravityBridge:
                         "projectId": creds.get("projectId", ""),
                         "message": "已直連 Antigravity 本機 ConversationService",
                     }
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("檢查 Antigravity 連線狀態失敗: %s", exc)
 
         return {
             "connected": False,
@@ -146,19 +151,48 @@ class AntigravityBridge:
                 }
 
         # 若使用者完全沒開 Antigravity 單獨執行 Web，自動降級呼叫本機 Gemini CLI 非同步背景執行
+        # 透過 stdin 傳遞 prompt，避免 Windows CreateProcess 命令列 32KB 長度上限
         gemini_cmd = "gemini.cmd" if os.name == "nt" else "gemini"
         proc = subprocess.Popen(
-            [gemini_cmd, "--yolo", "-p", prompt_text],
+            [gemini_cmd, "--yolo"],
             cwd=self.project_root,
+            stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
         )
+        if proc.stdin is not None:
+            try:
+                proc.stdin.write(prompt_text)
+                proc.stdin.close()
+            except Exception as exc:
+                logger.warning("寫入 Gemini CLI stdin 失敗: %s", exc)
+        conv_id = f"cli-pid-{proc.pid}"
+        self._cli_procs[conv_id] = proc
         return {
             "runner": "gemini-cli",
-            "conversationId": f"cli-pid-{proc.pid}",
+            "conversationId": conv_id,
             "pid": proc.pid,
             "runState": "RUN_STATE_RUNNING",
         }
+
+    def get_cli_process_status(self, conversation_id: str) -> dict[str, Any] | None:
+        proc = self._cli_procs.get(conversation_id)
+        if proc is None:
+            return None
+        ret = proc.poll()
+        if ret is None:
+            return {"running": True, "returncode": None}
+        stderr_tail = ""
+        if proc.stderr is not None:
+            try:
+                stderr_tail = (proc.stderr.read() or "").strip()[-400:]
+            except Exception:
+                pass
+        self._cli_procs.pop(conversation_id, None)
+        return {"running": False, "returncode": ret, "stderr": stderr_tail}
 
     async def get_conversation(self, conversation_id: str) -> dict[str, Any] | None:
         if not conversation_id or conversation_id.startswith("cli-pid-"):
@@ -182,6 +216,7 @@ class AntigravityBridge:
                 )
                 if resp.status_code == 200:
                     return resp.json()
-        except Exception:
+        except Exception as exc:
+            logger.debug("查詢 Antigravity 對話 %s 失敗: %s", conversation_id, exc)
             return None
         return None

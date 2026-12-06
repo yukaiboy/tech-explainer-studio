@@ -2,17 +2,52 @@
 
 本檔案記錄各版本的重要變更。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號遵循[語意化版本](https://semver.org/lang/zh-TW/)。
 
-## [未發布]
+## [1.1.0] - 2026-12-06
 
 ### 新增
 
+- **92 → 102 種視覺積木與單一真實來源（Single Source of Truth）**：
+  - 建立 [visual_registry.json](src/shared/visual_registry.json) 與載入器 [visual_registry.py](workbench/server/visual_registry.py)，統一管理 101 種標準積木與 `custom-svg` 逃生門之索引表、語意鄰居表與 Schema 範例。
+  - 參考 `reactvideoeditor/remotion-templates` 補齊 10 個結構缺口積木（[MotionPackBlocks.tsx](src/components/blocks/MotionPackBlocks.tsx)）：`lower-third-card`（名牌卡）、`flip-card-reveal`（3D 翻轉卡）、`marquee-ribbon`（雙向跑馬燈）、`countdown-timer-hook`（倒數破題）、`circular-progress-rings`（進度圓環）、`progress-bar-race`（進度條競賽）、`area-stack-chart`（漸層面積圖）、`animated-checklist`（動態打勾清單）、`bubble-pop-callout`（氣泡彈跳字）與 `split-flap-board`（機械翻牌板）。
+  - 新增一致性驗證腳本 [sync_visual_registry.py](scripts/sync_visual_registry.py)（並於 `package.json` 加入 `npm run verify:registry`），確保 JSON Registry、Python 後端、TypeScript 型別與前端 `visualCatalog.ts` 完全同步。
+- **Schema-driven 視覺積木通用清洗引擎**：
+  - 新增 [visual_sanitizer.py](workbench/server/visual_sanitizer.py)，從統一 Registry 的 `schemaExample` 推導原型骨架與遞迴清洗，取代原本合計近 2,000 行的手寫 `if/elif` 分支，並保留 `custom-svg` XSS 淨化、圖片百分比座標 `[0, 100]` 夾限與圖表索引邊界保護。
+- **核心迴歸測試套件**：
+  - 新增 [test_workbench_core.py](tests/test_workbench_core.py)（相容 `unittest` 與 `pytest`），覆蓋全部 92 種積木容錯清洗契約、`custom-svg` XSS 防護、圖片座標夾限、單集去重器及 FastAPI 核心唯讀路由。
 - **多種主題類型**：主題除了配色，新增背景圖樣（`grid` 網格、`dots` 點陣、`scanline` 掃描線、`plain` 純色）。
   - 新增「紫羅蘭點陣」「極簡黑白」「霓虹洋紅掃描線」三個主題，共六個主題。
   - 主題清單集中在 `src/theme/tokens.ts`，型別、Remotion 參數驗證與工作台選單皆由此派生。
 
+### 效能與架構優化
+
+- **Remotion 播放器逐格渲染加速**：
+  - [EpisodePlayer.tsx](src/components/EpisodePlayer.tsx) 的 `BeatVisualRenderer` 移除每影格觸發 `querySelectorAll('*')` 的全樹 DOM 掃描（預設字級縮放零遍歷，並改用 `MutationObserver` 僅處理動態新增節點），以 `useMemo` 快取章節與字幕清單，並將 900 行 `VisualBlockDispatcher` `switch` 重構為型別安全的元件映射表 `VISUAL_BLOCK_RENDERERS`。
+- **後端領域路由拆分與資源控管**：
+  - 抽離請求模型 [models.py](workbench/server/models.py) 與共用儲存層 [store.py](workbench/server/store.py)，將來源管理與渲染佇列拆分為獨立 FastAPI `APIRouter`（[routes/sources.py](workbench/server/routes/sources.py)、[routes/renders.py](workbench/server/routes/renders.py)）。
+  - 為 `RENDER_TASKS` 加入 `RENDER_SEMAPHORE = asyncio.Semaphore(1)` 避免多 Remotion Chromium 進程並發導致 OOM，並自動清理超過 30 筆的歷史渲染紀錄。
+  - `jobs.json` 與 `sources.json` 讀寫補上 `threading.Lock` 與原子寫入（`.tmp` + `os.replace`），`_refresh_active_jobs` 改為 `asyncio.gather` 並發查詢對話狀態。
+- **LLM 與來源擷取／語音合成管線加速**：
+  - [llm_runner.py](workbench/server/llm_runner.py) 修正 Prompt 僅注入 52 種舊積木與單幕生成硬切 `[:20]` 的問題，抽取共用 `_post_chat_completions` 與走 `stdin` 的 `_run_fast_cli`（避開 Windows 32KB 命令列長度限制），並補齊結構化日誌。
+  - [ingest.py](workbench/server/ingest.py) 將 `BeautifulSoup` / `trafilatura` 解析移至 `asyncio.to_thread` 避免阻塞 event loop，並將 `_extract_html_images` 改為 `asyncio.Semaphore(4)` 並發下載外部圖片。
+  - [build_audio.py](scripts/build_audio.py) 改為共用 `httpx.AsyncClient` 搭配 `asyncio.Semaphore(4)` 受控併發合成語音。
+- **前端工作台元件拆解與輪詢效能**：
+  - 抽離 [InsertBeatModal.tsx](workbench/ui/workspace/InsertBeatModal.tsx) 與 [BatchImageModal.tsx](workbench/ui/workspace/BatchImageModal.tsx)，並將 [EpisodeWorkspace.tsx](workbench/ui/EpisodeWorkspace.tsx) 內全部 14 處阻塞式原生 `alert(...)` 統一改為非阻塞式 `showToast(...)`。
+  - [App.tsx](workbench/ui/App.tsx) 修正輪詢 `useEffect` 依賴陣列避免每次更新重建 `setInterval`，並加入 `document.visibilityState` 檢查與防重疊鎖。
+
+### 修正
+
+- **原圖互動積木座標偏移**：[ImageExplainBlocks.tsx](src/components/blocks/ImageExplainBlocks.tsx) 新增貼齊圖片實際邊界的 `TightImageStage` 與共用 `MacWindowTitleBar`，修正 `ImageCursorWalkthroughScene` 與 `ImageCalloutPinsScene` 因 `objectFit: 'contain'` 留白造成的百分比座標偏移。
+- **前端即時預覽字幕對齊**：[EpisodeWorkspace.tsx](workbench/ui/EpisodeWorkspace.tsx) 的 `liveTimeline` 在字幕行未變動時保留後端精準 Edge TTS word-timing，修改字幕時改用與 `build_audio.py` 對齊的提早秒數與跨幕截斷演算法。
+- **自動秒存失敗卡死狀態**：修正 `flushVisualSave` 在網路或伺服器錯誤時永遠停在 `'saving'` 的問題，改為切換至 `'error'` 並顯示錯誤提示。
+- **視覺積木表單編輯器**：[VisualBlockEditor.tsx](workbench/ui/VisualBlockEditor.tsx) 依積木型別拆分 `code-diff` 與 `state-machine` 的 `kind`、`cicd-pipeline` 與 `latency-percentile` 的 `status` 下拉選單，補齊 `motion`、`lane`、`result`、`focusEdge` 枚舉，並修正空陣列欄位誤判。
+- **圖片積木路徑與 TTS 快取**：`app.py` 的 `_fix_script_media_paths` 完整涵蓋所有圖片積木型別；`build_audio.py` 修正 `_tts_meta.json` 遺失時 `.wav`/`.mp3` 快取檢查；[agy_bridge.py](workbench/server/agy_bridge.py) 改走 `stdin` 並追蹤背景 CLI 結束碼，防止任務永遠卡在執行中。
+- **可攜包打包與過時指令**：[build_portable.ps1](scripts/build_portable.ps1) 排除 `public/media`、`workbench/ui/dist/audio` 與 `workbench/ui/dist/media` 防止個人媒體帶入可攜包，修正 `$PythonVer` 動態衍生檔名與 `findstr /R ":4321 "` 精準清理埠號；`package.json` 更新過時的 `render` / `render:clean` 單集指令。
+
 ### 變更
 
 - 工作台單集頁的主題按鈕改用各主題的簡短名稱，不再使用 emoji。
+- `uvicorn` 啟動預設關閉熱重載，改由環境變數 `WORKBENCH_RELOAD=1` 控制。
+- `scripts/build_audio.py` 的 `--script` 參數省略時自動選取 `src/episodes/` 內第一份劇本。
 
 ## [1.0.1] - 2026-11-30
 

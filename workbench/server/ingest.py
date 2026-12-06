@@ -13,6 +13,7 @@ import asyncio
 import base64
 import io
 import json
+import logging
 import os
 import re
 import shutil
@@ -31,6 +32,8 @@ from bs4 import BeautifulSoup
 from docx import Document as DocxDocument
 from pypdf import PdfReader
 from youtube_transcript_api import YouTubeTranscriptApi
+
+logger = logging.getLogger(__name__)
 
 
 YOUTUBE_HOSTS = {
@@ -217,6 +220,34 @@ async def ingest_youtube(url: str, source_dir: str) -> dict[str, Any]:
     }
 
 
+def _parse_webpage_html(html: str, url: str, default_title: str) -> tuple[str, str]:
+    """在背景執行緒執行同步的 BeautifulSoup / trafilatura 解析，避免阻塞 event loop"""
+    title = default_title
+    soup = BeautifulSoup(html, "html.parser")
+    if soup.title and soup.title.string:
+        title = soup.title.string.strip()
+
+    extracted_body = (
+        trafilatura.extract(
+            html,
+            url=url,
+            output_format="markdown",
+            include_links=False,
+            include_tables=True,
+        )
+        or ""
+    ).strip()
+
+    if len(extracted_body) < 120:
+        for tag in soup(["script", "style", "noscript", "svg", "footer", "nav"]):
+            tag.decompose()
+        fallback_text = re.sub(r"\n{3,}", "\n\n", soup.get_text("\n", strip=True))
+        if len(fallback_text) > len(extracted_body):
+            extracted_body = fallback_text
+
+    return title, extracted_body
+
+
 async def ingest_webpage(url: str, source_dir: str) -> dict[str, Any]:
     os.makedirs(source_dir, exist_ok=True)
     headers = {
@@ -238,33 +269,13 @@ async def ingest_webpage(url: str, source_dir: str) -> dict[str, Any]:
             html = resp.text
         except Exception as exc:
             fetch_err = str(exc)
+            logger.warning("抓取網頁 %s 失敗: %s", url, exc)
 
     title = urlparse(url).hostname or url
     extracted_body = ""
 
     if html:
-        soup = BeautifulSoup(html, "html.parser")
-        if soup.title and soup.title.string:
-            title = soup.title.string.strip()
-
-        extracted_body = (
-            trafilatura.extract(
-                html,
-                url=url,
-                output_format="markdown",
-                include_links=False,
-                include_tables=True,
-            )
-            or ""
-        ).strip()
-
-        if len(extracted_body) < 120:
-            # BeautifulSoup 純文字備援
-            for tag in soup(["script", "style", "noscript", "svg", "footer", "nav"]):
-                tag.decompose()
-            fallback_text = re.sub(r"\n{3,}", "\n\n", soup.get_text("\n", strip=True))
-            if len(fallback_text) > len(extracted_body):
-                extracted_body = fallback_text
+        title, extracted_body = await asyncio.to_thread(_parse_webpage_html, html, url, title)
 
     status = "ready"
     warning = ""
@@ -494,7 +505,7 @@ async def _extract_html_images(
                 continue
             remote_candidates.append((src, alt))
 
-    # 3. 並發下載外部圖片（補滿至 max_images）
+    # 3. 真正並發下載外部圖片（Semaphore 控管並發，補滿至 max_images）
     remaining = max_images - len(extracted)
     if remaining > 0 and remote_candidates:
         headers = {
@@ -503,16 +514,16 @@ async def _extract_html_images(
                 "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
             )
         }
-        async with httpx.AsyncClient(
-            timeout=8.0, follow_redirects=True, headers=headers
-        ) as client:
-            for url, alt in remote_candidates[: remaining + 4]:
-                if len(extracted) >= max_images:
-                    break
+        sem = asyncio.Semaphore(4)
+
+        async def _download_one(
+            client: httpx.AsyncClient, url: str, alt: str
+        ) -> tuple[str, bytes, str] | None:
+            async with sem:
                 try:
                     resp = await client.get(url)
                     if resp.status_code != 200:
-                        continue
+                        return None
                     ctype = (resp.headers.get("content-type") or "").split(";")[0].strip().lower()
                     ext = _MIME_TO_EXT.get(ctype)
                     if not ext:
@@ -520,23 +531,38 @@ async def _extract_html_images(
                         if url_ext in _RASTER_EXTS:
                             ext = url_ext
                         else:
-                            continue
+                            return None
                     data = resp.content
                     if len(data) < 3072 or len(data) > 10 * 1024 * 1024:
-                        continue
-                    fname = f"html_img_{img_idx:02d}{ext}"
-                    out_path = os.path.join(media_dir, fname)
-                    with open(out_path, "wb") as f:
-                        f.write(data)
-                    extracted.append({
-                        "filename": fname,
-                        "path": out_path,
-                        "label": alt or f"HTML 外部圖片 #{img_idx}",
-                        "kind": "remote",
-                    })
-                    img_idx += 1
-                except Exception:
+                        return None
+                    return ext, data, alt
+                except Exception as exc:
+                    logger.debug("下載 HTML 外部圖片 %s 失敗: %s", url, exc)
+                    return None
+
+        async with httpx.AsyncClient(
+            timeout=8.0, follow_redirects=True, headers=headers
+        ) as client:
+            results = await asyncio.gather(
+                *(_download_one(client, url, alt) for url, alt in remote_candidates[: remaining + 4])
+            )
+            for res in results:
+                if len(extracted) >= max_images:
+                    break
+                if res is None:
                     continue
+                ext, data, alt = res
+                fname = f"html_img_{img_idx:02d}{ext}"
+                out_path = os.path.join(media_dir, fname)
+                with open(out_path, "wb") as f:
+                    f.write(data)
+                extracted.append({
+                    "filename": fname,
+                    "path": out_path,
+                    "label": alt or f"HTML 外部圖片 #{img_idx}",
+                    "kind": "remote",
+                })
+                img_idx += 1
 
     return extracted
 

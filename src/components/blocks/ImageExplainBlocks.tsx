@@ -44,7 +44,7 @@ const DEMO_PLACEHOLDER_SVG =
     </svg>`
   );
 
-function resolveImageSrc(imagePath: string): string {
+export function resolveImageSrc(imagePath: string): string {
   const clean = (imagePath || '').trim();
   if (!clean || clean === '__demo__') return DEMO_PLACEHOLDER_SVG;
   if (
@@ -226,28 +226,7 @@ export const ImageSpotlightScene: React.FC<{
         }}
       >
         {(frameStyle === 'macos' || frameStyle === 'tilt-3d') && (
-          <div
-            style={{
-              height: 38,
-              flexShrink: 0,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '0 18px',
-              background: theme.bgCard,
-              borderBottom: `1px solid ${theme.borderSubtle}`,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ width: 11, height: 11, borderRadius: '50%', background: '#ef4444' }} />
-              <span style={{ width: 11, height: 11, borderRadius: '50%', background: '#f59e0b' }} />
-              <span style={{ width: 11, height: 11, borderRadius: '50%', background: '#22c55e' }} />
-            </div>
-            <div style={{ fontSize: 13, fontWeight: 700, color: theme.textMuted }}>
-              {heading || caption || 'Spotlight View'}
-            </div>
-            <div style={{ width: 48 }} />
-          </div>
+          <MacWindowTitleBar title={heading || caption || 'Spotlight View'} theme={theme} height={38} />
         )}
         {/* 居中外框 */}
         <div
@@ -484,26 +463,7 @@ export const ImageSplitScene: React.FC<{
         }}
       >
         {(frameStyle === 'macos' || frameStyle === 'tilt-3d') && (
-          <div
-            style={{
-              height: 36,
-              flexShrink: 0,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '0 14px',
-              background: theme.bgCard,
-              borderBottom: `1px solid ${theme.borderSubtle}`,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-              <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#ef4444' }} />
-              <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#f59e0b' }} />
-              <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#22c55e' }} />
-            </div>
-            <div style={{ fontSize: 12, fontWeight: 700, color: theme.textMuted }}>{heading}</div>
-            <div style={{ width: 42 }} />
-          </div>
+          <MacWindowTitleBar title={heading || ''} theme={theme} height={36} />
         )}
         <div
           style={{
@@ -680,6 +640,87 @@ export const ImageSplitScene: React.FC<{
 };
 
 // ============================================================================
+// 共用 macOS 視窗標題列與緊貼圖片實際邊界舞台（確保百分比座標 100% 對齊原圖）
+// ============================================================================
+const MacWindowTitleBar: React.FC<{
+  title: string;
+  theme: ThemeTokens;
+  height?: number;
+}> = ({ title, theme, height = 40 }) => (
+  <div
+    style={{
+      height,
+      flexShrink: 0,
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      padding: '0 18px',
+      background: theme.bgCard,
+      borderBottom: `1px solid ${theme.borderSubtle}`,
+    }}
+  >
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <span style={{ width: 12, height: 12, borderRadius: '50%', background: '#ef4444' }} />
+      <span style={{ width: 12, height: 12, borderRadius: '50%', background: '#f59e0b' }} />
+      <span style={{ width: 12, height: 12, borderRadius: '50%', background: '#22c55e' }} />
+    </div>
+    <div
+      style={{
+        fontSize: 13,
+        fontWeight: 700,
+        color: theme.textMuted,
+        letterSpacing: 0.4,
+      }}
+    >
+      {title}
+    </div>
+    <div style={{ width: 52 }} />
+  </div>
+);
+
+const TightImageStage: React.FC<{
+  src: string;
+  transform?: string;
+  children?: React.ReactNode;
+}> = ({ src, transform, children }) => (
+  <div
+    style={{
+      width: '100%',
+      height: '100%',
+      position: 'relative',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      overflow: 'hidden',
+    }}
+  >
+    <div
+      style={{
+        position: 'relative',
+        display: 'inline-flex',
+        maxWidth: '100%',
+        maxHeight: '100%',
+        lineHeight: 0,
+        transform,
+        transformOrigin: 'center center',
+      }}
+    >
+      <Img
+        src={src}
+        style={{
+          maxWidth: '100%',
+          maxHeight: '100%',
+          width: 'auto',
+          height: 'auto',
+          display: 'block',
+        }}
+      />
+      {children}
+    </div>
+  </div>
+);
+
+// ============================================================================
 // 共用截圖外框包裝（plain / macos / tilt-3d）
 // ============================================================================
 const ImageFrameShell: React.FC<{
@@ -712,37 +753,7 @@ const ImageFrameShell: React.FC<{
           : undefined,
       }}
     >
-      {(isMac || isTilt) && (
-        <div
-          style={{
-            height: 40,
-            flexShrink: 0,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            padding: '0 18px',
-            background: theme.bgCard,
-            borderBottom: `1px solid ${theme.borderSubtle}`,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <span style={{ width: 12, height: 12, borderRadius: '50%', background: '#ef4444' }} />
-            <span style={{ width: 12, height: 12, borderRadius: '50%', background: '#f59e0b' }} />
-            <span style={{ width: 12, height: 12, borderRadius: '50%', background: '#22c55e' }} />
-          </div>
-          <div
-            style={{
-              fontSize: 13,
-              fontWeight: 700,
-              color: theme.textMuted,
-              letterSpacing: 0.4,
-            }}
-          >
-            {titleBarText}
-          </div>
-          <div style={{ width: 52 }} />
-        </div>
-      )}
+      {(isMac || isTilt) && <MacWindowTitleBar title={titleBarText} theme={theme} height={40} />}
       <div style={{ position: 'relative', flex: 1, minHeight: 0, width: '100%', height: '100%' }}>
         {children}
       </div>
@@ -904,25 +915,10 @@ export const ImageCursorWalkthroughScene: React.FC<{
               overflow: 'hidden',
             }}
           >
-            <div
-              style={{
-                width: '100%',
-                height: '100%',
-                position: 'relative',
-                transform: `translate(${panX}%, ${panY}%) scale(${curZoom})`,
-                transformOrigin: 'center center',
-              }}
+            <TightImageStage
+              src={src}
+              transform={`translate(${panX}%, ${panY}%) scale(${curZoom})`}
             >
-              <Img
-                src={src}
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'contain',
-                  display: 'block',
-                }}
-              />
-
               {activeStep && clickProgress > 0 && clickProgress < 1 && (
                 <div
                   style={{
@@ -981,7 +977,7 @@ export const ImageCursorWalkthroughScene: React.FC<{
                   strokeLinejoin="round"
                 />
               </svg>
-            </div>
+            </TightImageStage>
 
             {activeStep && (
               <div
@@ -1154,11 +1150,7 @@ export const ImageCalloutPinsScene: React.FC<{
       >
         <div style={{ flex: 1.55, minWidth: 0, height: '100%' }}>
           <ImageFrameShell frameStyle={frameStyle} titleBarText={heading || 'Annotated View'} theme={theme}>
-            <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}>
-              <Img
-                src={src}
-                style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
-              />
+            <TightImageStage src={src}>
               {safePins.map((pin, idx) => {
                 const sp = spring({
                   frame: Math.max(0, frame - 8 - idx * stagger),
@@ -1193,7 +1185,7 @@ export const ImageCalloutPinsScene: React.FC<{
                   </div>
                 );
               })}
-            </div>
+            </TightImageStage>
           </ImageFrameShell>
         </div>
 

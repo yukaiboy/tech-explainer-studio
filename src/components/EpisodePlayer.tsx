@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useRef } from 'react';
+import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import {
   AbsoluteFill,
   Audio,
@@ -97,6 +97,18 @@ import {
   TypewriterHighlightScene,
 } from './blocks/TypographyBlocks';
 import {
+  AnimatedChecklistScene,
+  AreaStackChartScene,
+  BubblePopCalloutScene,
+  CircularProgressRingsScene,
+  CountdownTimerHookScene,
+  FlipCardRevealScene,
+  LowerThirdCardScene,
+  MarqueeRibbonScene,
+  ProgressBarRaceScene,
+  SplitFlapBoardScene,
+} from './blocks/MotionPackBlocks';
+import {
   MatrixFeatureMapScene,
   SliderSpectrumScene,
   TradeoffTriangleScene,
@@ -152,34 +164,34 @@ interface EpisodePlayerProps extends EpisodeControlProps {
   timeline: CompiledEpisodeTimeline;
 }
 
-export const VisualBlockDispatcher: React.FC<{
-  visual: VisualBlockSpec;
-  durationInFrames: number;
-  themeName: ThemeName;
-}> = ({ visual, durationInFrames, themeName }) => {
-  const theme = THEMES[themeName];
+type ThemeTokens = (typeof THEMES)[ThemeName];
 
-  switch (visual.type) {
-    case 'hero-orbit':
-      return (
+type VisualRendererMap = {
+  [K in VisualBlockSpec['type']]: (
+    visual: Extract<VisualBlockSpec, { type: K }>,
+    theme: ThemeTokens,
+    durationInFrames: number
+  ) => React.ReactNode;
+};
+
+const VISUAL_BLOCK_RENDERERS: VisualRendererMap = {
+  'hero-orbit': (visual, theme, durationInFrames) => (
         <HeroOrbitScene
           headline={visual.headline}
           subheadline={visual.subheadline}
           badges={visual.badges}
           theme={theme}
         />
-      );
-    case 'comparison-split':
-      return (
+  ),
+  'comparison-split': (visual, theme, durationInFrames) => (
         <ComparisonSplit
           heading={visual.heading}
           left={visual.left}
           right={visual.right}
           theme={theme}
         />
-      );
-    case 'sandbox-diagram':
-      return (
+  ),
+  'sandbox-diagram': (visual, theme, durationInFrames) => (
         <SandboxDiagram
           externalLabel={visual.externalLabel}
           sandboxLabel={visual.sandboxLabel}
@@ -187,9 +199,8 @@ export const VisualBlockDispatcher: React.FC<{
           blockedText={visual.blockedText}
           theme={theme}
         />
-      );
-    case 'system-prompt':
-      return (
+  ),
+  'system-prompt': (visual, theme, durationInFrames) => (
         <SystemPromptScene
           windowTitle={visual.windowTitle}
           roleTitle={visual.roleTitle}
@@ -199,9 +210,8 @@ export const VisualBlockDispatcher: React.FC<{
           pills={visual.pills}
           theme={theme}
         />
-      );
-    case 'hex-swarm':
-      return (
+  ),
+  'hex-swarm': (visual, theme, durationInFrames) => (
         <HexSwarmScene
           centerLabel={visual.centerLabel}
           workerLabels={visual.workerLabels}
@@ -209,17 +219,16 @@ export const VisualBlockDispatcher: React.FC<{
           subtitle={visual.subtitle}
           theme={theme}
         />
-      );
-    case 'checklist-table':
-      return (
+  ),
+  'checklist-table': (visual, theme, durationInFrames) => (
         <ChecklistTable
           leftHeader={visual.leftHeader}
           rightHeader={visual.rightHeader}
           rows={visual.rows}
           theme={theme}
         />
-      );
-    case 'mode-toggle': {
+  ),
+  'mode-toggle': (visual, theme, durationInFrames) => {
       const switchAtFrame = Math.round(durationInFrames * (visual.switchRatio ?? 0.38));
       return (
         <ModeToggleScene
@@ -232,52 +241,46 @@ export const VisualBlockDispatcher: React.FC<{
           theme={theme}
         />
       );
-    }
-    case 'topology-flow':
-      return (
+    },
+  'topology-flow': (visual, theme, durationInFrames) => (
         <TopologyScene
           sources={visual.sources}
           hub={visual.hub}
           targets={visual.targets}
           theme={theme}
         />
-      );
-    case 'prompt-template':
-      return (
+  ),
+  'prompt-template': (visual, theme, durationInFrames) => (
         <PromptTemplateScene
           windowTitle={visual.windowTitle}
           headerBadge={visual.headerBadge}
           rules={visual.rules}
           theme={theme}
         />
-      );
-    case 'step-pipeline':
-      return (
+  ),
+  'step-pipeline': (visual, theme, durationInFrames) => (
         <StepPipelineScene
           heading={visual.heading}
           steps={visual.steps}
           theme={theme}
         />
-      );
-    case 'bar-chart':
-      return (
+  ),
+  'bar-chart': (visual, theme, durationInFrames) => (
         <BarChartScene
           heading={visual.heading}
           unit={visual.unit}
           bars={visual.bars}
           theme={theme}
         />
-      );
-    case 'stat-counter':
-      return (
+  ),
+  'stat-counter': (visual, theme, durationInFrames) => (
         <StatCounterScene
           heading={visual.heading}
           stats={visual.stats}
           theme={theme}
         />
-      );
-    case 'donut-chart':
-      return (
+  ),
+  'donut-chart': (visual, theme, durationInFrames) => (
         <DonutChartScene
           heading={visual.heading}
           centerValue={visual.centerValue}
@@ -285,17 +288,15 @@ export const VisualBlockDispatcher: React.FC<{
           segments={visual.segments}
           theme={theme}
         />
-      );
-    case 'milestone-timeline':
-      return (
+  ),
+  'milestone-timeline': (visual, theme, durationInFrames) => (
         <MilestoneTimelineScene
           heading={visual.heading}
           milestones={visual.milestones}
           theme={theme}
         />
-      );
-    case 'before-after':
-      return (
+  ),
+  'before-after': (visual, theme, durationInFrames) => (
         <BeforeAfterScene
           heading={visual.heading}
           beforeTitle={visual.beforeTitle}
@@ -305,27 +306,24 @@ export const VisualBlockDispatcher: React.FC<{
           impactBadge={visual.impactBadge}
           theme={theme}
         />
-      );
-    case 'code-diff':
-      return (
+  ),
+  'code-diff': (visual, theme, durationInFrames) => (
         <CodeDiffScene
           windowTitle={visual.windowTitle}
           language={visual.language}
           lines={visual.lines}
           theme={theme}
         />
-      );
-    case 'sequence-diagram':
-      return (
+  ),
+  'sequence-diagram': (visual, theme, durationInFrames) => (
         <SequenceDiagramScene
           heading={visual.heading}
           actors={visual.actors}
           messages={visual.messages}
           theme={theme}
         />
-      );
-    case 'file-tree':
-      return (
+  ),
+  'file-tree': (visual, theme, durationInFrames) => (
         <FileTreeScene
           windowTitle={visual.windowTitle}
           entries={visual.entries}
@@ -333,9 +331,8 @@ export const VisualBlockDispatcher: React.FC<{
           calloutDesc={visual.calloutDesc}
           theme={theme}
         />
-      );
-    case 'quote-callout':
-      return (
+  ),
+  'quote-callout': (visual, theme, durationInFrames) => (
         <QuoteCalloutScene
           quote={visual.quote}
           author={visual.author}
@@ -343,58 +340,51 @@ export const VisualBlockDispatcher: React.FC<{
           badge={visual.badge}
           theme={theme}
         />
-      );
-    case 'feature-grid':
-      return (
+  ),
+  'feature-grid': (visual, theme, durationInFrames) => (
         <FeatureGridScene
           heading={visual.heading}
           items={visual.items}
           theme={theme}
         />
-      );
-    case 'faq-cards':
-      return (
+  ),
+  'faq-cards': (visual, theme, durationInFrames) => (
         <FaqCardsScene
           heading={visual.heading}
           items={visual.items}
           theme={theme}
         />
-      );
-    case 'mind-map':
-      return (
+  ),
+  'mind-map': (visual, theme, durationInFrames) => (
         <MindMapScene
           centerTitle={visual.centerTitle}
           centerSub={visual.centerSub}
           branches={visual.branches}
           theme={theme}
         />
-      );
-    case 'pyramid-layers':
-      return (
+  ),
+  'pyramid-layers': (visual, theme, durationInFrames) => (
         <PyramidLayersScene
           heading={visual.heading}
           layers={visual.layers}
           theme={theme}
         />
-      );
-    case 'funnel-flow':
-      return (
+  ),
+  'funnel-flow': (visual, theme, durationInFrames) => (
         <FunnelFlowScene
           heading={visual.heading}
           stages={visual.stages}
           theme={theme}
         />
-      );
-    case 'chat-bubbles':
-      return (
+  ),
+  'chat-bubbles': (visual, theme, durationInFrames) => (
         <ChatBubblesScene
           windowTitle={visual.windowTitle}
           messages={visual.messages}
           theme={theme}
         />
-      );
-    case 'browser-mockup':
-      return (
+  ),
+  'browser-mockup': (visual, theme, durationInFrames) => (
         <BrowserMockupScene
           url={visual.url}
           pageTitle={visual.pageTitle}
@@ -402,9 +392,8 @@ export const VisualBlockDispatcher: React.FC<{
           cards={visual.cards}
           theme={theme}
         />
-      );
-    case 'phone-mockup':
-      return (
+  ),
+  'phone-mockup': (visual, theme, durationInFrames) => (
         <PhoneMockupScene
           appTitle={visual.appTitle}
           screenSubtitle={visual.screenSubtitle}
@@ -412,18 +401,16 @@ export const VisualBlockDispatcher: React.FC<{
           sidePoints={visual.sidePoints}
           theme={theme}
         />
-      );
-    case 'line-trend':
-      return (
+  ),
+  'line-trend': (visual, theme, durationInFrames) => (
         <LineTrendScene
           heading={visual.heading}
           unit={visual.unit}
           points={visual.points}
           theme={theme}
         />
-      );
-    case 'radar-chart':
-      return (
+  ),
+  'radar-chart': (visual, theme, durationInFrames) => (
         <RadarChartScene
           heading={visual.heading}
           seriesName={visual.seriesName}
@@ -431,9 +418,8 @@ export const VisualBlockDispatcher: React.FC<{
           axes={visual.axes}
           theme={theme}
         />
-      );
-    case 'gauge-meter':
-      return (
+  ),
+  'gauge-meter': (visual, theme, durationInFrames) => (
         <GaugeMeterScene
           heading={visual.heading}
           value={visual.value}
@@ -443,27 +429,24 @@ export const VisualBlockDispatcher: React.FC<{
           subMetrics={visual.subMetrics}
           theme={theme}
         />
-      );
-    case 'waterfall-chart':
-      return (
+  ),
+  'waterfall-chart': (visual, theme, durationInFrames) => (
         <WaterfallChartScene
           heading={visual.heading}
           unit={visual.unit}
           steps={visual.steps}
           theme={theme}
         />
-      );
-    case 'heatmap-grid':
-      return (
+  ),
+  'heatmap-grid': (visual, theme, durationInFrames) => (
         <HeatmapGridScene
           heading={visual.heading}
           colHeaders={visual.colHeaders}
           rows={visual.rows}
           theme={theme}
         />
-      );
-    case 'quadrant-matrix':
-      return (
+  ),
+  'quadrant-matrix': (visual, theme, durationInFrames) => (
         <QuadrantMatrixScene
           heading={visual.heading}
           xAxisLeft={visual.xAxisLeft}
@@ -474,9 +457,8 @@ export const VisualBlockDispatcher: React.FC<{
           items={visual.items}
           theme={theme}
         />
-      );
-    case 'pros-cons':
-      return (
+  ),
+  'pros-cons': (visual, theme, durationInFrames) => (
         <ProsConsScene
           heading={visual.heading}
           prosTitle={visual.prosTitle}
@@ -486,51 +468,45 @@ export const VisualBlockDispatcher: React.FC<{
           verdict={visual.verdict}
           theme={theme}
         />
-      );
-    case 'three-tier-cards':
-      return (
+  ),
+  'three-tier-cards': (visual, theme, durationInFrames) => (
         <ThreeTierCardsScene
           heading={visual.heading}
           tiers={visual.tiers}
           theme={theme}
         />
-      );
-    case 'swimlane-board':
-      return (
+  ),
+  'swimlane-board': (visual, theme, durationInFrames) => (
         <SwimlaneBoardScene
           heading={visual.heading}
           lanes={visual.lanes}
           theme={theme}
         />
-      );
-    case 'loop-flywheel':
-      return (
+  ),
+  'loop-flywheel': (visual, theme, durationInFrames) => (
         <LoopFlywheelScene
           centerTitle={visual.centerTitle}
           centerSub={visual.centerSub}
           nodes={visual.nodes}
           theme={theme}
         />
-      );
-    case 'kanban-board':
-      return (
+  ),
+  'kanban-board': (visual, theme, durationInFrames) => (
         <KanbanBoardScene
           heading={visual.heading}
           columns={visual.columns}
           theme={theme}
         />
-      );
-    case 'state-machine':
-      return (
+  ),
+  'state-machine': (visual, theme, durationInFrames) => (
         <StateMachineScene
           heading={visual.heading}
           states={visual.states}
           transitions={visual.transitions}
           theme={theme}
         />
-      );
-    case 'api-endpoint':
-      return (
+  ),
+  'api-endpoint': (visual, theme, durationInFrames) => (
         <ApiEndpointScene
           method={visual.method}
           endpoint={visual.endpoint}
@@ -540,43 +516,38 @@ export const VisualBlockDispatcher: React.FC<{
           responseLines={visual.responseLines}
           theme={theme}
         />
-      );
-    case 'db-schema':
-      return (
+  ),
+  'db-schema': (visual, theme, durationInFrames) => (
         <DbSchemaScene
           heading={visual.heading}
           relationLabel={visual.relationLabel}
           tables={visual.tables}
           theme={theme}
         />
-      );
-    case 'architecture-layers':
-      return (
+  ),
+  'architecture-layers': (visual, theme, durationInFrames) => (
         <ArchitectureLayersScene
           heading={visual.heading}
           layers={visual.layers}
           theme={theme}
         />
-      );
-    case 'log-stream':
-      return (
+  ),
+  'log-stream': (visual, theme, durationInFrames) => (
         <LogStreamScene
           windowTitle={visual.windowTitle}
           summaryBadge={visual.summaryBadge}
           logs={visual.logs}
           theme={theme}
         />
-      );
-    case 'fishbone-cause':
-      return (
+  ),
+  'fishbone-cause': (visual, theme, durationInFrames) => (
         <FishboneCauseScene
           effectTitle={visual.effectTitle}
           categories={visual.categories}
           theme={theme}
         />
-      );
-    case 'venn-diagram':
-      return (
+  ),
+  'venn-diagram': (visual, theme, durationInFrames) => (
         <VennDiagramScene
           heading={visual.heading}
           leftCircle={visual.leftCircle}
@@ -585,18 +556,16 @@ export const VisualBlockDispatcher: React.FC<{
           overlapDesc={visual.overlapDesc}
           theme={theme}
         />
-      );
-    case 'org-tree':
-      return (
+  ),
+  'org-tree': (visual, theme, durationInFrames) => (
         <OrgTreeScene
           rootTitle={visual.rootTitle}
           rootSub={visual.rootSub}
           childrenNodes={visual.childrenNodes}
           theme={theme}
         />
-      );
-    case 'sankey-flow':
-      return (
+  ),
+  'sankey-flow': (visual, theme, durationInFrames) => (
         <SankeyFlowScene
           heading={visual.heading}
           sourceTitle={visual.sourceTitle}
@@ -604,9 +573,8 @@ export const VisualBlockDispatcher: React.FC<{
           flows={visual.flows}
           theme={theme}
         />
-      );
-    case 'chapter-spotlight':
-      return (
+  ),
+  'chapter-spotlight': (visual, theme, durationInFrames) => (
         <ChapterSpotlightScene
           chapterNum={visual.chapterNum}
           kicker={visual.kicker}
@@ -615,9 +583,8 @@ export const VisualBlockDispatcher: React.FC<{
           tags={visual.tags}
           theme={theme}
         />
-      );
-    case 'split-headline':
-      return (
+  ),
+  'split-headline': (visual, theme, durationInFrames) => (
         <SplitHeadlineScene
           kicker={visual.kicker}
           headline={visual.headline}
@@ -625,9 +592,8 @@ export const VisualBlockDispatcher: React.FC<{
           previews={visual.previews}
           theme={theme}
         />
-      );
-    case 'warning-pitfall':
-      return (
+  ),
+  'warning-pitfall': (visual, theme, durationInFrames) => (
         <WarningPitfallScene
           heading={visual.heading}
           pitfallTitle={visual.pitfallTitle}
@@ -637,36 +603,32 @@ export const VisualBlockDispatcher: React.FC<{
           tipBadge={visual.tipBadge}
           theme={theme}
         />
-      );
-    case 'key-takeaways':
-      return (
+  ),
+  'key-takeaways': (visual, theme, durationInFrames) => (
         <KeyTakeawaysScene
           heading={visual.heading}
           badge={visual.badge}
           takeaways={visual.takeaways}
           theme={theme}
         />
-      );
-    case 'notification-feed':
-      return (
+  ),
+  'notification-feed': (visual, theme, durationInFrames) => (
         <NotificationFeedScene
           heading={visual.heading}
           channelLabel={visual.channelLabel}
           notifications={visual.notifications}
           theme={theme}
         />
-      );
-    case 'command-palette-hook':
-      return (
+  ),
+  'command-palette-hook': (visual, theme, durationInFrames) => (
         <CommandPaletteHookScene
           headline={visual.headline}
           triggerKey={visual.triggerKey}
           commands={visual.commands}
           theme={theme}
         />
-      );
-    case 'terminal-error-hook':
-      return (
+  ),
+  'terminal-error-hook': (visual, theme, durationInFrames) => (
         <TerminalErrorHookScene
           windowTitle={visual.windowTitle}
           commandLine={visual.commandLine}
@@ -675,9 +637,8 @@ export const VisualBlockDispatcher: React.FC<{
           solutionBadge={visual.solutionBadge}
           theme={theme}
         />
-      );
-    case 'kinetic-metric-hook':
-      return (
+  ),
+  'kinetic-metric-hook': (visual, theme, durationInFrames) => (
         <KineticMetricHookScene
           metricValue={visual.metricValue}
           metricLabel={visual.metricLabel}
@@ -686,27 +647,24 @@ export const VisualBlockDispatcher: React.FC<{
           accentBadge={visual.accentBadge}
           theme={theme}
         />
-      );
-    case 'kinetic-word-stack':
-      return (
+  ),
+  'kinetic-word-stack': (visual, theme, durationInFrames) => (
         <KineticWordStackScene
           words={visual.words}
           punchline={visual.punchline}
           subheadline={visual.subheadline}
           theme={theme}
         />
-      );
-    case 'bento-teaser-hook':
-      return (
+  ),
+  'bento-teaser-hook': (visual, theme, durationInFrames) => (
         <BentoTeaserHookScene
           headline={visual.headline}
           badge={visual.badge}
           teasers={visual.teasers}
           theme={theme}
         />
-      );
-    case 'slider-spectrum':
-      return (
+  ),
+  'slider-spectrum': (visual, theme, durationInFrames) => (
         <SliderSpectrumScene
           heading={visual.heading}
           leftPole={visual.leftPole}
@@ -714,9 +672,8 @@ export const VisualBlockDispatcher: React.FC<{
           markers={visual.markers}
           theme={theme}
         />
-      );
-    case 'tradeoff-triangle':
-      return (
+  ),
+  'tradeoff-triangle': (visual, theme, durationInFrames) => (
         <TradeoffTriangleScene
           heading={visual.heading}
           vertices={visual.vertices}
@@ -724,9 +681,8 @@ export const VisualBlockDispatcher: React.FC<{
           focusNote={visual.focusNote}
           theme={theme}
         />
-      );
-    case 'matrix-feature-map':
-      return (
+  ),
+  'matrix-feature-map': (visual, theme, durationInFrames) => (
         <MatrixFeatureMapScene
           heading={visual.heading}
           columns={visual.columns}
@@ -734,9 +690,8 @@ export const VisualBlockDispatcher: React.FC<{
           rows={visual.rows}
           theme={theme}
         />
-      );
-    case 'versus-scoreboard':
-      return (
+  ),
+  'versus-scoreboard': (visual, theme, durationInFrames) => (
         <VersusScoreboardScene
           heading={visual.heading}
           leftName={visual.leftName}
@@ -745,36 +700,32 @@ export const VisualBlockDispatcher: React.FC<{
           verdictBadge={visual.verdictBadge}
           theme={theme}
         />
-      );
-    case 'cicd-pipeline':
-      return (
+  ),
+  'cicd-pipeline': (visual, theme, durationInFrames) => (
         <CicdPipelineScene
           heading={visual.heading}
           triggerLabel={visual.triggerLabel}
           stages={visual.stages}
           theme={theme}
         />
-      );
-    case 'branch-merge-flow':
-      return (
+  ),
+  'branch-merge-flow': (visual, theme, durationInFrames) => (
         <BranchMergeFlowScene
           heading={visual.heading}
           mainBranchLabel={visual.mainBranchLabel}
           nodes={visual.nodes}
           theme={theme}
         />
-      );
-    case 'retry-backoff-loop':
-      return (
+  ),
+  'retry-backoff-loop': (visual, theme, durationInFrames) => (
         <RetryBackoffLoopScene
           heading={visual.heading}
           policyBadge={visual.policyBadge}
           attempts={visual.attempts}
           theme={theme}
         />
-      );
-    case 'event-bus-stream':
-      return (
+  ),
+  'event-bus-stream': (visual, theme, durationInFrames) => (
         <EventBusStreamScene
           heading={visual.heading}
           publishers={visual.publishers}
@@ -783,87 +734,77 @@ export const VisualBlockDispatcher: React.FC<{
           eventPayload={visual.eventPayload}
           theme={theme}
         />
-      );
-    case 'flamegraph-profile':
-      return (
+  ),
+  'flamegraph-profile': (visual, theme, durationInFrames) => (
         <FlamegraphProfileScene
           heading={visual.heading}
           totalDurationLabel={visual.totalDurationLabel}
           spans={visual.spans}
           theme={theme}
         />
-      );
-    case 'cohort-retention':
-      return (
+  ),
+  'cohort-retention': (visual, theme, durationInFrames) => (
         <CohortRetentionScene
           heading={visual.heading}
           periods={visual.periods}
           rows={visual.rows}
           theme={theme}
         />
-      );
-    case 'sparkline-kpi-strip':
-      return (
+  ),
+  'sparkline-kpi-strip': (visual, theme, durationInFrames) => (
         <SparklineKpiStripScene
           heading={visual.heading}
           items={visual.items}
           theme={theme}
         />
-      );
-    case 'latency-percentile':
-      return (
+  ),
+  'latency-percentile': (visual, theme, durationInFrames) => (
         <LatencyPercentileScene
           heading={visual.heading}
           slaTargetMs={visual.slaTargetMs}
           buckets={visual.buckets}
           theme={theme}
         />
-      );
-    case 'json-payload-inspector':
-      return (
+  ),
+  'json-payload-inspector': (visual, theme, durationInFrames) => (
         <JsonPayloadInspectorScene
           heading={visual.heading}
           endpointBadge={visual.endpointBadge}
           fields={visual.fields}
           theme={theme}
         />
-      );
-    case 'dns-tls-handshake':
-      return (
+  ),
+  'dns-tls-handshake': (visual, theme, durationInFrames) => (
         <DnsTlsHandshakeScene
           heading={visual.heading}
           hops={visual.hops}
           totalLatencyBadge={visual.totalLatencyBadge}
           theme={theme}
         />
-      );
-    case 'memory-heap-layout':
-      return (
+  ),
+  'memory-heap-layout': (visual, theme, durationInFrames) => (
         <MemoryHeapLayoutScene
           heading={visual.heading}
           tiers={visual.tiers}
           theme={theme}
         />
-      );
-    case 'docker-compose-stack':
-      return (
+  ),
+  'docker-compose-stack': (visual, theme, durationInFrames) => (
         <DockerComposeStackScene
           heading={visual.heading}
           networkLabel={visual.networkLabel}
           services={visual.services}
           theme={theme}
         />
-      );
-    case 'myth-vs-reality':
-      return (
+  ),
+  'myth-vs-reality': (visual, theme, durationInFrames) => (
         <MythVsRealityScene
           heading={visual.heading}
           pairs={visual.pairs}
           theme={theme}
         />
-      );
-    case 'tldr-banner':
-      return (
+  ),
+  'tldr-banner': (visual, theme, durationInFrames) => (
         <TldrBannerScene
           badge={visual.badge}
           statement={visual.statement}
@@ -871,34 +812,30 @@ export const VisualBlockDispatcher: React.FC<{
           icon={visual.icon}
           theme={theme}
         />
-      );
-    case 'glossary-cards':
-      return (
+  ),
+  'glossary-cards': (visual, theme, durationInFrames) => (
         <GlossaryCardsScene
           heading={visual.heading}
           terms={visual.terms}
           theme={theme}
         />
-      );
-    case 'dependency-chord':
-      return (
+  ),
+  'dependency-chord': (visual, theme, durationInFrames) => (
         <DependencyChordScene
           heading={visual.heading}
           modules={visual.modules}
           links={visual.links}
           theme={theme}
         />
-      );
-    case 'layer-onion-rings':
-      return (
+  ),
+  'layer-onion-rings': (visual, theme, durationInFrames) => (
         <LayerOnionRingsScene
           heading={visual.heading}
           rings={visual.rings}
           theme={theme}
         />
-      );
-    case 'ide-inline-diff':
-      return (
+  ),
+  'ide-inline-diff': (visual, theme, durationInFrames) => (
         <IdeInlineDiffScene
           fileName={visual.fileName}
           contextBefore={visual.contextBefore}
@@ -908,17 +845,15 @@ export const VisualBlockDispatcher: React.FC<{
           acceptLabel={visual.acceptLabel}
           theme={theme}
         />
-      );
-    case 'toast-alert-stack':
-      return (
+  ),
+  'toast-alert-stack': (visual, theme, durationInFrames) => (
         <ToastAlertStackScene
           heading={visual.heading}
           toasts={visual.toasts}
           theme={theme}
         />
-      );
-    case 'image-spotlight':
-      return (
+  ),
+  'image-spotlight': (visual, theme, durationInFrames) => (
         <ImageSpotlightScene
           heading={visual.heading}
           imagePath={visual.imagePath}
@@ -929,9 +864,8 @@ export const VisualBlockDispatcher: React.FC<{
           durationInFrames={durationInFrames}
           theme={theme}
         />
-      );
-    case 'image-split':
-      return (
+  ),
+  'image-split': (visual, theme, durationInFrames) => (
         <ImageSplitScene
           heading={visual.heading}
           imagePath={visual.imagePath}
@@ -942,9 +876,8 @@ export const VisualBlockDispatcher: React.FC<{
           points={visual.points}
           theme={theme}
         />
-      );
-    case 'image-cursor-walkthrough':
-      return (
+  ),
+  'image-cursor-walkthrough': (visual, theme, durationInFrames) => (
         <ImageCursorWalkthroughScene
           heading={visual.heading}
           imagePath={visual.imagePath}
@@ -955,9 +888,8 @@ export const VisualBlockDispatcher: React.FC<{
           durationInFrames={durationInFrames}
           theme={theme}
         />
-      );
-    case 'image-callout-pins':
-      return (
+  ),
+  'image-callout-pins': (visual, theme, durationInFrames) => (
         <ImageCalloutPinsScene
           heading={visual.heading}
           imagePath={visual.imagePath}
@@ -967,9 +899,8 @@ export const VisualBlockDispatcher: React.FC<{
           durationInFrames={durationInFrames}
           theme={theme}
         />
-      );
-    case 'image-sequence-steps':
-      return (
+  ),
+  'image-sequence-steps': (visual, theme, durationInFrames) => (
         <ImageSequenceStepsScene
           heading={visual.heading}
           frameStyle={visual.frameStyle}
@@ -977,9 +908,8 @@ export const VisualBlockDispatcher: React.FC<{
           durationInFrames={durationInFrames}
           theme={theme}
         />
-      );
-    case 'video-clip':
-      return (
+  ),
+  'video-clip': (visual, theme, durationInFrames) => (
         <VideoClipScene
           heading={visual.heading}
           videoPath={visual.videoPath}
@@ -992,9 +922,8 @@ export const VisualBlockDispatcher: React.FC<{
           durationInFrames={durationInFrames}
           theme={theme}
         />
-      );
-    case 'kinetic-text':
-      return (
+  ),
+  'kinetic-text': (visual, theme, durationInFrames) => (
         <KineticTextScene
           text={visual.text}
           effect={visual.effect}
@@ -1004,9 +933,8 @@ export const VisualBlockDispatcher: React.FC<{
           align={visual.align}
           theme={theme}
         />
-      );
-    case 'big-word-impact':
-      return (
+  ),
+  'big-word-impact': (visual, theme, durationInFrames) => (
         <BigWordImpactScene
           word={visual.word}
           kicker={visual.kicker}
@@ -1015,9 +943,8 @@ export const VisualBlockDispatcher: React.FC<{
           badge={visual.badge}
           theme={theme}
         />
-      );
-    case 'typewriter-highlight':
-      return (
+  ),
+  'typewriter-highlight': (visual, theme, durationInFrames) => (
         <TypewriterHighlightScene
           text={visual.text}
           highlights={visual.highlights}
@@ -1026,9 +953,8 @@ export const VisualBlockDispatcher: React.FC<{
           showCursor={visual.showCursor}
           theme={theme}
         />
-      );
-    case 'glitch-alert-text':
-      return (
+  ),
+  'glitch-alert-text': (visual, theme, durationInFrames) => (
         <GlitchAlertTextScene
           headline={visual.headline}
           tag={visual.tag}
@@ -1036,18 +962,113 @@ export const VisualBlockDispatcher: React.FC<{
           severity={visual.severity}
           theme={theme}
         />
-      );
-    case 'floating-word-cloud':
-      return (
+  ),
+  'floating-word-cloud': (visual, theme, durationInFrames) => (
         <FloatingWordCloudScene
           heading={visual.heading}
           centerWord={visual.centerWord}
           chips={visual.chips}
           theme={theme}
         />
-      );
-    case 'custom-svg':
-      return (
+  ),
+  'lower-third-card': (visual, theme) => (
+    <LowerThirdCardScene
+      kicker={visual.kicker}
+      title={visual.title}
+      subtitle={visual.subtitle}
+      badge={visual.badge}
+      icon={visual.icon}
+      imagePath={visual.imagePath}
+      theme={theme}
+    />
+  ),
+  'flip-card-reveal': (visual, theme, durationInFrames) => (
+    <FlipCardRevealScene
+      heading={visual.heading}
+      frontBadge={visual.frontBadge}
+      frontTitle={visual.frontTitle}
+      frontDesc={visual.frontDesc}
+      backBadge={visual.backBadge}
+      backTitle={visual.backTitle}
+      backDesc={visual.backDesc}
+      durationInFrames={durationInFrames}
+      theme={theme}
+    />
+  ),
+  'marquee-ribbon': (visual, theme) => (
+    <MarqueeRibbonScene
+      heading={visual.heading}
+      centerHighlight={visual.centerHighlight}
+      topItems={visual.topItems}
+      bottomItems={visual.bottomItems}
+      theme={theme}
+    />
+  ),
+  'countdown-timer-hook': (visual, theme, durationInFrames) => (
+    <CountdownTimerHookScene
+      kicker={visual.kicker}
+      fromNum={visual.fromNum}
+      toNum={visual.toNum}
+      unit={visual.unit}
+      headline={visual.headline}
+      subline={visual.subline}
+      durationInFrames={durationInFrames}
+      theme={theme}
+    />
+  ),
+  'circular-progress-rings': (visual, theme) => (
+    <CircularProgressRingsScene
+      heading={visual.heading}
+      rings={visual.rings}
+      theme={theme}
+    />
+  ),
+  'progress-bar-race': (visual, theme) => (
+    <ProgressBarRaceScene
+      heading={visual.heading}
+      unit={visual.unit}
+      items={visual.items}
+      theme={theme}
+    />
+  ),
+  'area-stack-chart': (visual, theme) => (
+    <AreaStackChartScene
+      heading={visual.heading}
+      unit={visual.unit}
+      labels={visual.labels}
+      series={visual.series}
+      theme={theme}
+    />
+  ),
+  'animated-checklist': (visual, theme) => (
+    <AnimatedChecklistScene
+      heading={visual.heading}
+      badge={visual.badge}
+      items={visual.items}
+      theme={theme}
+    />
+  ),
+  'bubble-pop-callout': (visual, theme) => (
+    <BubblePopCalloutScene
+      kicker={visual.kicker}
+      mainWord={visual.mainWord}
+      bubbles={visual.bubbles}
+      subline={visual.subline}
+      theme={theme}
+    />
+  ),
+  'split-flap-board': (visual, theme, durationInFrames) => (
+    <SplitFlapBoardScene
+      heading={visual.heading}
+      fromText={visual.fromText}
+      toText={visual.toText}
+      tag={visual.tag}
+      subline={visual.subline}
+      durationInFrames={durationInFrames}
+      theme={theme}
+    />
+  ),
+  'custom-svg': (visual, theme, durationInFrames) => (
         <CustomSvgScene
           title={visual.title}
           subtitle={visual.subtitle}
@@ -1056,8 +1077,21 @@ export const VisualBlockDispatcher: React.FC<{
           motion={visual.motion}
           theme={theme}
         />
-      );
-  }
+  ),
+};
+
+export const VisualBlockDispatcher: React.FC<{
+  visual: VisualBlockSpec;
+  durationInFrames: number;
+  themeName: ThemeName;
+}> = ({ visual, durationInFrames, themeName }) => {
+  const theme = THEMES[themeName];
+  const renderBlock = VISUAL_BLOCK_RENDERERS[visual.type] as (
+    v: VisualBlockSpec,
+    t: ThemeTokens,
+    d: number
+  ) => React.ReactNode;
+  return <>{renderBlock ? renderBlock(visual, theme, durationInFrames) : null}</>;
 };
 
 /** 供積木挑選器縮圖預覽使用的單幕畫布元件 */
@@ -1120,14 +1154,16 @@ const BeatVisualRenderer: React.FC<{
       ? Math.max(0.75, Math.min(1.6, fontScale))
       : DEFAULT_FONT_SCALE;
 
-  // 純字體大小倍率：僅乘算各元素 inline fontSize 與 SVG <text> font-size，不更動卡片外框與圖示尺寸
+  // 純字體大小倍率：僅在倍率或 visual 變更時套用，避免每影格全樹 querySelectorAll('*') 造成效能瓶頸
   useLayoutEffect(() => {
     const root = contentRef.current;
     if (!root) return;
     const isDefault = Math.abs(userFontScale - 1) < 1e-3;
-    const nodes = root.querySelectorAll<HTMLElement | SVGElement>('*');
-    for (let i = 0; i < nodes.length; i += 1) {
-      const el = nodes[i];
+    if (isDefault && !root.dataset.hasFontScaled) {
+      return;
+    }
+
+    const applyToElement = (el: Element) => {
       if (el instanceof HTMLElement) {
         const inlineFs = el.style.fontSize;
         if (inlineFs && inlineFs.endsWith('px')) {
@@ -1139,9 +1175,10 @@ const BeatVisualRenderer: React.FC<{
             }
           }
           if (Number.isFinite(base) && base > 0) {
-            el.style.fontSize = isDefault
-              ? `${base}px`
-              : `${(base * userFontScale).toFixed(2)}px`;
+            const target = isDefault ? `${base}px` : `${(base * userFontScale).toFixed(2)}px`;
+            if (el.style.fontSize !== target) {
+              el.style.fontSize = target;
+            }
           }
         }
       } else if (el instanceof SVGElement) {
@@ -1155,15 +1192,44 @@ const BeatVisualRenderer: React.FC<{
             }
           }
           if (Number.isFinite(base) && base > 0) {
-            el.setAttribute(
-              'font-size',
-              isDefault ? String(base) : (base * userFontScale).toFixed(2)
-            );
+            const target = isDefault ? String(base) : (base * userFontScale).toFixed(2);
+            if (attrFs !== target) {
+              el.setAttribute('font-size', target);
+            }
           }
         }
       }
+    };
+
+    const applyTree = (container: Element) => {
+      const nodes = container.querySelectorAll<HTMLElement | SVGElement>('*');
+      for (let i = 0; i < nodes.length; i += 1) {
+        applyToElement(nodes[i]);
+      }
+    };
+
+    applyTree(root);
+    if (isDefault) {
+      delete root.dataset.hasFontScaled;
+      return;
     }
-  }, [userFontScale, frame, visual]);
+    root.dataset.hasFontScaled = '1';
+
+    // 僅針對動態插入的子節點補套縮放，不隨 frame 重掃整棵 DOM
+    const observer = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        for (let i = 0; i < m.addedNodes.length; i += 1) {
+          const added = m.addedNodes[i];
+          if (added instanceof Element) {
+            applyToElement(added);
+            applyTree(added);
+          }
+        }
+      }
+    });
+    observer.observe(root, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [userFontScale, visual]);
 
   // 退場柔和淡出（最後 7 格）
   const exitStart = Math.max(0, durationInFrames - 7);
@@ -1383,26 +1449,40 @@ export const EpisodePlayer: React.FC<EpisodePlayerProps> = ({
   const frame = useCurrentFrame();
   const theme = THEMES[themeName];
 
+  const chapterEntries = useMemo(() => {
+    const list: Array<{ startFrame: number; index: number; info: ChapterInfo }> = [];
+    let idx = 0;
+    for (const beat of timeline.beats) {
+      if (beat.chapter) {
+        list.push({
+          startFrame: beat.startFrame,
+          index: idx,
+          info: {
+            badgeText: beat.chapter.badgeText,
+            title: beat.chapter.title,
+            startFrame: beat.startFrame,
+            bgPattern: beat.chapter.bgPattern,
+          },
+        });
+        idx += 1;
+      }
+    }
+    return list;
+  }, [timeline.beats]);
+
   let activeChapter: ChapterInfo | undefined;
   let activeChapterIndex = -1;
-  let seenChapters = 0;
-  for (const beat of timeline.beats) {
-    if (beat.chapter) {
-      const idx = seenChapters;
-      seenChapters += 1;
-      if (frame >= beat.startFrame) {
-        activeChapterIndex = idx;
-        activeChapter = {
-          badgeText: beat.chapter.badgeText,
-          title: beat.chapter.title,
-          startFrame: beat.startFrame,
-          bgPattern: beat.chapter.bgPattern,
-        };
-      }
+  for (const ch of chapterEntries) {
+    if (frame >= ch.startFrame) {
+      activeChapterIndex = ch.index;
+      activeChapter = ch.info;
     }
   }
 
-  const allSubtitles: SubtitleCue[] = timeline.beats.flatMap((b) => b.subtitles);
+  const allSubtitles: SubtitleCue[] = useMemo(
+    () => timeline.beats.flatMap((b) => b.subtitles),
+    [timeline.beats]
+  );
 
   return (
     <StageCanvas

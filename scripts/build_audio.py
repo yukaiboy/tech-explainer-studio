@@ -320,6 +320,7 @@ async def _synthesize_innolux_tts(
     api_key: str,
     voice_name: str,
     tmp_wav: str,
+    client: httpx.AsyncClient | None = None,
 ) -> None:
     """
     呼叫群創內網 Gemini 原生 Passthrough TTS 端點（gemini-3.1-flash-tts-preview:generateContent），
@@ -357,8 +358,11 @@ async def _synthesize_innolux_tts(
     last_err: Exception | None = None
     for attempt in range(1, 3):
         try:
-            async with httpx.AsyncClient(timeout=60.0) as client:
+            if client is not None:
                 resp = await client.post(url, headers=headers, json=payload)
+            else:
+                async with httpx.AsyncClient(timeout=60.0) as local_client:
+                    resp = await local_client.post(url, headers=headers, json=payload)
             if resp.status_code >= 400:
                 raise RuntimeError(
                     f"INNOLUX TTS API 錯誤 ({resp.status_code}): {resp.text[:260]}"
@@ -427,6 +431,7 @@ async def _synthesize_openai_tts(
     voice: str,
     rate: str,
     tmp_mp3: str,
+    client: httpx.AsyncClient | None = None,
 ) -> None:
     base = base_url.rstrip("/")
     if not base:
@@ -443,14 +448,17 @@ async def _synthesize_openai_tts(
         "speed": _rate_to_speed_float(rate),
     }
 
-    async with httpx.AsyncClient(timeout=45.0) as client:
+    if client is not None:
         resp = await client.post(f"{base}/audio/speech", headers=headers, json=payload)
-        if resp.status_code >= 400:
-            raise RuntimeError(f"內網 TTS API 錯誤 ({resp.status_code}): {resp.text[:220]}")
-        if len(resp.content) <= 256:
-            raise RuntimeError("內網 TTS API 回傳音檔過小或為空")
-        with open(tmp_mp3, "wb") as f:
-            f.write(resp.content)
+    else:
+        async with httpx.AsyncClient(timeout=45.0) as local_client:
+            resp = await local_client.post(f"{base}/audio/speech", headers=headers, json=payload)
+    if resp.status_code >= 400:
+        raise RuntimeError(f"內網 TTS API 錯誤 ({resp.status_code}): {resp.text[:220]}")
+    if len(resp.content) <= 256:
+        raise RuntimeError("內網 TTS API 回傳音檔過小或為空")
+    with open(tmp_mp3, "wb") as f:
+        f.write(resp.content)
 
 
 async def _synthesize_windows_sapi(
@@ -516,6 +524,7 @@ async def synthesize_beat(
     rate: str,
     out_base_path: str,
     tts_settings: dict[str, str] | None = None,
+    http_client: httpx.AsyncClient | None = None,
 ) -> str:
     cfg = tts_settings or {"ttsProvider": "edge", "ttsFallbackOffline": "true"}
     provider = cfg.get("ttsProvider", "edge")
@@ -543,6 +552,7 @@ async def synthesize_beat(
                 api_key=cfg.get("innoluxTtsApiKey", ""),
                 voice_name=active_voice,
                 tmp_wav=tmp_wav,
+                client=http_client,
             )
             return _safe_commit_mp3(tmp_wav, out_wav)
         except Exception as exc:
@@ -571,6 +581,7 @@ async def synthesize_beat(
                 voice=cfg.get("ttsVoice", "zf_xiaoxiao"),
                 rate=rate,
                 tmp_mp3=tmp_mp3,
+                client=http_client,
             )
             return _safe_commit_mp3(tmp_mp3, out_mp3)
         except Exception as exc:
@@ -712,8 +723,6 @@ def auto_wrap_narration(
         return [text]
 
     # 計算需要的平均段數，從最接近平均寬度的標點遞迴切分，避免最後剩孤兒短句
-    import math
-
     parts_needed = max(2, math.ceil(total_w / max_width))
     target_w = total_w / parts_needed
     cut = _find_best_split_index(text, target_w)
@@ -965,37 +974,65 @@ async def build_episode(
         else {}
     )
 
-    # 依序合成語音（避免並發過高遭 Edge TTS 限流，並確保無損壞空檔）
+    # 受控併發合成語音（共用 AsyncClient + Semaphore 避免限流，並正確相容 .wav/.mp3 快取）
     active_audio_map: dict[str, str] = {}
-    for beat in beats:
-        beat_id = beat["id"]
-        custom_mp3 = os.path.join(audio_dir, f"custom_{beat_id}.mp3")
-        custom_wav = os.path.join(audio_dir, f"custom_{beat_id}.wav")
-        target_mp3 = os.path.join(audio_dir, f"{beat_id}.mp3")
-        prev_fname = file_map.get(beat_id, f"{beat_id}.mp3")
-        prev_path = os.path.join(audio_dir, prev_fname)
-        # 去除旁白裡用來指定字幕換頁的換行符，讓配音自然連貫且只改換行時不重算 TTS
-        spoken_text = re.sub(r"\s*\n+\s*", "", str(beat.get("narration") or "")).strip()
-        sig = f"{tts_sig_prefix}|{rate}|{spoken_text}"
+    max_concurrency = 1 if tts_provider == "windows_sapi" else 4
+    sem = asyncio.Semaphore(max_concurrency)
 
-        if os.path.exists(custom_wav) and os.path.getsize(custom_wav) > 512:
-            active_audio_map[beat_id] = f"custom_{beat_id}.wav"
-            print(f"[{beat_id}] 使用自備錄音檔: custom_{beat_id}.wav")
-        elif os.path.exists(custom_mp3) and os.path.getsize(custom_mp3) > 512:
-            active_audio_map[beat_id] = f"custom_{beat_id}.mp3"
-            print(f"[{beat_id}] 使用自備錄音檔: custom_{beat_id}.mp3")
-        else:
-            force_this = force_regen or (only_beats is not None and beat_id in only_beats)
-            sig_changed = (beat_id in tts_meta and tts_meta[beat_id] != sig)
-            missing_mp3 = (not os.path.exists(prev_path) or os.path.getsize(prev_path) <= 512)
-            # 舊版音檔沒有逐字時間戳，Edge 來源時自動補合成一次，字幕才能逐字對齊
-            missing_words = (
-                tts_provider == "edge"
-                and prev_fname.endswith(".mp3")
-                and load_word_timings(audio_dir, prev_fname) is None
-            )
+    def _resolve_existing_audio_fname(beat_id: str) -> tuple[str, str]:
+        if beat_id in file_map:
+            cand = file_map[beat_id]
+            return cand, os.path.join(audio_dir, cand)
+        # 若 _tts_meta.json 遺失，依目前引擎預期副檔名或既有檔案檢查（同時支援 .wav 與 .mp3）
+        preferred_exts = (".wav", ".mp3") if tts_provider in ("innolux_tts", "windows_sapi") else (".mp3", ".wav")
+        for ext in preferred_exts:
+            cand = f"{beat_id}{ext}"
+            cand_path = os.path.join(audio_dir, cand)
+            if os.path.exists(cand_path) and os.path.getsize(cand_path) > 512:
+                return cand, cand_path
+        default_ext = preferred_exts[0]
+        return f"{beat_id}{default_ext}", os.path.join(audio_dir, f"{beat_id}{default_ext}")
 
-            if force_this or sig_changed or missing_mp3 or missing_words:
+    async with httpx.AsyncClient(timeout=60.0) as shared_client:
+        pending_tasks: list[tuple[str, str, str, str]] = []
+
+        for beat in beats:
+            beat_id = beat["id"]
+            custom_mp3 = os.path.join(audio_dir, f"custom_{beat_id}.mp3")
+            custom_wav = os.path.join(audio_dir, f"custom_{beat_id}.wav")
+            target_mp3 = os.path.join(audio_dir, f"{beat_id}.mp3")
+            prev_fname, prev_path = _resolve_existing_audio_fname(beat_id)
+            # 去除旁白裡用來指定字幕換頁的換行符，讓配音自然連貫且只改換行時不重算 TTS
+            spoken_text = re.sub(r"\s*\n+\s*", "", str(beat.get("narration") or "")).strip()
+            sig = f"{tts_sig_prefix}|{rate}|{spoken_text}"
+
+            if os.path.exists(custom_wav) and os.path.getsize(custom_wav) > 512:
+                active_audio_map[beat_id] = f"custom_{beat_id}.wav"
+                print(f"[{beat_id}] 使用自備錄音檔: custom_{beat_id}.wav")
+            elif os.path.exists(custom_mp3) and os.path.getsize(custom_mp3) > 512:
+                active_audio_map[beat_id] = f"custom_{beat_id}.mp3"
+                print(f"[{beat_id}] 使用自備錄音檔: custom_{beat_id}.mp3")
+            else:
+                force_this = force_regen or (only_beats is not None and beat_id in only_beats)
+                sig_changed = (beat_id in tts_meta and tts_meta[beat_id] != sig)
+                missing_audio = (not os.path.exists(prev_path) or os.path.getsize(prev_path) <= 512)
+                # 舊版音檔沒有逐字時間戳，Edge 來源時自動補合成一次，字幕才能逐字對齊
+                missing_words = (
+                    tts_provider == "edge"
+                    and prev_fname.endswith(".mp3")
+                    and load_word_timings(audio_dir, prev_fname) is None
+                )
+
+                if force_this or sig_changed or missing_audio or missing_words:
+                    pending_tasks.append((beat_id, spoken_text, sig, target_mp3))
+                else:
+                    if beat_id not in tts_meta:
+                        tts_meta[beat_id] = sig
+                    file_map.setdefault(beat_id, prev_fname)
+                    active_audio_map[beat_id] = prev_fname
+
+        async def _run_one_tts(beat_id: str, spoken_text: str, sig: str, target_mp3: str) -> None:
+            async with sem:
                 print(f"[{beat_id}] 正在透過 {tts_provider} 合成語音...")
                 saved_fname = await synthesize_beat(
                     spoken_text,
@@ -1003,14 +1040,14 @@ async def build_episode(
                     rate,
                     target_mp3,
                     tts_settings=tts_settings,
+                    http_client=shared_client,
                 )
                 tts_meta[beat_id] = sig
                 file_map[beat_id] = saved_fname
                 active_audio_map[beat_id] = saved_fname
-            else:
-                if beat_id not in tts_meta:
-                    tts_meta[beat_id] = sig
-                active_audio_map[beat_id] = prev_fname
+
+        if pending_tasks:
+            await asyncio.gather(*(_run_one_tts(*t) for t in pending_tasks))
 
     tts_meta["_files"] = file_map
     with open(meta_cache_path, "w", encoding="utf-8") as mf:
@@ -1101,8 +1138,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="建置單集 TTS 配音與 Remotion 時間軸")
     parser.add_argument(
         "--script",
-        default=os.path.join("src", "episodes", "demo-agent-script.json"),
-        help="劇本設定 JSON 路徑",
+        default="",
+        help="劇本設定 JSON 路徑（若省略將自動選取 src/episodes/ 內第一份劇本）",
     )
     parser.add_argument(
         "--force",
@@ -1117,9 +1154,17 @@ def main() -> None:
     parser.add_argument(
         "--dedup-visuals",
         action="store_true",
-        help="自動檢查並消除 27 幕內重複的視覺積木類型",
+        help="自動檢查並消除 91 幕內重複的視覺積木類型",
     )
     args = parser.parse_args()
+    if not args.script:
+        ep_dir = os.path.join("src", "episodes")
+        candidates = sorted(
+            f for f in os.listdir(ep_dir) if f.endswith("-script.json")
+        ) if os.path.isdir(ep_dir) else []
+        if not candidates:
+            parser.error("請透過 --script 指定劇本 JSON 路徑（src/episodes/ 內找不到 *-script.json）")
+        args.script = os.path.join(ep_dir, candidates[0])
     only_beats = (
         {b.strip() for b in args.beats.split(",") if b.strip()}
         if args.beats

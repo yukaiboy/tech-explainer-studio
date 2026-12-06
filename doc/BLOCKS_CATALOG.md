@@ -1,6 +1,6 @@
-# Tech Explainer Studio — 視覺積木完整圖鑑（91 + 1 種）
+# Tech Explainer Studio — 視覺積木完整圖鑑（101 + 1 種）
 
-> 本文檔依據程式碼權威定義自動彙整，涵蓋目前專案內建之 **91 個標準視覺積木** ＋ **1 個 `custom-svg` 自由繪圖積木**（共 **92 個**），提供分類總覽、適用場景、核心欄位與對應 React/Remotion 元件檔案。
+> 本文檔依據程式碼權威定義自動彙整，涵蓋目前專案內建之 **101 個標準視覺積木** ＋ **1 個 `custom-svg` 自由繪圖積木**（共 **102 個**），提供分類總覽、適用場景、核心欄位與對應 React/Remotion 元件檔案。
 
 - **型別權威來源**：[`src/types/episode.ts`](../src/types/episode.ts)
 - **播放器派發引擎**：[`src/components/EpisodePlayer.tsx`](../src/components/EpisodePlayer.tsx)
@@ -12,17 +12,17 @@
 
 | 分類代碼 | 分類名稱 | 積木數量 | 核心用途定位 |
 | :--- | :--- | :---: | :--- |
-| `intro` | 🌟 開場破題 | **9** | 用於影片開場前 5 秒搶抓注意力（Hook）、大章節過場聚光燈，或全片綱要定調。 |
-| `compare` | ⚖️ 對比決策 | **11** | 用於呈現「舊做法 vs 新方案」、「優缺點權衡」、「多維度矩陣評比」與「技術選型取捨」。 |
+| `intro` | 🌟 開場破題 | **10** | 用於影片開場前 5 秒搶抓注意力（Hook）、大章節過場聚光燈，或全片綱要定調。 |
+| `compare` | ⚖️ 對比決策 | **12** | 用於呈現「舊做法 vs 新方案」、「優缺點權衡」、「多維度矩陣評比」與「技術選型取捨」。 |
 | `flow` | 🔄 流程看板 | **12** | 用於拆解「執行步驟」、「演進時間軸」、「資料流拓撲」、「狀態轉換」與「DevOps / 事件管線」。 |
-| `data` | 📊 數據趨勢 | **12** | 用於視覺化「效能實測數據」、「趨勢走勢」、「佔比結構」、「長尾延遲」與「熱力分布」。 |
+| `data` | 📊 數據趨勢 | **15** | 用於視覺化「效能實測數據」、「趨勢走勢」、「佔比結構」、「長尾延遲」與「熱力分布」。 |
 | `tech` | 💻 系統技術 | **13** | 專為工程師與技術架構設計，涵蓋程式碼 Diff、API、DB Schema、時序圖、網路握手與容器拓撲。 |
-| `callout` | 💡 重點踩坑 | **8** | 用於「重點條列總結」、「常見迷思糾偏」、「踩坑警告與正解」、「FAQ 問答」與「術語詞典」。 |
+| `callout` | 💡 重點踩坑 | **9** | 用於「重點條列總結」、「常見迷思糾偏」、「踩坑警告與正解」、「FAQ 問答」與「術語詞典」。 |
 | `structure` | 🏛️ 結構根因 | **9** | 用於拆解「模組相依性」、「系統分層」、「根因魚骨圖」、「組織／樹狀架構」與「流量桑基圖」。 |
 | `mockup` | 📱 互動推播 | **6** | 模擬真實操作介面（對話、瀏覽器、手機、IDE、通知推播）。 |
-| `image` | 🖼️ 圖片解說 | **6** | 將實際截圖或原圖放上舞台，搭配聚光燈放大平移或圖文並列解析。 |
-| `typography` | ✍️ 文字動態 | **5** | 專注於「純文字動態排印（Kinetic Typography）」，不依賴複雜圖表，以字體節奏、打字機、故障風與關鍵字氣泡製造強烈焦點。 |
-| `custom` | 🎨 自由繪圖 | **1** | 自由創作逃生門：當 87 個標準積木仍無法表達特殊構圖時，可直接撰寫分層 SVG 與動態參數。 |
+| `image` | 🖼️ 圖影解說 | **7** | 將實際截圖、錄影短片或情境底圖放上舞台，搭配聚光燈放大、游標點擊、圖文並列或節目名牌解析。 |
+| `typography` | ✍️ 文字動態 | **8** | 專注於「純文字動態排印（Kinetic Typography）」，不依賴複雜圖表，以字體節奏、打字機、故障風、跑馬燈、翻牌與關鍵字氣泡製造強烈焦點。 |
+| `custom` | 🎨 自由繪圖 | **1** | 自由創作逃生門：當 101 個標準積木仍無法表達特殊構圖時，可直接撰寫分層 SVG 與動態參數。 |
 | **合計** | **全專案視覺積木** | **92** | **91 個標準積木 ＋ 1 個 `custom-svg` 自由繪圖積木** |
 
 ---
@@ -165,9 +165,9 @@
 | 5 | `ide-inline-diff` | **編輯器行內 AI 建議氣泡** | 模擬 IDE 行內 diff 紅刪綠增＋浮動 AI 建議氣泡與 Tab 自動套用動畫 | `fileName`: `string`<br>`contextBefore`: `string`<br>`removedLine`: `string`<br>`suggestedLine`: `string`<br>`aiPromptNote`: `string`<br>`acceptLabel?`: `string` | [`IdeInlineDiffScene`](../src/components/blocks/MockupExtraBlocks.tsx) (`MockupExtraBlocks.tsx`) |
 | 6 | `toast-alert-stack` | **多層系統狀態 Toast 堆疊** | 由上而下錯峰滑入的 Info／Success／Warn／Error 狀態通知卡堆疊 | `heading`: `string`<br>`toasts`: `ToastAlertItem[]` | [`ToastAlertStackScene`](../src/components/blocks/MockupExtraBlocks.tsx) (`MockupExtraBlocks.tsx`) |
 
-### 9. 🖼️ 圖片解說（`image`，共 6 個）
+### 9. 🖼️ 圖影解說（`image`，共 7 個）
 
-> 將實際截圖或原圖放上舞台，搭配聚光燈放大平移或圖文並列解析。
+> 將實際截圖、錄影短片或情境底圖放上舞台，搭配聚光燈放大平移、圖文並列或節目名牌解析。
 
 | # | `visual.type` | 中文名稱 | 視覺效果與適用場景 | 核心欄位（`?` 為選填） | 實作元件 |
 | :---: | :--- | :--- | :--- | :--- | :--- |
@@ -177,10 +177,11 @@
 | 4 | `image-callout-pins` | **截圖 ①②③ 編號標註** | 截圖全景完整保留，依旁白節奏逐一彈出 ①②③ 發光編號圓點與右側解說清單 | `heading?`: `string`<br>`imagePath`: `string`<br>`caption?`: `string`<br>`frameStyle?`: `ImageFrameStyle`<br>`pins`: `ImageCalloutPin[]` | [`ImageCalloutPinsScene`](../src/components/blocks/ImageExplainBlocks.tsx) (`ImageExplainBlocks.tsx`) |
 | 5 | `image-sequence-steps` | **多張截圖步驟輪播** | 單一幕內放入 2～5 張連續操作截圖，搭配頂部步驟進度條自動平滑切換 | `heading?`: `string`<br>`frameStyle?`: `ImageFrameStyle`<br>`steps`: `ImageSequenceStep[]` | [`ImageSequenceStepsScene`](../src/components/blocks/ImageExplainBlocks.tsx) (`ImageExplainBlocks.tsx`) |
 | 6 | `video-clip` | **操作錄影短片嵌入** | 將實機錄製的 MP4 / WebM 操作短片嵌進 macOS 或 3D 視窗播放，支援倍速與靜音 | `heading?`: `string`<br>`videoPath`: `string`<br>`caption?`: `string`<br>`frameStyle?`: `ImageFrameStyle`<br>`muted?`: `boolean`<br>`loop?`: `boolean`<br>`startFromSec?`: `number`<br>`playbackRate?`: `number` | [`VideoClipScene`](../src/components/blocks/ImageExplainBlocks.tsx) (`ImageExplainBlocks.tsx`) |
+| 7 | `lower-third-card` | **圖影底圖名牌卡** | 滿版背景圖（Ken Burns 微幅推鏡＋暗角漸層）搭配左下角節目級名牌與來源標籤 | `kicker?`: `string`<br>`title`: `string`<br>`subtitle?`: `string`<br>`badge?`: `string`<br>`icon?`: `IconName`<br>`imagePath?`: `string` | [`LowerThirdCardScene`](../src/components/blocks/MotionPackBlocks.tsx) (`MotionPackBlocks.tsx`) |
 
-### 10. ✍️ 文字動態（`typography`，共 5 個）
+### 10. ✍️ 文字動態（`typography`，共 8 個）
 
-> 專注於「純文字動態排印（Kinetic Typography）」，不依賴複雜圖表，以字體節奏、打字機、故障風與關鍵字氣泡製造強烈焦點。
+> 專注於「純文字動態排印（Kinetic Typography）」，不依賴複雜圖表，以字體節奏、打字機、故障風、跑馬燈、翻牌與關鍵字氣泡製造強烈焦點。
 
 | # | `visual.type` | 中文名稱 | 視覺效果與適用場景 | 核心欄位（`?` 為選填） | 實作元件 |
 | :---: | :--- | :--- | :--- | :--- | :--- |
@@ -189,10 +190,15 @@
 | 3 | `typewriter-highlight` | **打字機與螢光筆重點句** | 逐字敲出長句，並對指定關鍵字詞自動劃上發光螢光筆底線 | `text`: `string`<br>`highlights?`: `string[]`<br>`kicker?`: `string`<br>`authorOrSource?`: `string`<br>`showCursor?`: `boolean` | [`TypewriterHighlightScene`](../src/components/blocks/TypographyBlocks.tsx) (`TypographyBlocks.tsx`) |
 | 4 | `glitch-alert-text` | **故障風警示標語** | RGB 色差分離＋掃描線震盪進場，適合痛點警告、破除迷思或關鍵轉折 | `headline`: `string`<br>`tag?`: `string`<br>`subline?`: `string`<br>`severity?`: `'danger' \| 'accent'` | [`GlitchAlertTextScene`](../src/components/blocks/TypographyBlocks.tsx) (`TypographyBlocks.tsx`) |
 | 5 | `floating-word-cloud` | **漂浮關鍵字氣泡群** | 多個短詞膠囊依序彈出並微幅正弦波漂浮，適合技術關鍵字與痛點標籤盤點 | `heading?`: `string`<br>`centerWord?`: `string`<br>`chips`: `Array<object>` | [`FloatingWordCloudScene`](../src/components/blocks/TypographyBlocks.tsx) (`TypographyBlocks.tsx`) |
+| 6 | `marquee-ribbon` | **雙向跑馬燈生態緞帶** | 上下雙向滾動關鍵字緞帶搭配中央主標膠囊，適合大量工具清單 | `heading?`: `string`<br>`centerHighlight?`: `string`<br>`topItems`: `string[]`<br>`bottomItems?`: `string[]` | [`MarqueeRibbonScene`](../src/components/blocks/MotionPackBlocks.tsx) (`MotionPackBlocks.tsx`) |
+| 7 | `bubble-pop-callout` | **氣泡彈跳關鍵詞提示** | 核心大字搭配周圍彈跳彩色膠囊氣泡，輕快活潑總結多項特點 | `kicker?`: `string`<br>`mainWord`: `string`<br>`bubbles`: `Array<object>`<br>`subline?`: `string` | [`BubblePopCalloutScene`](../src/components/blocks/MotionPackBlocks.tsx) (`MotionPackBlocks.tsx`) |
+| 8 | `split-flap-board` | **機械翻牌切換看板** | 機場時刻表風格機械翻牌切換前後狀態／版本 | `heading?`: `string`<br>`fromText`: `string`<br>`toText`: `string`<br>`tag?`: `string`<br>`subline?`: `string` | [`SplitFlapBoardScene`](../src/components/blocks/MotionPackBlocks.tsx) (`MotionPackBlocks.tsx`) |
+
+> 註：其餘 5 個新增積木分別歸類於 `intro`（`countdown-timer-hook`）、`compare`（`flip-card-reveal`）、`data`（`circular-progress-rings`、`progress-bar-race`、`area-stack-chart`）與 `callout`（`animated-checklist`），皆實作於 [`MotionPackBlocks.tsx`](../src/components/blocks/MotionPackBlocks.tsx)。
 
 ### 11. 🎨 自由繪圖（`custom`，共 1 個）
 
-> 自由創作逃生門：當 87 個標準積木仍無法表達特殊構圖時，可直接撰寫分層 SVG 與動態參數。
+> 自由創作逃生門：當 101 個標準積木仍無法表達特殊構圖時，可直接撰寫分層 SVG 與動態參數。
 
 | # | `visual.type` | 中文名稱 | 視覺效果與適用場景 | 核心欄位（`?` 為選填） | 實作元件 |
 | :---: | :--- | :--- | :--- | :--- | :--- |

@@ -16,7 +16,7 @@ export type BlockCategoryKey =
   | 'custom';
 
 export const BLOCK_CATEGORIES: Array<{ key: BlockCategoryKey; label: string }> = [
-  { key: 'all', label: '全部 (92)' },
+  { key: 'all', label: '全部 (102)' },
   { key: 'intro', label: '🌟 開場破題' },
   { key: 'compare', label: '⚖️ 對比決策' },
   { key: 'flow', label: '🔄 流程看板' },
@@ -25,7 +25,7 @@ export const BLOCK_CATEGORIES: Array<{ key: BlockCategoryKey; label: string }> =
   { key: 'callout', label: '💡 重點踩坑' },
   { key: 'structure', label: '🏛️ 結構根因' },
   { key: 'mockup', label: '📱 互動推播' },
-  { key: 'image', label: '🖼️ 圖片解說' },
+  { key: 'image', label: '🖼️ 圖影解說' },
   { key: 'typography', label: '✍️ 文字動態' },
   { key: 'custom', label: '🎨 自由繪圖' },
 ];
@@ -1583,6 +1583,161 @@ export const VISUAL_CATALOG: VisualCatalogItem[] = [
       ],
     },
   },
+  // === 節目包裝、進度與動態排印擴充（+10） ===
+  {
+    type: 'lower-third-card',
+    label: '圖影底圖名牌卡',
+    category: 'image',
+    desc: '滿版背景圖（微幅推鏡＋暗角漸層）搭配左下角切入的新聞節目級名牌與來源標籤',
+    sampleVisual: {
+      type: 'lower-third-card',
+      kicker: 'TECH SPOTLIGHT',
+      title: 'Schema-Driven Engine',
+      subtitle: '單一真實來源自動驅動 102 種動態視覺積木',
+      badge: 'v1.1.0',
+      icon: 'zap',
+      imagePath: '__demo__',
+    },
+  },
+  {
+    type: 'flip-card-reveal',
+    label: '3D 翻轉揭曉卡片',
+    category: 'compare',
+    desc: '卡片於節目中段立體翻轉 180°，從正面常見疑問／迷思切換到背面核心解答',
+    sampleVisual: {
+      type: 'flip-card-reveal',
+      heading: '架構迷思翻轉解析',
+      frontBadge: '常見迷思',
+      frontTitle: '功能越多程式碼越難維護？',
+      frontDesc: '手寫 2,000 行清洗邏輯讓每次擴充都充滿風險',
+      backBadge: '正解架構',
+      backTitle: 'Schema 單一來源自動驗證',
+      backDesc: '新增積木只需宣告 JSON 原型，前後端零重複維護',
+    },
+  },
+  {
+    type: 'marquee-ribbon',
+    label: '雙向跑馬燈生態緞帶',
+    category: 'typography',
+    desc: '上下雙向滾動的關鍵字緞帶搭配中央主標膠囊，適合大量工具清單與節奏呼吸點',
+    sampleVisual: {
+      type: 'marquee-ribbon',
+      heading: '完整支援生態系整合',
+      centerHighlight: '102+ 動態視覺積木',
+      topItems: ['TypeScript', 'Remotion', 'FastAPI', 'Edge TTS', 'Ollama', 'Gemini'],
+      bottomItems: ['React 18', 'Pydantic', 'Tailwind', 'Vite', 'FFmpeg', 'H.265'],
+    },
+  },
+  {
+    type: 'countdown-timer-hook',
+    label: '動態倒數／秒錶破題',
+    category: 'intro',
+    desc: '巨型等寬數字快速倒數或遞增，製造極速效能突破或時間壓迫感的強鉤子開場',
+    sampleVisual: {
+      type: 'countdown-timer-hook',
+      kicker: 'BUILD SPEED',
+      fromNum: 45,
+      toNum: 3,
+      unit: 's',
+      headline: '一鍵並發渲染，耗時從 45 秒縮短至 3 秒',
+      subline: '透過共用 HTTP 連線池與受控併發，徹底釋放管線速度',
+    },
+  },
+  {
+    type: 'circular-progress-rings',
+    label: '多指標進度圓環群',
+    category: 'data',
+    desc: '並排顯示 2～4 個百分比進度圓環與數字成長動畫，適合呈現覆蓋率與達成率',
+    sampleVisual: {
+      type: 'circular-progress-rings',
+      heading: '系統關鍵指標達成率',
+      rings: [
+        { label: '測試覆蓋', value: 96, unit: '%', desc: '自動化迴歸保護', highlight: true },
+        { label: '自動化率', value: 88, unit: '%', desc: '免人工介入' },
+        { label: '渲染穩定', value: 99, unit: '%', desc: '資源上限控管' },
+      ],
+    },
+  },
+  {
+    type: 'progress-bar-race',
+    label: '橫向進度條競賽',
+    category: 'data',
+    desc: '多項指標橫條由左至右平滑填滿並標註名次徽章，直覺比較各方案達成率',
+    sampleVisual: {
+      type: 'progress-bar-race',
+      heading: '各架構處理效能比較',
+      unit: '%',
+      items: [
+        { label: '並發管線 v2', value: 95, maxValue: 100, badge: 'TOP 1', highlight: true },
+        { label: '快取優化版', value: 78, maxValue: 100, badge: 'FAST' },
+        { label: '傳統循序版', value: 34, maxValue: 100 },
+      ],
+    },
+  },
+  {
+    type: 'area-stack-chart',
+    label: '多系列漸層面積圖',
+    category: 'data',
+    desc: '多條趨勢折線搭配半透明漸層面積由左向右描繪，適合呈現流量、成本或算力消長',
+    sampleVisual: {
+      type: 'area-stack-chart',
+      heading: '自動化與人工介入趨勢',
+      unit: '%',
+      labels: ['Q1', 'Q2', 'Q3', 'Q4'],
+      series: [
+        { name: 'AI 自動處理', values: [35, 58, 79, 94], highlight: true },
+        { name: '人工複核', values: [65, 42, 21, 6] },
+      ],
+    },
+  },
+  {
+    type: 'animated-checklist',
+    label: '動態打勾檢查清單',
+    category: 'callout',
+    desc: '項目依序滑入並彈出打勾圖示，適合上線前檢查清單、必備條件或功能支援總覽',
+    sampleVisual: {
+      type: 'animated-checklist',
+      heading: '上線前必檢五件事',
+      badge: 'PRE-FLIGHT',
+      items: [
+        { text: '單一真實來源規格同步驗證', note: 'PASS', checked: true },
+        { text: '原子寫入與併發鎖保護', note: 'PASS', checked: true },
+        { text: '移除逐格 DOM 全樹掃描瓶頸', note: 'PASS', checked: true },
+      ],
+    },
+  },
+  {
+    type: 'bubble-pop-callout',
+    label: '氣泡彈跳關鍵詞提示',
+    category: 'typography',
+    desc: '核心大字搭配周圍漂浮彈出的彩色膠囊氣泡，輕快活潑地總結多項特點',
+    sampleVisual: {
+      type: 'bubble-pop-callout',
+      kicker: 'CORE HIGHLIGHTS',
+      mainWord: '為什麼選用這個架構？',
+      bubbles: [
+        { text: '零重複定義', icon: 'check', highlight: true },
+        { text: '並發不阻塞', icon: 'zap' },
+        { text: '原圖精準對齊', icon: 'image' },
+        { text: '自動迴歸測試', icon: 'shield' },
+      ],
+      subline: '兼顧開發效率、渲染效能與系統穩定性',
+    },
+  },
+  {
+    type: 'split-flap-board',
+    label: '機械翻牌切換看板',
+    category: 'typography',
+    desc: '機場時刻表風格的機械翻牌動畫，從舊狀態／舊版本翻牌切換至新狀態／新版本',
+    sampleVisual: {
+      type: 'split-flap-board',
+      heading: '版本架構全面升級',
+      fromText: 'v1.0.1 MONOLITH',
+      toText: 'v1.1.0 MODULAR',
+      tag: 'UPGRADED',
+      subline: '模組化路由、Schema 驗證與 102 種積木',
+    },
+  },
   // === 自由繪圖逃生門 ===
   {
     type: 'custom-svg',
@@ -2775,6 +2930,112 @@ export function convertVisualBlock(
           icon: i === 0 ? 'zap' : 'check',
           highlight: i === 0,
         })),
+      };
+    case 'lower-third-card':
+      return {
+        type: 'lower-third-card',
+        kicker: 'TECH SPOTLIGHT',
+        title,
+        subtitle: sub || narration.slice(0, 38),
+        badge: 'NEW',
+        icon: 'star',
+        imagePath: (oldVis as any).imagePath || '__demo__',
+      };
+    case 'flip-card-reveal':
+      return {
+        type: 'flip-card-reveal',
+        heading: title,
+        frontBadge: '舊做法',
+        frontTitle: extractedItems[0]?.title || title,
+        frontDesc: extractedItems[0]?.desc || '',
+        backBadge: '新方案',
+        backTitle: extractedItems[1]?.title || title,
+        backDesc: extractedItems[1]?.desc || narration.slice(0, 42),
+      };
+    case 'marquee-ribbon':
+      return {
+        type: 'marquee-ribbon',
+        heading: title,
+        centerHighlight: title,
+        topItems: extractedItems.map((x) => x.title.slice(0, 16)),
+      };
+    case 'countdown-timer-hook':
+      return {
+        type: 'countdown-timer-hook',
+        kicker: 'BENCHMARK',
+        fromNum: 30,
+        toNum: 3,
+        unit: 's',
+        headline: title,
+        subline: sub || narration.slice(0, 42),
+      };
+    case 'circular-progress-rings':
+      return {
+        type: 'circular-progress-rings',
+        heading: title,
+        rings: extractedItems.slice(0, 3).map((x, i) => ({
+          label: x.title.slice(0, 12),
+          value: Math.max(40, 95 - i * 12),
+          unit: '%',
+          desc: x.desc.slice(0, 20),
+          highlight: i === 0,
+        })),
+      };
+    case 'progress-bar-race':
+      return {
+        type: 'progress-bar-race',
+        heading: title,
+        unit: '%',
+        items: extractedItems.slice(0, 4).map((x, i) => ({
+          label: x.title.slice(0, 16),
+          value: Math.max(30, 95 - i * 18),
+          maxValue: 100,
+          badge: i === 0 ? 'TOP' : undefined,
+          highlight: i === 0,
+        })),
+      };
+    case 'area-stack-chart':
+      return {
+        type: 'area-stack-chart',
+        heading: title,
+        unit: '%',
+        labels: ['Q1', 'Q2', 'Q3', 'Q4'],
+        series: [
+          { name: extractedItems[0]?.title || '主指標', values: [30, 55, 78, 94], highlight: true },
+          { name: extractedItems[1]?.title || '對照組', values: [70, 45, 22, 6] },
+        ],
+      };
+    case 'animated-checklist':
+      return {
+        type: 'animated-checklist',
+        heading: title,
+        badge: 'CHECKLIST',
+        items: extractedItems.slice(0, 5).map((x) => ({
+          text: x.title.slice(0, 24),
+          note: x.desc.slice(0, 16),
+          checked: true,
+        })),
+      };
+    case 'bubble-pop-callout':
+      return {
+        type: 'bubble-pop-callout',
+        kicker: 'HIGHLIGHTS',
+        mainWord: title,
+        bubbles: extractedItems.slice(0, 5).map((x, i) => ({
+          text: x.title.slice(0, 14),
+          icon: x.icon,
+          highlight: i === 0,
+        })),
+        subline: sub || narration.slice(0, 40),
+      };
+    case 'split-flap-board':
+      return {
+        type: 'split-flap-board',
+        heading: title,
+        fromText: 'BEFORE',
+        toText: title.slice(0, 18),
+        tag: 'UPGRADED',
+        subline: sub || narration.slice(0, 36),
       };
     case 'custom-svg': {
       const sample = CATALOG_BY_TYPE['custom-svg'].sampleVisual;

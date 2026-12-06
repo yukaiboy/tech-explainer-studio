@@ -121,6 +121,8 @@ export const ImageAnnotationEditor: React.FC<ImageAnnotationEditorProps> = ({
   const [mediaList, setMediaList] = useState<string[]>([]);
   const [videoList, setVideoList] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const [isDragging, setIsDragging] = useState(false);
   const [selectedIdx, setSelectedIdx] = useState<number>(0);
   const [selectedPointIdx, setSelectedPointIdx] = useState<number>(0);
   const [drawNewMode, setDrawNewMode] = useState(false);
@@ -323,8 +325,12 @@ export const ImageAnnotationEditor: React.FC<ImageAnnotationEditorProps> = ({
   }, []);
 
   const handleUploadFile = async (file: File) => {
-    if (!episodeId) return;
+    if (!episodeId) {
+      setUploadError('尚未載入單集 ID，無法上傳媒體');
+      return;
+    }
     setUploading(true);
+    setUploadError('');
     try {
       const fd = new FormData();
       fd.append('file', file);
@@ -332,34 +338,93 @@ export const ImageAnnotationEditor: React.FC<ImageAnnotationEditorProps> = ({
         method: 'POST',
         body: fd,
       });
-      if (!r.ok) throw new Error(await r.text());
+      if (!r.ok) {
+        const rawText = await r.text();
+        let detail = rawText;
+        try {
+          const parsed = JSON.parse(rawText);
+          if (parsed?.detail) detail = String(parsed.detail);
+        } catch {
+          // keep rawText
+        }
+        throw new Error(detail ? `HTTP ${r.status}: ${detail.slice(0, 180)}` : `HTTP ${r.status}`);
+      }
       const data = await r.json();
       if (Array.isArray(data.images)) setMediaList(data.images);
       if (Array.isArray(data.videos)) setVideoList(data.videos);
       if (data.mediaPath || data.imagePath) onChangeImagePath(data.mediaPath || data.imagePath);
-    } catch (err) {
-      console.error('圖片上傳失敗', err);
+    } catch (err: any) {
+      console.error('媒體上傳失敗', err);
+      setUploadError(`上傳失敗：${err?.message || '未知網路或伺服器錯誤'}`);
     } finally {
       setUploading(false);
     }
   };
 
-  const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
-    if (!episodeId || uploading) return;
-    const items = e.clipboardData?.items;
-    if (!items) return;
-    for (let i = 0; i < items.length; i += 1) {
-      const item = items[i];
-      if (item.type.startsWith('image/')) {
-        const blob = item.getAsFile();
-        if (blob) {
-          e.preventDefault();
-          const ext = item.type.split('/')[1] || 'png';
-          const namedFile = new File([blob], `paste_${Date.now()}.${ext}`, { type: item.type });
-          handleUploadFile(namedFile);
-          break;
+  const extractClipboardImage = (cd: DataTransfer | null | undefined): File | null => {
+    if (!cd) return null;
+    if (cd.items) {
+      for (let i = 0; i < cd.items.length; i += 1) {
+        const item = cd.items[i];
+        if (item.type.startsWith('image/')) {
+          const blob = item.getAsFile();
+          if (blob) {
+            const ext = item.type.split('/')[1]?.replace('jpeg', 'jpg') || 'png';
+            return new File([blob], `paste_${Date.now()}.${ext}`, { type: item.type });
+          }
         }
       }
+    }
+    if (cd.files && cd.files.length > 0) {
+      for (let i = 0; i < cd.files.length; i += 1) {
+        const f = cd.files[i];
+        if (f.type.startsWith('image/')) return f;
+      }
+    }
+    return null;
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
+    if (!episodeId || uploading) return;
+    const namedFile = extractClipboardImage(e.clipboardData);
+    if (namedFile) {
+      e.preventDefault();
+      e.stopPropagation();
+      handleUploadFile(namedFile);
+    }
+  };
+
+  useEffect(() => {
+    if (!episodeId || mediaType === 'video') return;
+    const onWindowPaste = (e: ClipboardEvent) => {
+      if (uploading) return;
+      const namedFile = extractClipboardImage(e.clipboardData);
+      if (namedFile) {
+        e.preventDefault();
+        handleUploadFile(namedFile);
+      }
+    };
+    window.addEventListener('paste', onWindowPaste);
+    return () => window.removeEventListener('paste', onWindowPaste);
+  }, [episodeId, mediaType, uploading]);
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    if (!episodeId || uploading) return;
+    const file = e.dataTransfer?.files?.[0];
+    if (!file) return;
+    const isVideo = file.type.startsWith('video/') || /\.(mp4|webm|mov)$/i.test(file.name);
+    const isImage = file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name);
+    if ((mediaType === 'video' && isVideo) || (mediaType !== 'video' && isImage)) {
+      handleUploadFile(file);
+    } else {
+      setUploadError(
+        mediaType === 'video'
+          ? `不支援的影片格式：${file.name}（僅支援 MP4 / WebM / MOV）`
+          : `不支援的圖片格式：${file.name}（僅支援 PNG / JPG / WEBP / GIF / BMP）`
+      );
     }
   };
 
@@ -462,24 +527,69 @@ export const ImageAnnotationEditor: React.FC<ImageAnnotationEditorProps> = ({
     <div
       tabIndex={0}
       onPaste={handlePaste}
+      onDragOver={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!isDragging) setIsDragging(true);
+      }}
+      onDragLeave={(e) => {
+        e.preventDefault();
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+          setIsDragging(false);
+        }
+      }}
+      onDrop={handleDrop}
       style={{
         padding: '10px 12px',
         borderRadius: 10,
-        background: 'rgba(255, 152, 0, 0.06)',
-        border: '1px solid var(--border-accent)',
+        background: isDragging ? 'rgba(255, 152, 0, 0.16)' : 'rgba(255, 152, 0, 0.06)',
+        border: isDragging ? '2px dashed var(--accent-bright)' : '1px solid var(--border-accent)',
         display: 'flex',
         flexDirection: 'column',
         gap: 9,
         outline: 'none',
+        transition: 'background 0.15s, border-color 0.15s',
       }}
     >
       {/* 圖片來源選擇與上傳列 */}
+      {uploadError && (
+        <div
+          style={{
+            padding: '7px 10px',
+            borderRadius: 7,
+            background: 'rgba(239, 68, 68, 0.14)',
+            border: '1px solid rgba(239, 68, 68, 0.45)',
+            color: '#fca5a5',
+            fontSize: 12,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+          }}
+        >
+          <span>❌ {uploadError}</span>
+          <button
+            type="button"
+            onClick={() => setUploadError('')}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              color: '#fca5a5',
+              cursor: 'pointer',
+              padding: 2,
+              display: 'inline-flex',
+            }}
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent-bright)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
           <ImageIcon size={13} />{' '}
           {mediaType === 'video'
-            ? '錄影短片素材設定（支援 MP4 / WebM / MOV）'
-            : '原圖素材與標註設定（點選此區可 Ctrl+V 貼上截圖）'}
+            ? '錄影短片素材設定（支援拖拉上傳 MP4 / WebM / MOV）'
+            : '原圖素材與標註設定（支援拖拉圖片或直接 Ctrl+V 貼上截圖）'}
         </span>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
           {(mediaType === 'video' ? videoList : mediaList).length > 0 && (

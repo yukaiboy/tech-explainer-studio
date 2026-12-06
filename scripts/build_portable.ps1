@@ -72,8 +72,9 @@ $PthFile = Get-ChildItem -Path $RuntimePy -Filter "python*._pth" | Select-Object
 if (-not $PthFile) {
     throw "Cannot find python*._pth in $RuntimePy"
 }
+$PyShortVer = ($PythonVer.Split('.')[0..1]) -join ''
 $PthLines = @(
-    "python313.zip",
+    "python$PyShortVer.zip",
     ".",
     "Lib\site-packages",
     "..\..",
@@ -126,14 +127,18 @@ export const EPISODE_REGISTRY: RegisteredEpisode[] = [];
 [System.IO.File]::WriteAllText((Join-Path $PortableDir "src\episodes\registry.ts"), ($PortableRegistry -replace "`r?`n", "`r`n"), [System.Text.UTF8Encoding]::new($false))
 
 Invoke-Robocopy -Source (Join-Path $ProjectRoot "public") -Dest (Join-Path $PortableDir "public") -ExtraArgs @(
-    "/XD", (Join-Path $ProjectRoot "public\audio")
+    "/XD", (Join-Path $ProjectRoot "public\audio"), (Join-Path $ProjectRoot "public\media")
 )
 New-Item -ItemType Directory -Force -Path (Join-Path $PortableDir "public\audio") | Out-Null
 New-Item -ItemType File -Force -Path (Join-Path $PortableDir "public\audio\.gitkeep") | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $PortableDir "public\media") | Out-Null
+New-Item -ItemType File -Force -Path (Join-Path $PortableDir "public\media\.gitkeep") | Out-Null
 
 Invoke-Robocopy -Source (Join-Path $ProjectRoot "scripts") -Dest (Join-Path $PortableDir "scripts") -ExtraArgs @("/XD", "__pycache__", "/XF", "build_portable.ps1")
 Invoke-Robocopy -Source (Join-Path $ProjectRoot "workbench") -Dest (Join-Path $PortableDir "workbench") -ExtraArgs @(
     "/XD", "__pycache__", ".state", "node_modules",
+    (Join-Path $ProjectRoot "workbench\ui\dist\audio"),
+    (Join-Path $ProjectRoot "workbench\ui\dist\media"),
     "/XF", ".ai_config.json", ".runtime_bridge.json"
 )
 Invoke-Robocopy -Source (Join-Path $ProjectRoot "node_modules") -Dest (Join-Path $PortableDir "node_modules")
@@ -162,7 +167,7 @@ echo   Tech Explainer Studio - Portable Workbench
 echo ========================================================
 echo.
 
-for /f "tokens=5" %%a in ('netstat -ano -p TCP ^| findstr ":4321" ^| findstr "LISTENING"') do (
+for /f "tokens=5" %%a in ('netstat -ano -p TCP ^| findstr /R ":4321 " ^| findstr "LISTENING"') do (
     if not "%%a"=="0" taskkill /F /T /PID %%a >nul 2>nul
 )
 

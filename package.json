@@ -1,6 +1,6 @@
 {
   "name": "tech-explainer-studio",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "程式化 2D 向量 UI 動態圖解科技解說影片工作室（Remotion + Edge TTS）",
   "private": true,
   "scripts": {
@@ -10,9 +10,9 @@
     "studio": "remotion studio",
     "tts": "powershell -ExecutionPolicy Bypass -Command \".\\.venv\\Scripts\\python.exe scripts/build_audio.py\"",
     "sfx": "powershell -ExecutionPolicy Bypass -Command \".\\.venv\\Scripts\\python.exe scripts/generate_sfx.py\"",
-    "render": "remotion render src/index.ts SlidesRescueEpisode out/slides-rescue.mp4",
-    "render:clean": "remotion render src/index.ts SlidesRescueEpisode out/slides-rescue-clean.mp4 --props=\"{\\\"showSubtitles\\\":false,\\\"showBranding\\\":false,\\\"showProgressBar\\\":false}\"",
-    "render:demo": "remotion render src/index.ts DemoEpisode out/demo-episode.mp4",
+    "render": "remotion render src/index.ts SkillStoreEpisode out/skill-store.mp4",
+    "render:clean": "remotion render src/index.ts SkillStoreEpisode out/skill-store-clean.mp4 --props=\"{\\\"showSubtitles\\\":false,\\\"showBranding\\\":false,\\\"showProgressBar\\\":false}\"",
+    "verify:registry": "powershell -ExecutionPolicy Bypass -Command \".\\.venv\\Scripts\\python.exe scripts/sync_visual_registry.py\"",
     "workbench": "node scripts/start_workbench.mjs",
     "preworkbench:build": "node scripts/sync_registry.mjs",
     "workbench:build": "vite build",

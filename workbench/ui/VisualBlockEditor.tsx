@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Code2, FormInput, Plus, Trash2 } from 'lucide-react';
 import { VisualBlockSpec } from '../../src/types/episode';
-import { ICON_OPTIONS } from './visualCatalog';
+import { ICON_OPTIONS, VISUAL_CATALOG } from './visualCatalog';
 import { ImageAnnotationEditor } from './ImageAnnotationEditor';
 
 const FIELD_LABELS: Record<string, string> = {
@@ -78,6 +78,22 @@ const FIELD_LABELS: Record<string, string> = {
   entries: '目錄樹節點',
   path: '檔案／目錄名稱',
   depth: '縮排層級 (0~4)',
+  frontBadge: '正面徽章',
+  frontTitle: '正面標題',
+  frontDesc: '正面說明',
+  backBadge: '背面徽章',
+  backTitle: '背面標題',
+  backDesc: '背面說明',
+  centerHighlight: '中央強調詞',
+  topItems: '上排跑馬燈項目',
+  bottomItems: '下排跑馬燈項目',
+  fromNum: '起始數值',
+  toNum: '目標數值',
+  checked: '已勾選',
+  mainWord: '中央主標詞',
+  bubbles: '氣泡標籤清單',
+  fromText: '翻牌前文字',
+  toText: '翻牌後文字',
   note: '右側備註',
   calloutTitle: '右側解說卡標題',
   calloutDesc: '右側解說卡內文',
@@ -387,7 +403,61 @@ const ENUM_OPTIONS: Record<string, Array<{ value: string; label: string }>> = {
     { value: 'click', label: '🖱️ 點擊觸發波紋 (click)' },
     { value: 'hover', label: '✨ 懸停聚焦提示 (hover)' },
   ],
+  motion: [
+    { value: 'stagger-up', label: '⬆️ 依序上浮 (stagger-up)' },
+    { value: 'draw-in', label: '✍️ 線條描繪 (draw-in)' },
+    { value: 'pulse', label: '💓 呼吸脈動 (pulse)' },
+    { value: 'none', label: '靜態呈現 (none)' },
+  ],
+  lane: [
+    { value: 'main', label: '主幹分支 (main)' },
+    { value: 'feature', label: '功能分支 (feature)' },
+    { value: 'hotfix', label: '緊急修復 (hotfix)' },
+  ],
+  result: [
+    { value: 'success', label: '🟢 成功 (success)' },
+    { value: 'fail', label: '🔴 失敗重試 (fail)' },
+  ],
+  focusEdge: [
+    { value: 'top-left', label: '↖️ 左上邊 (top-left)' },
+    { value: 'top-right', label: '↗️ 右上邊 (top-right)' },
+    { value: 'bottom', label: '⬇️ 底邊 (bottom)' },
+  ],
 };
+
+const CONTEXT_ENUM_OPTIONS: Record<string, Record<string, Array<{ value: string; label: string }>>> = {
+  'code-diff': {
+    kind: [
+      { value: 'context', label: '一般程式碼 (context)' },
+      { value: 'remove', label: '➖ 刪除舊行 (remove)' },
+      { value: 'add', label: '➕ 新增程式碼 (add)' },
+    ],
+  },
+  'state-machine': {
+    kind: [
+      { value: 'initial', label: '⚪ 初始狀態 (initial)' },
+      { value: 'active', label: '🟠 執行中 (active)' },
+      { value: 'warning', label: '🔴 退避／警告 (warning)' },
+      { value: 'done', label: '🟢 完成狀態 (done)' },
+    ],
+  },
+  'cicd-pipeline': {
+    status: [
+      { value: 'pass', label: '🟢 通過 (pass)' },
+      { value: 'running', label: '🟠 執行中 (running)' },
+      { value: 'fail', label: '🔴 失敗 (fail)' },
+    ],
+  },
+  'latency-percentile': {
+    status: [
+      { value: 'good', label: '🟢 正常 (good)' },
+      { value: 'warn', label: '🟡 偏高 (warn)' },
+      { value: 'critical', label: '🔴 長尾超標 (critical)' },
+    ],
+  },
+};
+
+const NUMERIC_ARRAY_KEYS = new Set(['cells', 'values', 'series']);
 
 function createDefaultArrayItem(sample: Record<string, any> | undefined): Record<string, any> {
   if (!sample) return { title: '新項目', desc: '' };
@@ -423,6 +493,7 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
   }, [visual]);
 
   const anyVis = visual as Record<string, any>;
+  const currentMeta = VISUAL_CATALOG.find((item) => item.type === visual.type);
 
   const setField = (key: string, val: any) => {
     onChange({ ...anyVis, [key]: val } as VisualBlockSpec);
@@ -450,15 +521,16 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
       );
     }
 
-    if (key in ENUM_OPTIONS) {
+    const enumOpts = CONTEXT_ENUM_OPTIONS[visual.type]?.[key] ?? ENUM_OPTIONS[key];
+    if (enumOpts) {
       return (
         <select
           className="wb-select"
           style={{ padding: '5px 8px', fontSize: 12 }}
-          value={val || ENUM_OPTIONS[key][0].value}
+          value={val || enumOpts[0].value}
           onChange={(e) => onValChange(e.target.value)}
         >
-          {ENUM_OPTIONS[key].map((opt) => (
+          {enumOpts.map((opt) => (
             <option key={opt.value} value={opt.value}>
               {opt.label}
             </option>
@@ -531,8 +603,11 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
               </div>
             );
           }
-          // 巢狀數值陣列（例如 heatmap-grid 的 cells）
-          if (Array.isArray(v) && (v.length === 0 || typeof v[0] === 'number')) {
+          // 巢狀數值陣列（例如 heatmap-grid 的 cells、cohort-retention 的 values）
+          if (
+            Array.isArray(v) &&
+            ((v.length > 0 && typeof v[0] === 'number') || (v.length === 0 && NUMERIC_ARRAY_KEYS.has(k)))
+          ) {
             return (
               <div key={k} style={{ gridColumn: '1 / -1' }}>
                 <label style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)', marginBottom: 3 }}>
@@ -554,7 +629,7 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
             );
           }
           // 巢狀字串陣列（例如 swimlane steps、tier points、fishbone causes）
-          if (Array.isArray(v) && typeof v[0] === 'string') {
+          if (Array.isArray(v) && (v.length === 0 || typeof v[0] === 'string')) {
             return (
               <div key={k} style={{ gridColumn: '1 / -1' }}>
                 <label style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)', marginBottom: 3 }}>
@@ -722,10 +797,11 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
           {(visual.type === 'image-spotlight' ||
             visual.type === 'image-split' ||
             visual.type === 'image-cursor-walkthrough' ||
-            visual.type === 'image-callout-pins') && (
+            visual.type === 'image-callout-pins' ||
+            visual.type === 'lower-third-card') && (
             <ImageAnnotationEditor
               episodeId={episodeId}
-              imagePath={visual.imagePath}
+              imagePath={visual.imagePath || ''}
               onChangeImagePath={(nextPath) => setField('imagePath', nextPath)}
               focuses={visual.type === 'image-spotlight' ? visual.focuses : undefined}
               onChangeFocuses={
@@ -764,8 +840,20 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
           {Object.entries(anyVis).map(([key, val]) => {
             if (key === 'type') return null;
 
+            const catalogDefaultArr = Array.isArray((currentMeta?.sampleVisual as any)?.[key])
+              ? ((currentMeta?.sampleVisual as any)[key] as any[])
+              : undefined;
+            const inferredIsObjectArray =
+              Array.isArray(val) &&
+              ((val.length > 0 && typeof val[0] === 'object' && val[0] !== null) ||
+                (val.length === 0 &&
+                  catalogDefaultArr &&
+                  catalogDefaultArr.length > 0 &&
+                  typeof catalogDefaultArr[0] === 'object' &&
+                  catalogDefaultArr[0] !== null));
+
             // 1. 字串陣列（如 beforePoints, terminalLines, workerLabels, actors）
-            if (Array.isArray(val) && (val.length === 0 || typeof val[0] === 'string')) {
+            if (Array.isArray(val) && !inferredIsObjectArray && (val.length === 0 || typeof val[0] === 'string')) {
               const strArr: string[] = val;
               return (
                 <div key={key} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
@@ -824,7 +912,10 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
                       className="wb-btn"
                       style={{ padding: '2px 8px', fontSize: 11 }}
                       onClick={() =>
-                        setField(key, [...objArr, createDefaultArrayItem(objArr[objArr.length - 1])])
+                        setField(key, [
+                          ...objArr,
+                          createDefaultArrayItem(objArr[objArr.length - 1] ?? catalogDefaultArr?.[0]),
+                        ])
                       }
                     >
                       <Plus size={11} /> 新增一項

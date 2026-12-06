@@ -773,6 +773,105 @@ export type VisualBlockSpec =
         highlight?: boolean;
       }>;
     }
+  // === 節目包裝、進度與動態排印擴充（+10，總計 102 種） ===
+  | {
+      type: 'lower-third-card';
+      kicker?: string;
+      title: string;
+      subtitle?: string;
+      badge?: string;
+      icon?: IconName;
+      imagePath?: string;
+    }
+  | {
+      type: 'flip-card-reveal';
+      heading?: string;
+      frontBadge?: string;
+      frontTitle: string;
+      frontDesc?: string;
+      backBadge?: string;
+      backTitle: string;
+      backDesc?: string;
+    }
+  | {
+      type: 'marquee-ribbon';
+      heading?: string;
+      centerHighlight?: string;
+      topItems: string[];
+      bottomItems?: string[];
+    }
+  | {
+      type: 'countdown-timer-hook';
+      kicker?: string;
+      fromNum: number;
+      toNum: number;
+      unit?: string;
+      headline: string;
+      subline?: string;
+    }
+  | {
+      type: 'circular-progress-rings';
+      heading?: string;
+      rings: Array<{
+        label: string;
+        value: number;
+        unit?: string;
+        desc?: string;
+        highlight?: boolean;
+      }>;
+    }
+  | {
+      type: 'progress-bar-race';
+      heading?: string;
+      unit?: string;
+      items: Array<{
+        label: string;
+        value: number;
+        maxValue?: number;
+        badge?: string;
+        highlight?: boolean;
+      }>;
+    }
+  | {
+      type: 'area-stack-chart';
+      heading?: string;
+      unit?: string;
+      labels: string[];
+      series: Array<{
+        name: string;
+        values: number[];
+        highlight?: boolean;
+      }>;
+    }
+  | {
+      type: 'animated-checklist';
+      heading?: string;
+      badge?: string;
+      items: Array<{
+        text: string;
+        note?: string;
+        checked?: boolean;
+      }>;
+    }
+  | {
+      type: 'bubble-pop-callout';
+      kicker?: string;
+      mainWord: string;
+      bubbles: Array<{
+        text: string;
+        icon?: IconName;
+        highlight?: boolean;
+      }>;
+      subline?: string;
+    }
+  | {
+      type: 'split-flap-board';
+      heading?: string;
+      fromText: string;
+      toText: string;
+      tag?: string;
+      subline?: string;
+    }
   // === 自由繪圖逃生門（萬能積木） ===
   | {
       type: 'custom-svg';

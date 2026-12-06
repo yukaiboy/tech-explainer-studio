@@ -1,0 +1,1476 @@
+{
+  "version": 1,
+  "totalCount": 102,
+  "standardCount": 101,
+  "categories": [
+    {
+      "index": 1,
+      "name": "開場與破題"
+    },
+    {
+      "index": 2,
+      "name": "對比與決策"
+    },
+    {
+      "index": 3,
+      "name": "流程、看板與狀態"
+    },
+    {
+      "index": 4,
+      "name": "數據與趨勢看板"
+    },
+    {
+      "index": 5,
+      "name": "系統、API 與日誌"
+    },
+    {
+      "index": 6,
+      "name": "重點、踩坑與問答"
+    },
+    {
+      "index": 7,
+      "name": "結構與根因拆解"
+    },
+    {
+      "index": 8,
+      "name": "互動裝置與推播"
+    },
+    {
+      "index": 9,
+      "name": "圖影解說"
+    },
+    {
+      "index": 10,
+      "name": "文字動態與字體排印"
+    },
+    {
+      "index": 11,
+      "name": "自由繪圖逃生門"
+    }
+  ],
+  "blocks": [
+    {
+      "type": "hero-orbit",
+      "category": "開場與破題",
+      "summary": "星軌四芒星開場（完整架構總覽）",
+      "schemaExample": "`hero-orbit`（開場星軌）: { \"type\": \"hero-orbit\", \"headline\": \"主標\", \"subheadline\": \"副標\", \"badges\": [{ \"text\": \"標籤\", \"icon\": \"zap\" }, { \"text\": \"標籤2\", \"icon\": \"wand\" }] }",
+      "siblings": [
+        "chapter-spotlight",
+        "split-headline",
+        "quote-callout",
+        "stat-counter"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "quote-callout",
+      "category": "開場與破題",
+      "summary": "巨型引號金句卡（大字留白/結尾昇華）",
+      "schemaExample": "`quote-callout`（金句引言）: { \"type\": \"quote-callout\", \"quote\": \"震撼核心金句\", \"author\": \"來源或結論\", \"roleOrSource\": \"補充說明\", \"badge\": \"KEY INSIGHT\" }",
+      "siblings": [
+        "chapter-spotlight",
+        "key-takeaways",
+        "split-headline",
+        "hero-orbit"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "chapter-spotlight",
+      "category": "開場與破題",
+      "summary": "巨型章節編號聚光燈（大字留白轉場）",
+      "schemaExample": "`chapter-spotlight`（巨型章節聚光燈）: { \"type\": \"chapter-spotlight\", \"chapterNum\": \"01\", \"kicker\": \"CHAPTER FOCUS\", \"title\": \"章節大標\", \"subtitle\": \"副標\", \"tags\": [\"關鍵詞1\", \"關鍵詞2\"] }",
+      "siblings": [
+        "split-headline",
+        "hero-orbit",
+        "quote-callout",
+        "milestone-timeline"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "split-headline",
+      "category": "開場與破題",
+      "summary": "雙欄大字破題＋右側搶先看（大字留白）",
+      "schemaExample": "`split-headline`（雙欄破題搶先看）: { \"type\": \"split-headline\", \"kicker\": \"ROADMAP\", \"headline\": \"大標題\", \"subheadline\": \"導言\", \"previews\": [{ \"title\": \"預告1\", \"desc\": \"說明\", \"icon\": \"zap\" }, { \"title\": \"預告2\", \"desc\": \"說明\", \"icon\": \"shield\" }] }",
+      "siblings": [
+        "chapter-spotlight",
+        "hero-orbit",
+        "feature-grid",
+        "key-takeaways"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "comparison-split",
+      "category": "對比與決策",
+      "summary": "左右雙卡 PK 對比",
+      "schemaExample": "`comparison-split`（左右雙卡PK）: { \"type\": \"comparison-split\", \"heading\": \"對比標題\", \"left\": { \"tag\": \"舊做法\", \"title\": \"痛點\", \"subtitle\": \"說明\", \"icon\": \"alert\", \"highlight\": false, \"statusType\": \"negative\" }, \"right\": { \"tag\": \"新方案\", \"title\": \"優勢\", \"subtitle\": \"說明\", \"icon\": \"check\", \"highlight\": true, \"statusType\": \"positive\" } }",
+      "siblings": [
+        "before-after",
+        "pros-cons",
+        "checklist-table",
+        "quadrant-matrix"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "before-after",
+      "category": "對比與決策",
+      "summary": "改造前後對照卡",
+      "schemaExample": "`before-after`（前後演進卡）: { \"type\": \"before-after\", \"heading\": \"轉型前後對照\", \"beforeTitle\": \"導入前\", \"beforePoints\": [\"痛點1\", \"痛點2\"], \"afterTitle\": \"導入後\", \"afterPoints\": [\"優勢1\", \"優勢2\"], \"impactBadge\": \"效率提升 5x\" }",
+      "siblings": [
+        "pros-cons",
+        "comparison-split",
+        "warning-pitfall",
+        "mode-toggle"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "mode-toggle",
+      "category": "對比與決策",
+      "summary": "滑動開關模式切換",
+      "schemaExample": "`mode-toggle`（滑動開關切換）: { \"type\": \"mode-toggle\", \"windowTitle\": \"模式切換\", \"leftLabel\": \"模式A\", \"rightLabel\": \"模式B\", \"leftDesc\": \"說明A\", \"rightDesc\": \"說明B\", \"switchRatio\": 0.38 }",
+      "siblings": [
+        "before-after",
+        "comparison-split",
+        "state-machine",
+        "browser-mockup"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "checklist-table",
+      "category": "對比與決策",
+      "summary": "多維度左右對照表",
+      "schemaExample": "`checklist-table`（多維對照表）: { \"type\": \"checklist-table\", \"leftHeader\": \"傳統方案\", \"rightHeader\": \"新架構\", \"rows\": [{ \"dimension\": \"維度1\", \"leftText\": \"受限\", \"rightText\": \"完整支援\" }, { \"dimension\": \"維度2\", \"leftText\": \"手動\", \"rightText\": \"全自動\" }] }",
+      "siblings": [
+        "pros-cons",
+        "three-tier-cards",
+        "comparison-split",
+        "heatmap-grid"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "quadrant-matrix",
+      "category": "對比與決策",
+      "summary": "2x2 象限矩陣",
+      "schemaExample": "`quadrant-matrix`（2x2象限矩陣）: { \"type\": \"quadrant-matrix\", \"heading\": \"定位矩陣\", \"xAxisLeft\": \"成本高\", \"xAxisRight\": \"速度快\", \"yAxisBottom\": \"效益低\", \"yAxisTop\": \"價值高\", \"quadrantLabels\": [\"長線區\", \"黃金區\", \"觀察區\", \"快勝區\"], \"items\": [{ \"label\": \"舊架構\", \"x\": 25, \"y\": 35 }, { \"label\": \"新方案\", \"x\": 82, \"y\": 85, \"highlight\": true }] }",
+      "siblings": [
+        "radar-chart",
+        "three-tier-cards",
+        "comparison-split",
+        "venn-diagram"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "pros-cons",
+      "category": "對比與決策",
+      "summary": "優缺點雙欄權衡卡",
+      "schemaExample": "`pros-cons`（優缺點雙欄權衡）: { \"type\": \"pros-cons\", \"heading\": \"優劣勢評估\", \"prosTitle\": \"核心優勢\", \"pros\": [\"優點1\", \"優點2\"], \"consTitle\": \"潛在限制\", \"cons\": [\"限制1\", \"限制2\"], \"verdict\": \"綜合決策建議\" }",
+      "siblings": [
+        "comparison-split",
+        "warning-pitfall",
+        "before-after",
+        "checklist-table"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "three-tier-cards",
+      "category": "對比與決策",
+      "summary": "三欄分級方案卡片",
+      "schemaExample": "`three-tier-cards`（三欄方案並列）: { \"type\": \"three-tier-cards\", \"heading\": \"分級方案比較\", \"tiers\": [{ \"tag\": \"BASIC\", \"title\": \"入門\", \"metric\": \"單機\", \"points\": [\"重點1\"] }, { \"tag\": \"RECOMMENDED\", \"title\": \"主力\", \"metric\": \"團隊\", \"points\": [\"重點1\", \"重點2\"], \"featured\": true }, { \"tag\": \"PRO\", \"title\": \"旗艦\", \"metric\": \"叢集\", \"points\": [\"重點1\"] }] }",
+      "siblings": [
+        "feature-grid",
+        "pyramid-layers",
+        "checklist-table",
+        "kanban-board"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "step-pipeline",
+      "category": "流程、看板與狀態",
+      "summary": "橫向步驟流水線",
+      "schemaExample": "`step-pipeline`（橫向步驟流水線）: { \"type\": \"step-pipeline\", \"heading\": \"關鍵步驟\", \"steps\": [{ \"stepNum\": \"01\", \"title\": \"步驟一\", \"desc\": \"說明\", \"icon\": \"folder\" }, { \"stepNum\": \"02\", \"title\": \"步驟二\", \"desc\": \"說明\", \"icon\": \"wand\" }, { \"stepNum\": \"03\", \"title\": \"步驟三\", \"desc\": \"說明\", \"icon\": \"check\" }] }",
+      "siblings": [
+        "swimlane-board",
+        "milestone-timeline",
+        "state-machine",
+        "loop-flywheel"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "milestone-timeline",
+      "category": "流程、看板與狀態",
+      "summary": "演進時間軸里程碑",
+      "schemaExample": "`milestone-timeline`（時間軸里程碑）: { \"type\": \"milestone-timeline\", \"heading\": \"演進時間軸\", \"milestones\": [{ \"phase\": \"階段 1\", \"title\": \"起點\", \"desc\": \"說明\", \"icon\": \"file\" }, { \"phase\": \"階段 2\", \"title\": \"突破\", \"desc\": \"說明\", \"icon\": \"zap\" }, { \"phase\": \"階段 3\", \"title\": \"成熟\", \"desc\": \"說明\", \"icon\": \"star\" }] }",
+      "siblings": [
+        "step-pipeline",
+        "loop-flywheel",
+        "state-machine",
+        "kanban-board"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "topology-flow",
+      "category": "流程、看板與狀態",
+      "summary": "左中右資料流拓撲",
+      "schemaExample": "`topology-flow`（資料流拓撲）: { \"type\": \"topology-flow\", \"sources\": [{ \"label\": \"輸入A\", \"sublabel\": \"說明\", \"icon\": \"file\" }], \"hub\": { \"label\": \"核心中樞\", \"sublabel\": \"引擎\", \"icon\": \"cpu\" }, \"targets\": [{ \"label\": \"輸出B\", \"sublabel\": \"結果\", \"icon\": \"star\" }] }",
+      "siblings": [
+        "sankey-flow",
+        "swimlane-board",
+        "architecture-layers",
+        "sequence-diagram"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "funnel-flow",
+      "category": "流程、看板與狀態",
+      "summary": "漏斗收斂圖",
+      "schemaExample": "`funnel-flow`（漏斗收斂圖）: { \"type\": \"funnel-flow\", \"heading\": \"篩選漏斗\", \"stages\": [{ \"label\": \"原始輸入\", \"metric\": \"100%\", \"desc\": \"大量資料\" }, { \"label\": \"過濾清洗\", \"metric\": \"40%\", \"desc\": \"結構提取\" }, { \"label\": \"精準產出\", \"metric\": \"10%\", \"desc\": \"關鍵決策\" }] }",
+      "siblings": [
+        "sankey-flow",
+        "waterfall-chart",
+        "pyramid-layers",
+        "step-pipeline"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "swimlane-board",
+      "category": "流程、看板與狀態",
+      "summary": "跨角色泳道交接",
+      "schemaExample": "`swimlane-board`（跨角色泳道交接）: { \"type\": \"swimlane-board\", \"heading\": \"跨模組協作泳道\", \"lanes\": [{ \"actor\": \"前端\", \"icon\": \"laptop\", \"steps\": [\"送出請求\", \"呈現畫面\"] }, { \"actor\": \"後端\", \"icon\": \"cpu\", \"steps\": [\"驗證權限\", \"執行運算\"] }] }",
+      "siblings": [
+        "sequence-diagram",
+        "step-pipeline",
+        "kanban-board",
+        "topology-flow"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "loop-flywheel",
+      "category": "流程、看板與狀態",
+      "summary": "閉環飛輪循環",
+      "schemaExample": "`loop-flywheel`（閉環飛輪循環）: { \"type\": \"loop-flywheel\", \"centerTitle\": \"正向飛輪\", \"centerSub\": \"持續強化\", \"nodes\": [{ \"title\": \"收集\", \"desc\": \"說明\", \"icon\": \"file\" }, { \"title\": \"分析\", \"desc\": \"說明\", \"icon\": \"cpu\" }, { \"title\": \"優化\", \"desc\": \"說明\", \"icon\": \"zap\" }] }",
+      "siblings": [
+        "hex-swarm",
+        "mind-map",
+        "step-pipeline",
+        "milestone-timeline"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "kanban-board",
+      "category": "流程、看板與狀態",
+      "summary": "三欄 WIP 任務看板",
+      "schemaExample": "`kanban-board`（三欄WIP看板）: { \"type\": \"kanban-board\", \"heading\": \"任務流量看板\", \"columns\": [{ \"title\": \"待處理\", \"badge\": \"2\", \"cards\": [{ \"title\": \"任務A\", \"tag\": \"QUEUE\" }] }, { \"title\": \"進行中\", \"badge\": \"WIP\", \"cards\": [{ \"title\": \"任務B\", \"tag\": \"ACTIVE\", \"highlight\": true }] }, { \"title\": \"已完成\", \"badge\": \"9\", \"cards\": [{ \"title\": \"任務C\", \"tag\": \"DONE\" }] }] }",
+      "siblings": [
+        "swimlane-board",
+        "three-tier-cards",
+        "state-machine",
+        "browser-mockup"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "state-machine",
+      "category": "流程、看板與狀態",
+      "summary": "狀態機與護欄轉換",
+      "schemaExample": "`state-machine`（狀態機護欄圖）: { \"type\": \"state-machine\", \"heading\": \"任務狀態機\", \"states\": [{ \"name\": \"待命\", \"desc\": \"等待觸發\", \"kind\": \"initial\" }, { \"name\": \"執行中\", \"desc\": \"處理資料\", \"kind\": \"active\" }, { \"name\": \"完成\", \"desc\": \"寫入紀錄\", \"kind\": \"done\" }], \"transitions\": [{ \"fromIndex\": 0, \"toIndex\": 1, \"guard\": \"事件到達\" }, { \"fromIndex\": 1, \"toIndex\": 2, \"guard\": \"校驗通過\" }] }",
+      "siblings": [
+        "step-pipeline",
+        "sequence-diagram",
+        "swimlane-board",
+        "mode-toggle"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "bar-chart",
+      "category": "數據與趨勢看板",
+      "summary": "動態水平長條圖",
+      "schemaExample": "`bar-chart`（動態長條圖）: { \"type\": \"bar-chart\", \"heading\": \"指標比較\", \"unit\": \"ms\", \"bars\": [{ \"label\": \"傳統架構\", \"value\": 420, \"sublabel\": \"延遲高\", \"highlight\": false }, { \"label\": \"新架構\", \"value\": 65, \"sublabel\": \"極速回應\", \"highlight\": true }] }",
+      "siblings": [
+        "line-trend",
+        "waterfall-chart",
+        "stat-counter",
+        "radar-chart"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "stat-counter",
+      "category": "數據與趨勢看板",
+      "summary": "大數字 KPI 指標卡",
+      "schemaExample": "`stat-counter`（大數字KPI看板）: { \"type\": \"stat-counter\", \"heading\": \"量化成效\", \"stats\": [{ \"value\": \"99.9%\", \"label\": \"穩定度\", \"trend\": \"↑ 提升\", \"icon\": \"shield\", \"highlight\": true }, { \"value\": \"3.5x\", \"label\": \"速度\", \"trend\": \"加速\", \"icon\": \"zap\", \"highlight\": false }] }",
+      "siblings": [
+        "gauge-meter",
+        "bar-chart",
+        "line-trend",
+        "donut-chart"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "donut-chart",
+      "category": "數據與趨勢看板",
+      "summary": "圓環佔比圖",
+      "schemaExample": "`donut-chart`（圓環佔比圖）: { \"type\": \"donut-chart\", \"heading\": \"佔比分析\", \"centerValue\": \"75%\", \"centerLabel\": \"自動化率\", \"segments\": [{ \"label\": \"AI 自動處理\", \"value\": 75, \"desc\": \"主力\", \"highlight\": true }, { \"label\": \"人工審核\", \"value\": 25, \"desc\": \"把關\", \"highlight\": false }] }",
+      "siblings": [
+        "sankey-flow",
+        "gauge-meter",
+        "bar-chart",
+        "waterfall-chart"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "line-trend",
+      "category": "數據與趨勢看板",
+      "summary": "折線趨勢面積圖",
+      "schemaExample": "`line-trend`（折線趨勢面積圖）: { \"type\": \"line-trend\", \"heading\": \"成長趨勢走勢\", \"unit\": \"%\", \"points\": [{ \"label\": \"Q1\", \"value\": 45 }, { \"label\": \"Q2\", \"value\": 68 }, { \"label\": \"Q3\", \"value\": 94, \"highlight\": true }] }",
+      "siblings": [
+        "bar-chart",
+        "waterfall-chart",
+        "gauge-meter",
+        "stat-counter"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "radar-chart",
+      "category": "數據與趨勢看板",
+      "summary": "多維能力雷達圖",
+      "schemaExample": "`radar-chart`（多維雷達圖）: { \"type\": \"radar-chart\", \"heading\": \"五維能力對比\", \"seriesName\": \"新架構\", \"baselineName\": \"舊版\", \"axes\": [{ \"label\": \"速度\", \"score\": 92, \"baseline\": 45 }, { \"label\": \"安全\", \"score\": 95, \"baseline\": 50 }, { \"label\": \"彈性\", \"score\": 88, \"baseline\": 40 }, { \"label\": \"可視化\", \"score\": 90, \"baseline\": 38 }] }",
+      "siblings": [
+        "quadrant-matrix",
+        "bar-chart",
+        "heatmap-grid",
+        "checklist-table"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "gauge-meter",
+      "category": "數據與趨勢看板",
+      "summary": "半圓稼動率儀表板",
+      "schemaExample": "`gauge-meter`（半圓稼動率儀表板）: { \"type\": \"gauge-meter\", \"heading\": \"系統健康稼動率\", \"value\": 96.4, \"maxValue\": 100, \"unit\": \"%\", \"statusLabel\": \"● 優於基準\", \"subMetrics\": [{ \"label\": \"可用率\", \"value\": \"99.9%\" }, { \"label\": \"良率\", \"value\": \"98.5%\" }] }",
+      "siblings": [
+        "stat-counter",
+        "donut-chart",
+        "line-trend",
+        "browser-mockup"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "waterfall-chart",
+      "category": "數據與趨勢看板",
+      "summary": "瀑布增減橋接圖",
+      "schemaExample": "`waterfall-chart`（瀑布增減橋接圖）: { \"type\": \"waterfall-chart\", \"heading\": \"耗時拆解橋接\", \"unit\": \"ms\", \"steps\": [{ \"label\": \"原始耗時\", \"delta\": 300, \"isTotal\": true }, { \"label\": \"快取減免\", \"delta\": -140 }, { \"label\": \"平行減免\", \"delta\": -90 }, { \"label\": \"最終耗時\", \"delta\": 70, \"isTotal\": true }] }",
+      "siblings": [
+        "bar-chart",
+        "funnel-flow",
+        "sankey-flow",
+        "line-trend"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "heatmap-grid",
+      "category": "數據與趨勢看板",
+      "summary": "矩陣熱力圖",
+      "schemaExample": "`heatmap-grid`（矩陣熱力圖）: { \"type\": \"heatmap-grid\", \"heading\": \"時段與模組熱力分布\", \"colHeaders\": [\"早班\", \"午班\", \"晚班\"], \"rows\": [{ \"rowLabel\": \"產線 A\", \"cells\": [95, 98, 92] }, { \"rowLabel\": \"產線 B\", \"cells\": [84, 89, 76] }] }",
+      "siblings": [
+        "checklist-table",
+        "radar-chart",
+        "bar-chart",
+        "feature-grid"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "code-diff",
+      "category": "系統、API 與日誌",
+      "summary": "程式碼紅綠 Diff",
+      "schemaExample": "`code-diff`（程式碼紅綠Diff）: { \"type\": \"code-diff\", \"windowTitle\": \"config.ts\", \"language\": \"TypeScript\", \"lines\": [{ \"kind\": \"remove\", \"code\": \"const mode = 'polling';\" }, { \"kind\": \"add\", \"code\": \"const mode = 'event_stream';\" }] }",
+      "siblings": [
+        "api-endpoint",
+        "log-stream",
+        "system-prompt",
+        "file-tree"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "sequence-diagram",
+      "category": "系統、API 與日誌",
+      "summary": "API 互動時序圖",
+      "schemaExample": "`sequence-diagram`（API互動時序圖）: { \"type\": \"sequence-diagram\", \"heading\": \"請求回應時序\", \"actors\": [\"前端\", \"伺服器\", \"DB\"], \"messages\": [{ \"fromIndex\": 0, \"toIndex\": 1, \"label\": \"1. 查詢\", \"style\": \"solid\" }, { \"fromIndex\": 1, \"toIndex\": 0, \"label\": \"2. 回傳\", \"style\": \"dashed\" }] }",
+      "siblings": [
+        "swimlane-board",
+        "api-endpoint",
+        "state-machine",
+        "topology-flow"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "file-tree",
+      "category": "系統、API 與日誌",
+      "summary": "專案目錄樹＋右側解說",
+      "schemaExample": "`file-tree`（專案目錄樹）: { \"type\": \"file-tree\", \"windowTitle\": \"project\", \"entries\": [{ \"path\": \"src/\", \"depth\": 0, \"isFolder\": true }, { \"path\": \"engine.ts\", \"depth\": 1, \"highlight\": true, \"note\": \"核心\" }], \"calloutTitle\": \"模組化結構\", \"calloutDesc\": \"職責清晰\" }",
+      "siblings": [
+        "org-tree",
+        "db-schema",
+        "architecture-layers",
+        "code-diff"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "system-prompt",
+      "category": "系統、API 與日誌",
+      "summary": "終端機與權限護欄膠囊",
+      "schemaExample": "`system-prompt`（終端機與權限膠囊）: { \"type\": \"system-prompt\", \"windowTitle\": \"terminal\", \"roleTitle\": \"系統護欄\", \"guardLabel\": \"最小權限控制\", \"guardIcon\": \"shield\", \"terminalLines\": [\"$ verify\", \"✓ PASS\"], \"pills\": [{ \"label\": \"允許讀取\", \"allowed\": true }, { \"label\": \"禁止越權\", \"allowed\": false }] }",
+      "siblings": [
+        "log-stream",
+        "sandbox-diagram",
+        "code-diff",
+        "warning-pitfall"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "sandbox-diagram",
+      "category": "系統、API 與日誌",
+      "summary": "沙盒安全隔離邊界",
+      "schemaExample": "`sandbox-diagram`（沙盒安全邊界）: { \"type\": \"sandbox-diagram\", \"externalLabel\": \"外部請求\", \"sandboxLabel\": \"隔離沙盒\", \"windowTitle\": \"Guard\", \"blockedText\": \"攔截越權\" }",
+      "siblings": [
+        "architecture-layers",
+        "system-prompt",
+        "state-machine",
+        "topology-flow"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "api-endpoint",
+      "category": "系統、API 與日誌",
+      "summary": "API Request/Response 雙窗",
+      "schemaExample": "`api-endpoint`（API請求回應雙窗）: { \"type\": \"api-endpoint\", \"method\": \"POST\", \"endpoint\": \"/api/v1/sync\", \"statusText\": \"200 OK\", \"latency\": \"12ms\", \"requestLines\": [\"{ \\\"id\\\": 1 }\"], \"responseLines\": [\"{ \\\"ok\\\": true }\"] }",
+      "siblings": [
+        "sequence-diagram",
+        "code-diff",
+        "db-schema",
+        "log-stream"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "db-schema",
+      "category": "系統、API 與日誌",
+      "summary": "資料表 PK/FK 關聯",
+      "schemaExample": "`db-schema`（資料表PK/FK關聯）: { \"type\": \"db-schema\", \"heading\": \"資料表關聯結構\", \"relationLabel\": \"1 : N\", \"tables\": [{ \"tableName\": \"orders\", \"fields\": [{ \"name\": \"id\", \"dataType\": \"UUID\", \"keyKind\": \"PK\" }] }, { \"tableName\": \"items\", \"fields\": [{ \"name\": \"order_id\", \"dataType\": \"UUID\", \"keyKind\": \"FK\" }] }] }",
+      "siblings": [
+        "org-tree",
+        "file-tree",
+        "api-endpoint",
+        "architecture-layers"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "architecture-layers",
+      "category": "系統、API 與日誌",
+      "summary": "橫向系統分層架構",
+      "schemaExample": "`architecture-layers`（橫向系統分層架構）: { \"type\": \"architecture-layers\", \"heading\": \"平台分層架構\", \"layers\": [{ \"layerName\": \"展示層\", \"badge\": \"UI\", \"modules\": [\"看板\", \"報表\"] }, { \"layerName\": \"核心層\", \"badge\": \"CORE\", \"modules\": [\"規則引擎\", \"快取\"], \"highlight\": true }] }",
+      "siblings": [
+        "pyramid-layers",
+        "org-tree",
+        "topology-flow",
+        "sandbox-diagram"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "log-stream",
+      "category": "系統、API 與日誌",
+      "summary": "即時監控日誌滾動流",
+      "schemaExample": "`log-stream`（即時監控日誌滾動流）: { \"type\": \"log-stream\", \"windowTitle\": \"monitor.log\", \"summaryBadge\": \"LIVE\", \"logs\": [{ \"time\": \"09:00:01\", \"level\": \"INFO\", \"message\": \"服務啟動\" }, { \"time\": \"09:00:04\", \"level\": \"WARN\", \"message\": \"負載升高\" }, { \"time\": \"09:00:05\", \"level\": \"OK\", \"message\": \"自動擴容完成\" }] }",
+      "siblings": [
+        "notification-feed",
+        "system-prompt",
+        "api-endpoint",
+        "code-diff"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "feature-grid",
+      "category": "重點、踩坑與問答",
+      "summary": "多格特色網格",
+      "schemaExample": "`feature-grid`（多格特色網格）: { \"type\": \"feature-grid\", \"heading\": \"核心特色\", \"items\": [{ \"title\": \"特色一\", \"desc\": \"說明\", \"icon\": \"zap\", \"badge\": \"FAST\" }, { \"title\": \"特色二\", \"desc\": \"說明\", \"icon\": \"shield\" }, { \"title\": \"特色三\", \"desc\": \"說明\", \"icon\": \"layers\" }] }",
+      "siblings": [
+        "three-tier-cards",
+        "key-takeaways",
+        "split-headline",
+        "prompt-template"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "prompt-template",
+      "category": "重點、踩坑與問答",
+      "summary": "黃金規則視窗",
+      "schemaExample": "`prompt-template`（黃金規則視窗）: { \"type\": \"prompt-template\", \"windowTitle\": \"設計準則\", \"headerBadge\": \"RULES\", \"rules\": [{ \"tag\": \"原則 1\", \"desc\": \"說明\", \"icon\": \"star\" }, { \"tag\": \"原則 2\", \"desc\": \"說明\", \"icon\": \"check\" }] }",
+      "siblings": [
+        "key-takeaways",
+        "warning-pitfall",
+        "feature-grid",
+        "faq-cards"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "faq-cards",
+      "category": "重點、踩坑與問答",
+      "summary": "Q&A 問答解惑卡",
+      "schemaExample": "`faq-cards`（Q&A問答解惑卡）: { \"type\": \"faq-cards\", \"heading\": \"常見疑問\", \"items\": [{ \"question\": \"問題一？\", \"answer\": \"解答說明。\" }, { \"question\": \"問題二？\", \"answer\": \"解答說明。\" }] }",
+      "siblings": [
+        "warning-pitfall",
+        "chat-bubbles",
+        "pros-cons",
+        "prompt-template"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "warning-pitfall",
+      "category": "重點、踩坑與問答",
+      "summary": "踩坑紅框＋正解綠框",
+      "schemaExample": "`warning-pitfall`（踩坑警報與正解）: { \"type\": \"warning-pitfall\", \"heading\": \"避坑指南\", \"pitfallTitle\": \"常見錯誤做法\", \"pitfallDesc\": \"導致的風險後果\", \"fixTitle\": \"正確最佳實踐\", \"fixDesc\": \"具體解決方式\", \"tipBadge\": \"BEST PRACTICE\" }",
+      "siblings": [
+        "pros-cons",
+        "before-after",
+        "faq-cards",
+        "system-prompt"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "key-takeaways",
+      "category": "重點、踩坑與問答",
+      "summary": "片尾編號精華總結",
+      "schemaExample": "`key-takeaways`（片尾編號精華總結）: { \"type\": \"key-takeaways\", \"heading\": \"重點總結回顧\", \"badge\": \"TAKEAWAYS\", \"takeaways\": [{ \"title\": \"重點一\", \"desc\": \"說明\" }, { \"title\": \"重點二\", \"desc\": \"說明\" }, { \"title\": \"重點三\", \"desc\": \"說明\" }] }",
+      "siblings": [
+        "prompt-template",
+        "feature-grid",
+        "split-headline",
+        "quote-callout"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "hex-swarm",
+      "category": "結構與根因拆解",
+      "summary": "六邊形蜂巢協作",
+      "schemaExample": "`hex-swarm`（六邊形蜂巢協作）: { \"type\": \"hex-swarm\", \"centerLabel\": \"協調核心\", \"workerLabels\": [\"節點1\", \"節點2\", \"節點3\", \"節點4\", \"節點5\", \"節點6\"], \"title\": \"平行協作\", \"subtitle\": \"分工架構\" }",
+      "siblings": [
+        "loop-flywheel",
+        "mind-map",
+        "org-tree",
+        "topology-flow"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "mind-map",
+      "category": "結構與根因拆解",
+      "summary": "放射心智圖",
+      "schemaExample": "`mind-map`（放射心智圖）: { \"type\": \"mind-map\", \"centerTitle\": \"核心主題\", \"centerSub\": \"全貌拆解\", \"branches\": [{ \"title\": \"面向一\", \"desc\": \"說明\", \"icon\": \"cpu\" }, { \"title\": \"面向二\", \"desc\": \"說明\", \"icon\": \"globe\" }, { \"title\": \"面向三\", \"desc\": \"說明\", \"icon\": \"shield\" }, { \"title\": \"面向四\", \"desc\": \"說明\", \"icon\": \"zap\" }] }",
+      "siblings": [
+        "org-tree",
+        "fishbone-cause",
+        "venn-diagram",
+        "hex-swarm"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "pyramid-layers",
+      "category": "結構與根因拆解",
+      "summary": "金字塔分層",
+      "schemaExample": "`pyramid-layers`（金字塔分層架構）: { \"type\": \"pyramid-layers\", \"heading\": \"價值金字塔\", \"layers\": [{ \"levelLabel\": \"TOP\", \"title\": \"決策層\", \"desc\": \"說明\" }, { \"levelLabel\": \"MID\", \"title\": \"邏輯層\", \"desc\": \"說明\" }, { \"levelLabel\": \"BASE\", \"title\": \"資料層\", \"desc\": \"說明\" }] }",
+      "siblings": [
+        "architecture-layers",
+        "funnel-flow",
+        "org-tree",
+        "three-tier-cards"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "fishbone-cause",
+      "category": "結構與根因拆解",
+      "summary": "魚骨圖根因分析",
+      "schemaExample": "`fishbone-cause`（魚骨圖根因分析）: { \"type\": \"fishbone-cause\", \"effectTitle\": \"核心異常結果\", \"categories\": [{ \"name\": \"資料層\", \"causes\": [\"無索引\", \"鎖表\"], \"icon\": \"layers\" }, { \"name\": \"網路層\", \"causes\": [\"頻寬壅塞\"], \"icon\": \"globe\" }] }",
+      "siblings": [
+        "mind-map",
+        "warning-pitfall",
+        "org-tree",
+        "pros-cons"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "venn-diagram",
+      "category": "結構與根因拆解",
+      "summary": "雙圓交集文氏圖",
+      "schemaExample": "`venn-diagram`（雙圓交集文氏圖）: { \"type\": \"venn-diagram\", \"heading\": \"跨領域交集\", \"leftCircle\": { \"title\": \"領域A\", \"points\": [\"特點1\"] }, \"rightCircle\": { \"title\": \"領域B\", \"points\": [\"特點2\"] }, \"overlapTitle\": \"黃金交集\", \"overlapDesc\": \"雙重優勢\" }",
+      "siblings": [
+        "quadrant-matrix",
+        "comparison-split",
+        "mind-map",
+        "sankey-flow"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "org-tree",
+      "category": "結構與根因拆解",
+      "summary": "樹狀層級拆解圖",
+      "schemaExample": "`org-tree`（樹狀層級拆解圖）: { \"type\": \"org-tree\", \"rootTitle\": \"系統總中樞\", \"rootSub\": \"Root\", \"childrenNodes\": [{ \"title\": \"子系統A\", \"sub\": \"Mod A\", \"items\": [\"功能1\"] }, { \"title\": \"子系統B\", \"sub\": \"Mod B\", \"items\": [\"功能2\"], \"highlight\": true }] }",
+      "siblings": [
+        "mind-map",
+        "architecture-layers",
+        "file-tree",
+        "pyramid-layers"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "sankey-flow",
+      "category": "結構與根因拆解",
+      "summary": "桑基分流比例圖",
+      "schemaExample": "`sankey-flow`（桑基分流比例圖）: { \"type\": \"sankey-flow\", \"heading\": \"流量分流佔比\", \"sourceTitle\": \"總輸入\", \"sourceTotal\": \"100%\", \"flows\": [{ \"targetTitle\": \"快取命中\", \"amountLabel\": \"70%\", \"weight\": 70, \"highlight\": true }, { \"targetTitle\": \"後端運算\", \"amountLabel\": \"30%\", \"weight\": 30 }] }",
+      "siblings": [
+        "topology-flow",
+        "funnel-flow",
+        "waterfall-chart",
+        "donut-chart"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "chat-bubbles",
+      "category": "互動裝置與推播",
+      "summary": "雙向對話泡泡",
+      "schemaExample": "`chat-bubbles`（雙向對話泡泡）: { \"type\": \"chat-bubbles\", \"windowTitle\": \"對話實況\", \"messages\": [{ \"sender\": \"user\", \"text\": \"提問內容？\" }, { \"sender\": \"ai\", \"tag\": \"Executed\", \"text\": \"系統精準回覆！\" }] }",
+      "siblings": [
+        "notification-feed",
+        "faq-cards",
+        "phone-mockup",
+        "sequence-diagram"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "browser-mockup",
+      "category": "互動裝置與推播",
+      "summary": "瀏覽器看板示意",
+      "schemaExample": "`browser-mockup`（瀏覽器看板示意）: { \"type\": \"browser-mockup\", \"url\": \"https://dashboard.local/live\", \"pageTitle\": \"即時看板\", \"statusBadge\": \"LIVE\", \"cards\": [{ \"label\": \"良率\", \"value\": \"99.1%\", \"desc\": \"穩定\", \"icon\": \"check\" }, { \"label\": \"延遲\", \"value\": \"12ms\", \"desc\": \"極速\", \"icon\": \"zap\" }] }",
+      "siblings": [
+        "gauge-meter",
+        "kanban-board",
+        "phone-mockup",
+        "stat-counter"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "phone-mockup",
+      "category": "互動裝置與推播",
+      "summary": "行動 App 畫面示意",
+      "schemaExample": "`phone-mockup`（行動App畫面示意）: { \"type\": \"phone-mockup\", \"appTitle\": \"行動戰情室\", \"screenSubtitle\": \"即時推播\", \"screenItems\": [{ \"title\": \"告警通道\", \"status\": \"ON\", \"icon\": \"zap\" }], \"sidePoints\": [{ \"title\": \"秒級通知\", \"desc\": \"異常直達手機\" }] }",
+      "siblings": [
+        "notification-feed",
+        "browser-mockup",
+        "chat-bubbles",
+        "feature-grid"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "notification-feed",
+      "category": "互動裝置與推播",
+      "summary": "即時推播通知堆疊",
+      "schemaExample": "`notification-feed`（即時推播通知堆疊）: { \"type\": \"notification-feed\", \"heading\": \"即時異常推播\", \"channelLabel\": \"ALERT FEED\", \"notifications\": [{ \"time\": \"剛剛\", \"title\": \"異常預警\", \"body\": \"已自動啟動保護機制\", \"urgent\": true, \"icon\": \"alert\" }, { \"time\": \"2分前\", \"title\": \"排程完成\", \"body\": \"指標已同步更新\", \"icon\": \"check\" }] }",
+      "siblings": [
+        "log-stream",
+        "phone-mockup",
+        "chat-bubbles",
+        "warning-pitfall"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "command-palette-hook",
+      "category": "開場與破題",
+      "summary": "指令面板喚醒開場（CLI/快捷鍵/AI 技能首選）",
+      "schemaExample": "`command-palette-hook`（指令面板喚醒開場）: { \"type\": \"command-palette-hook\", \"headline\": \"主標\", \"triggerKey\": \"/\", \"commands\": [{ \"cmd\": \"/deploy\", \"desc\": \"說明\", \"tag\": \"FAST\" }, { \"cmd\": \"/review\", \"desc\": \"說明\", \"tag\": \"AI\" }] }",
+      "siblings": [
+        "terminal-error-hook",
+        "bento-teaser-hook",
+        "hero-orbit",
+        "split-headline"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "terminal-error-hook",
+      "category": "開場與破題",
+      "summary": "終端機紅色報錯＋解法膠囊開場（除錯/踩坑/資安首選）",
+      "schemaExample": "`terminal-error-hook`（終端機報錯痛點開場）: { \"type\": \"terminal-error-hook\", \"windowTitle\": \"zsh — prod\", \"commandLine\": \"npm run deploy\", \"errorLines\": [\"ERR! 錯誤訊息1\", \"at stack:42\"], \"headline\": \"痛點主標\", \"solutionBadge\": \"破題解法膠囊\" }",
+      "siblings": [
+        "command-palette-hook",
+        "warning-pitfall",
+        "log-stream",
+        "kinetic-word-stack"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "kinetic-metric-hook",
+      "category": "開場與破題",
+      "summary": "巨型跳動數據＋發光環開場（效能/成本優化首選）",
+      "schemaExample": "`kinetic-metric-hook`（巨型數據衝擊開場）: { \"type\": \"kinetic-metric-hook\", \"metricValue\": \"10x\", \"metricLabel\": \"吞吐量提升\", \"headline\": \"震撼主標\", \"subheadline\": \"副標說明\", \"accentBadge\": \"BENCHMARK\" }",
+      "siblings": [
+        "stat-counter",
+        "gauge-meter",
+        "kinetic-word-stack",
+        "hero-orbit"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "kinetic-word-stack",
+      "category": "開場與破題",
+      "summary": "痛點詞彙快閃堆疊＋亮色主張定格（快節奏痛點破冰首選）",
+      "schemaExample": "`kinetic-word-stack`（動態關鍵字快閃堆疊）: { \"type\": \"kinetic-word-stack\", \"words\": [\"痛點詞1\", \"痛點詞2\", \"痛點詞3\"], \"punchline\": \"最終核心主張\", \"subheadline\": \"補充副標\" }",
+      "siblings": [
+        "kinetic-metric-hook",
+        "tldr-banner",
+        "quote-callout",
+        "chapter-spotlight"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "bento-teaser-hook",
+      "category": "開場與破題",
+      "summary": "不對稱多格縮圖預告開場（大型功能總覽/多章節首選）",
+      "schemaExample": "`bento-teaser-hook`（多格縮圖預告開場）: { \"type\": \"bento-teaser-hook\", \"headline\": \"總覽主標\", \"badge\": \"ROADMAP\", \"teasers\": [{ \"title\": \"預告1\", \"tag\": \"CH01\", \"icon\": \"cpu\" }, { \"title\": \"預告2\", \"tag\": \"CH02\", \"icon\": \"zap\" }, { \"title\": \"預告3\", \"tag\": \"CH03\", \"icon\": \"shield\" }, { \"title\": \"預告4\", \"tag\": \"CH04\", \"icon\": \"check\" }] }",
+      "siblings": [
+        "split-headline",
+        "hero-orbit",
+        "feature-grid",
+        "chapter-spotlight"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "slider-spectrum",
+      "category": "對比與決策",
+      "summary": "連續光譜定位軸",
+      "schemaExample": "`slider-spectrum`（連續光譜定位軸）: { \"type\": \"slider-spectrum\", \"heading\": \"標題\", \"leftPole\": \"左極端\", \"rightPole\": \"右極端\", \"markers\": [{ \"label\": \"點1\", \"position\": 20, \"desc\": \"說明\" }, { \"label\": \"點2\", \"position\": 75, \"desc\": \"說明\", \"highlight\": true }] }",
+      "siblings": [
+        "quadrant-matrix",
+        "comparison-split",
+        "tradeoff-triangle",
+        "before-after"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "tradeoff-triangle",
+      "category": "對比與決策",
+      "summary": "不可能三角取捨圖（CAP/工程權衡）",
+      "schemaExample": "`tradeoff-triangle`（不可能三角取捨圖）: { \"type\": \"tradeoff-triangle\", \"heading\": \"標題\", \"vertices\": [{ \"label\": \"頂點1\", \"desc\": \"說明\" }, { \"label\": \"頂點2\", \"desc\": \"說明\" }, { \"label\": \"頂點3\", \"desc\": \"說明\" }], \"focusEdge\": \"top-right\", \"focusNote\": \"取捨決策說明\" }",
+      "siblings": [
+        "quadrant-matrix",
+        "venn-diagram",
+        "pros-cons",
+        "slider-spectrum"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "matrix-feature-map",
+      "category": "對比與決策",
+      "summary": "多維功能打勾矩陣",
+      "schemaExample": "`matrix-feature-map`（多維功能打勾矩陣）: { \"type\": \"matrix-feature-map\", \"heading\": \"標題\", \"columns\": [\"方案A\", \"方案B\", \"方案C\"], \"highlightColIndex\": 2, \"rows\": [{ \"feature\": \"能力1\", \"values\": [\"no\", \"partial\", \"yes\"] }, { \"feature\": \"能力2\", \"values\": [\"yes\", \"yes\", \"yes\"] }] }",
+      "siblings": [
+        "checklist-table",
+        "versus-scoreboard",
+        "heatmap-grid",
+        "three-tier-cards"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "versus-scoreboard",
+      "category": "對比與決策",
+      "summary": "多回合 PK 計分板",
+      "schemaExample": "`versus-scoreboard`（多回合PK計分板）: { \"type\": \"versus-scoreboard\", \"heading\": \"標題\", \"leftName\": \"方案A\", \"rightName\": \"方案B\", \"rounds\": [{ \"criterion\": \"維度1\", \"leftScore\": 6, \"rightScore\": 9, \"note\": \"短評\" }], \"verdictBadge\": \"總結勝出\" }",
+      "siblings": [
+        "comparison-split",
+        "matrix-feature-map",
+        "bar-chart",
+        "pros-cons"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "cicd-pipeline",
+      "category": "流程、看板與狀態",
+      "summary": "自動化 CI/CD 管線＋品質門檻",
+      "schemaExample": "`cicd-pipeline`（CI/CD品質管線）: { \"type\": \"cicd-pipeline\", \"heading\": \"標題\", \"triggerLabel\": \"git push main\", \"stages\": [{ \"name\": \"Lint\", \"gateLabel\": \"0 錯誤\", \"status\": \"pass\", \"duration\": \"15s\" }, { \"name\": \"Test\", \"gateLabel\": \"覆蓋≥85%\", \"status\": \"running\", \"duration\": \"40s\" }] }",
+      "siblings": [
+        "step-pipeline",
+        "state-machine",
+        "swimlane-board",
+        "branch-merge-flow"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "branch-merge-flow",
+      "category": "流程、看板與狀態",
+      "summary": "Git 分支與合併動線",
+      "schemaExample": "`branch-merge-flow`（Git分支合併動線）: { \"type\": \"branch-merge-flow\", \"heading\": \"標題\", \"mainBranchLabel\": \"main\", \"nodes\": [{ \"branchName\": \"v1.0\", \"commitLabel\": \"基準\", \"lane\": \"main\" }, { \"branchName\": \"feat/x\", \"commitLabel\": \"新功能\", \"lane\": \"feature\", \"merged\": true }] }",
+      "siblings": [
+        "cicd-pipeline",
+        "milestone-timeline",
+        "sequence-diagram",
+        "step-pipeline"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "retry-backoff-loop",
+      "category": "流程、看板與狀態",
+      "summary": "指數退避重試迴圈",
+      "schemaExample": "`retry-backoff-loop`（指數退避重試迴圈）: { \"type\": \"retry-backoff-loop\", \"heading\": \"標題\", \"policyBadge\": \"EXPONENTIAL BACKOFF\", \"attempts\": [{ \"attempt\": \"第1次\", \"delayLabel\": \"0.2s\", \"result\": \"fail\", \"detail\": \"503\" }, { \"attempt\": \"第2次\", \"delayLabel\": \"0.8s\", \"result\": \"success\", \"detail\": \"200\" }] }",
+      "siblings": [
+        "loop-flywheel",
+        "state-machine",
+        "step-pipeline",
+        "latency-percentile"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "event-bus-stream",
+      "category": "流程、看板與狀態",
+      "summary": "發布／訂閱事件匯流排",
+      "schemaExample": "`event-bus-stream`（事件匯流排）: { \"type\": \"event-bus-stream\", \"heading\": \"標題\", \"publishers\": [\"發布者A\", \"發布者B\"], \"busTopic\": \"topic://events\", \"subscribers\": [\"訂閱者1\", \"訂閱者2\"], \"eventPayload\": \"order.created\" }",
+      "siblings": [
+        "topology-flow",
+        "sankey-flow",
+        "swimlane-board",
+        "sequence-diagram"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "flamegraph-profile",
+      "category": "數據與趨勢看板",
+      "summary": "效能火焰圖耗時分析",
+      "schemaExample": "`flamegraph-profile`（效能火焰圖）: { \"type\": \"flamegraph-profile\", \"heading\": \"標題\", \"totalDurationLabel\": \"Total: 400ms\", \"spans\": [{ \"label\": \"root()\", \"depth\": 0, \"startPct\": 0, \"widthPct\": 100, \"durationMs\": \"400ms\" }, { \"label\": \"slowQuery()\", \"depth\": 1, \"startPct\": 20, \"widthPct\": 65, \"durationMs\": \"260ms\", \"isBottleneck\": true }] }",
+      "siblings": [
+        "waterfall-chart",
+        "latency-percentile",
+        "bar-chart",
+        "log-stream"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "cohort-retention",
+      "category": "數據與趨勢看板",
+      "summary": "留存率階梯熱表",
+      "schemaExample": "`cohort-retention`（留存率階梯熱表）: { \"type\": \"cohort-retention\", \"heading\": \"標題\", \"periods\": [\"W0\", \"W1\", \"W2\", \"W3\"], \"rows\": [{ \"cohortLabel\": \"1月批次\", \"values\": [100, 52, 38, 29] }, { \"cohortLabel\": \"2月批次\", \"values\": [100, 74, 62] }] }",
+      "siblings": [
+        "heatmap-grid",
+        "line-trend",
+        "bar-chart",
+        "sparkline-kpi-strip"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "sparkline-kpi-strip",
+      "category": "數據與趨勢看板",
+      "summary": "迷你趨勢線 KPI 橫條",
+      "schemaExample": "`sparkline-kpi-strip`（迷你趨勢線KPI橫條）: { \"type\": \"sparkline-kpi-strip\", \"heading\": \"標題\", \"items\": [{ \"label\": \"QPS\", \"value\": \"18K\", \"delta\": \"+120%\", \"positive\": true, \"series\": [6, 9, 13, 18] }] }",
+      "siblings": [
+        "stat-counter",
+        "line-trend",
+        "gauge-meter",
+        "bar-chart"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "latency-percentile",
+      "category": "數據與趨勢看板",
+      "summary": "P50/P95/P99 長尾延遲分布",
+      "schemaExample": "`latency-percentile`（延遲百分位分布）: { \"type\": \"latency-percentile\", \"heading\": \"標題\", \"slaTargetMs\": 200, \"buckets\": [{ \"percentile\": \"P50\", \"valueMs\": 38, \"status\": \"good\", \"note\": \"快速\" }, { \"percentile\": \"P99\", \"valueMs\": 620, \"status\": \"critical\", \"note\": \"長尾超標\" }] }",
+      "siblings": [
+        "bar-chart",
+        "flamegraph-profile",
+        "gauge-meter",
+        "line-trend"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "json-payload-inspector",
+      "category": "系統、API 與日誌",
+      "summary": "巢狀 JSON 欄位高亮剖析器",
+      "schemaExample": "`json-payload-inspector`（JSON欄位剖析器）: { \"type\": \"json-payload-inspector\", \"heading\": \"標題\", \"endpointBadge\": \"POST /webhook\", \"fields\": [{ \"keyPath\": \"event_id\", \"valuePreview\": \"\\\"evt_01\\\"\", \"annotation\": \"冪等主鍵\", \"highlight\": true, \"depth\": 0 }] }",
+      "siblings": [
+        "api-endpoint",
+        "code-diff",
+        "db-schema",
+        "log-stream"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "dns-tls-handshake",
+      "category": "系統、API 與日誌",
+      "summary": "網路請求握手多跳圖",
+      "schemaExample": "`dns-tls-handshake`（網路握手多跳圖）: { \"type\": \"dns-tls-handshake\", \"heading\": \"標題\", \"totalLatencyBadge\": \"Total: 96ms\", \"hops\": [{ \"stepName\": \"DNS Lookup\", \"fromNode\": \"瀏覽器\", \"toNode\": \"DNS\", \"latencyLabel\": \"18ms\" }, { \"stepName\": \"TLS 1.3\", \"fromNode\": \"瀏覽器\", \"toNode\": \"邊緣節點\", \"latencyLabel\": \"30ms\", \"highlight\": true }] }",
+      "siblings": [
+        "sequence-diagram",
+        "topology-flow",
+        "latency-percentile",
+        "step-pipeline"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "memory-heap-layout",
+      "category": "系統、API 與日誌",
+      "summary": "記憶體／快取分層容量與速度圖",
+      "schemaExample": "`memory-heap-layout`（記憶體/快取分層）: { \"type\": \"memory-heap-layout\", \"heading\": \"標題\", \"tiers\": [{ \"tierName\": \"L1 快取\", \"capacityLabel\": \"256MB\", \"speedLabel\": \"0.1ms\", \"usagePct\": 85, \"highlight\": true }, { \"tierName\": \"Redis\", \"capacityLabel\": \"64GB\", \"speedLabel\": \"1.2ms\", \"usagePct\": 70 }] }",
+      "siblings": [
+        "architecture-layers",
+        "pyramid-layers",
+        "bar-chart",
+        "layer-onion-rings"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "docker-compose-stack",
+      "category": "系統、API 與日誌",
+      "summary": "容器微服務拓撲卡",
+      "schemaExample": "`docker-compose-stack`（容器微服務拓撲）: { \"type\": \"docker-compose-stack\", \"heading\": \"標題\", \"networkLabel\": \"bridge: app-net\", \"services\": [{ \"name\": \"api\", \"image\": \"node:22\", \"port\": \"3000\", \"icon\": \"cpu\", \"dependsOn\": \"postgres\" }, { \"name\": \"postgres\", \"image\": \"postgres:16\", \"port\": \"5432\", \"icon\": \"layers\" }] }",
+      "siblings": [
+        "architecture-layers",
+        "topology-flow",
+        "org-tree",
+        "sandbox-diagram"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "myth-vs-reality",
+      "category": "重點、踩坑與問答",
+      "summary": "常見迷思 vs. 現實真相對照卡",
+      "schemaExample": "`myth-vs-reality`（迷思vs真相對照）: { \"type\": \"myth-vs-reality\", \"heading\": \"標題\", \"pairs\": [{ \"myth\": \"常見迷思\", \"reality\": \"現實真相\" }] }",
+      "siblings": [
+        "warning-pitfall",
+        "before-after",
+        "comparison-split",
+        "faq-cards"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "tldr-banner",
+      "category": "重點、踩坑與問答",
+      "summary": "一句話超濃縮橫幅（大字留白呼吸點）",
+      "schemaExample": "`tldr-banner`（一句話超濃縮橫幅）: { \"type\": \"tldr-banner\", \"badge\": \"TL;DR\", \"statement\": \"一句話核心結論\", \"supportingLine\": \"簡短輔助句\", \"icon\": \"zap\" }",
+      "siblings": [
+        "quote-callout",
+        "chapter-spotlight",
+        "key-takeaways",
+        "kinetic-word-stack"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "glossary-cards",
+      "category": "重點、踩坑與問答",
+      "summary": "核心術語快查詞典卡",
+      "schemaExample": "`glossary-cards`（術語快查詞典卡）: { \"type\": \"glossary-cards\", \"heading\": \"標題\", \"terms\": [{ \"term\": \"Idempotency\", \"tag\": \"冪等性\", \"definition\": \"定義說明\", \"analogy\": \"白話比喻\" }] }",
+      "siblings": [
+        "faq-cards",
+        "feature-grid",
+        "key-takeaways",
+        "prompt-template"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "dependency-chord",
+      "category": "結構與根因拆解",
+      "summary": "模組依賴弧線圖（循環依賴告警）",
+      "schemaExample": "`dependency-chord`（模組依賴弧線圖）: { \"type\": \"dependency-chord\", \"heading\": \"標題\", \"modules\": [\"Auth\", \"Orders\", \"Billing\"], \"links\": [{ \"fromIndex\": 1, \"toIndex\": 0, \"label\": \"驗證\" }, { \"fromIndex\": 2, \"toIndex\": 1, \"label\": \"循環依賴\", \"critical\": true }] }",
+      "siblings": [
+        "topology-flow",
+        "org-tree",
+        "mind-map",
+        "layer-onion-rings"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "layer-onion-rings",
+      "category": "結構與根因拆解",
+      "summary": "同心圓洋蔥架構圖",
+      "schemaExample": "`layer-onion-rings`（同心圓洋蔥架構）: { \"type\": \"layer-onion-rings\", \"heading\": \"標題\", \"rings\": [{ \"name\": \"Domain 核心\", \"desc\": \"純商業邏輯\" }, { \"name\": \"Adapters\", \"desc\": \"介面轉接\" }] }",
+      "siblings": [
+        "architecture-layers",
+        "pyramid-layers",
+        "memory-heap-layout",
+        "venn-diagram"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "ide-inline-diff",
+      "category": "互動裝置與推播",
+      "summary": "編輯器行內 AI 建議與接受氣泡",
+      "schemaExample": "`ide-inline-diff`（編輯器行內AI建議）: { \"type\": \"ide-inline-diff\", \"fileName\": \"src/api.ts\", \"contextBefore\": \"async function run() {\", \"removedLine\": \"fetch(url)\", \"suggestedLine\": \"fetchWithTimeout(url, 3000)\", \"aiPromptNote\": \"補上逾時保護\", \"acceptLabel\": \"Tab 接受\" }",
+      "siblings": [
+        "code-diff",
+        "browser-mockup",
+        "system-prompt",
+        "chat-bubbles"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "toast-alert-stack",
+      "category": "互動裝置與推播",
+      "summary": "多層系統狀態 Toast 堆疊",
+      "schemaExample": "`toast-alert-stack`（系統狀態Toast堆疊）: { \"type\": \"toast-alert-stack\", \"heading\": \"標題\", \"toasts\": [{ \"level\": \"warn\", \"title\": \"負載過高\", \"message\": \"CPU 突破 85%\", \"timestamp\": \"14:02\" }, { \"level\": \"success\", \"title\": \"擴容完成\", \"message\": \"延遲恢復正常\", \"timestamp\": \"14:03\" }] }",
+      "siblings": [
+        "notification-feed",
+        "log-stream",
+        "phone-mockup",
+        "warning-pitfall"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "image-spotlight",
+      "category": "圖影解說",
+      "summary": "原圖聚光燈縮放標註（有 `media/...` 圖片時首選！對原圖指定百分比區域做平滑縮放與框選解說）",
+      "schemaExample": "`image-spotlight`（原圖聚光燈縮放標註，x/y/width/height 為 0~100 百分比座標）: { \"type\": \"image-spotlight\", \"heading\": \"圖片重點放大解說\", \"imagePath\": \"media/<episodeId>/img.png\", \"caption\": \"整體說明\", \"zoomScale\": 1.5, \"focuses\": [{ \"label\": \"焦點1\", \"desc\": \"該區域功能說明\", \"x\": 15, \"y\": 20, \"width\": 30, \"height\": 35 }, { \"label\": \"焦點2\", \"desc\": \"第二個區域說明\", \"x\": 55, \"y\": 40, \"width\": 32, \"height\": 38 }] }",
+      "siblings": [
+        "image-cursor-walkthrough",
+        "image-callout-pins",
+        "image-split",
+        "browser-mockup"
+      ],
+      "isEscape": false,
+      "isMedia": true
+    },
+    {
+      "type": "image-split",
+      "category": "圖影解說",
+      "summary": "原圖＋重點圖文並列（左/右展示原圖，另一側搭配條列重點卡）",
+      "schemaExample": "`image-split`（原圖＋重點圖文並列）: { \"type\": \"image-split\", \"heading\": \"畫面與重點解析\", \"imagePath\": \"media/<episodeId>/img.png\", \"imageCaption\": \"圖片說明\", \"badge\": \"IMAGE\", \"layout\": \"left\", \"points\": [{ \"title\": \"重點一\", \"desc\": \"說明\", \"icon\": \"image\", \"highlight\": true }, { \"title\": \"重點二\", \"desc\": \"說明\", \"icon\": \"check\" }] }",
+      "siblings": [
+        "image-callout-pins",
+        "image-spotlight",
+        "feature-grid",
+        "split-headline"
+      ],
+      "isEscape": false,
+      "isMedia": true
+    },
+    {
+      "type": "image-cursor-walkthrough",
+      "category": "圖影解說",
+      "summary": "滑鼠游標點擊演出（擬真游標移動至按鈕觸發點擊波紋與微縮放跟隨，軟體教學首選）",
+      "schemaExample": "`image-cursor-walkthrough`（滑鼠游標點擊演出，x/y 為 0~100 百分比座標）: { \"type\": \"image-cursor-walkthrough\", \"heading\": \"操作示範\", \"imagePath\": \"media/<episodeId>/img.png\", \"caption\": \"步驟說明\", \"zoomOnAction\": true, \"frameStyle\": \"macos\", \"steps\": [{ \"label\": \"點擊按鈕\", \"desc\": \"說明\", \"x\": 30, \"y\": 45, \"action\": \"click\" }] }",
+      "siblings": [
+        "image-spotlight",
+        "image-sequence-steps",
+        "image-callout-pins",
+        "browser-mockup"
+      ],
+      "isEscape": false,
+      "isMedia": true
+    },
+    {
+      "type": "image-callout-pins",
+      "category": "圖影解說",
+      "summary": "截圖 ①②③ 編號標註（保留截圖全景，依序彈出編號圓點與右側說明清單）",
+      "schemaExample": "`image-callout-pins`（截圖 ①②③ 編號標註，x/y 為 0~100 百分比座標）: { \"type\": \"image-callout-pins\", \"heading\": \"介面區域解析\", \"imagePath\": \"media/<episodeId>/img.png\", \"caption\": \"重點總覽\", \"frameStyle\": \"macos\", \"pins\": [{ \"label\": \"區域一\", \"desc\": \"說明\", \"x\": 25, \"y\": 40 }, { \"label\": \"區域二\", \"desc\": \"說明\", \"x\": 65, \"y\": 55 }] }",
+      "siblings": [
+        "image-split",
+        "image-spotlight",
+        "image-cursor-walkthrough",
+        "feature-grid"
+      ],
+      "isEscape": false,
+      "isMedia": true
+    },
+    {
+      "type": "image-sequence-steps",
+      "category": "圖影解說",
+      "summary": "多張截圖步驟輪播（單一幕內放入 2～5 張連續操作截圖依步驟條切換）",
+      "schemaExample": "`image-sequence-steps`（多張截圖步驟輪播）: { \"type\": \"image-sequence-steps\", \"heading\": \"操作演進流程\", \"frameStyle\": \"macos\", \"steps\": [{ \"imagePath\": \"media/<episodeId>/1.png\", \"stepTitle\": \"步驟一\", \"caption\": \"說明\" }, { \"imagePath\": \"media/<episodeId>/2.png\", \"stepTitle\": \"步驟二\", \"caption\": \"說明\" }] }",
+      "siblings": [
+        "image-cursor-walkthrough",
+        "step-pipeline",
+        "image-spotlight",
+        "milestone-timeline"
+      ],
+      "isEscape": false,
+      "isMedia": true
+    },
+    {
+      "type": "video-clip",
+      "category": "圖影解說",
+      "summary": "操作錄影短片嵌入（把錄製的 MP4/WebM 嵌進 macOS 外框靜音循環播放）",
+      "schemaExample": "`video-clip`（操作錄影短片嵌入）: { \"type\": \"video-clip\", \"heading\": \"實機操作錄影示範\", \"videoPath\": \"media/<episodeId>/demo.mp4\", \"caption\": \"說明\", \"frameStyle\": \"macos\", \"muted\": true, \"loop\": true, \"startFromSec\": 0, \"playbackRate\": 1 }",
+      "siblings": [
+        "image-cursor-walkthrough",
+        "image-sequence-steps",
+        "image-spotlight",
+        "browser-mockup"
+      ],
+      "isEscape": false,
+      "isMedia": true
+    },
+    {
+      "type": "kinetic-text",
+      "category": "文字動態與字體排印",
+      "summary": "萬用動態文字（支援 bounce/reveal/glitch/typewriter/pulse/wave，純文字節奏呼吸點）",
+      "schemaExample": "`kinetic-text`（萬用動態文字）: { \"type\": \"kinetic-text\", \"kicker\": \"CORE CONCEPT\", \"text\": \"主文字標語\", \"effect\": \"bounce\", \"highlightWords\": [\"關鍵詞\"], \"subline\": \"補充副標\", \"align\": \"center\" }",
+      "siblings": [
+        "big-word-impact",
+        "typewriter-highlight",
+        "tldr-banner",
+        "kinetic-word-stack"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "big-word-impact",
+      "category": "文字動態與字體排印",
+      "summary": "巨型單字衝擊（1～6 字核心名詞＋巨型浮水印＋發光底線）",
+      "schemaExample": "`big-word-impact`（巨型單字衝擊）: { \"type\": \"big-word-impact\", \"kicker\": \"PRINCIPLE\", \"word\": \"核心單字\", \"watermark\": \"WATERMARK\", \"subline\": \"一句話解釋說明\", \"badge\": \"重點標註\" }",
+      "siblings": [
+        "kinetic-text",
+        "kinetic-metric-hook",
+        "tldr-banner",
+        "chapter-spotlight"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "typewriter-highlight",
+      "category": "文字動態與字體排印",
+      "summary": "打字機與螢光筆重點句（逐字敲出＋關鍵字發光底線）",
+      "schemaExample": "`typewriter-highlight`（打字機與螢光筆重點句）: { \"type\": \"typewriter-highlight\", \"kicker\": \"KEY INSIGHT\", \"text\": \"完整重點句子，其中包含關鍵字詞。\", \"highlights\": [\"關鍵字詞\"], \"authorOrSource\": \"出處說明\", \"showCursor\": true }",
+      "siblings": [
+        "quote-callout",
+        "kinetic-text",
+        "tldr-banner",
+        "key-takeaways"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "glitch-alert-text",
+      "category": "文字動態與字體排印",
+      "summary": "故障風警示標語（RGB 色差分離＋掃描線，痛點警告／觀念翻轉）",
+      "schemaExample": "`glitch-alert-text`（故障風警示標語）: { \"type\": \"glitch-alert-text\", \"tag\": \"WARNING\", \"headline\": \"警示主標語\", \"subline\": \"風險或轉折說明\", \"severity\": \"danger\" }",
+      "siblings": [
+        "warning-pitfall",
+        "terminal-error-hook",
+        "kinetic-text",
+        "myth-vs-reality"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "floating-word-cloud",
+      "category": "文字動態與字體排印",
+      "summary": "漂浮關鍵字氣泡群（多詞膠囊彈出＋正弦波漂浮）",
+      "schemaExample": "`floating-word-cloud`（漂浮關鍵字氣泡群）: { \"type\": \"floating-word-cloud\", \"heading\": \"標題\", \"centerWord\": \"核心主題\", \"chips\": [{ \"text\": \"關鍵字1\", \"icon\": \"zap\", \"highlight\": true }, { \"text\": \"關鍵字2\", \"icon\": \"check\" }] }",
+      "siblings": [
+        "kinetic-word-stack",
+        "feature-grid",
+        "mind-map",
+        "bento-teaser-hook"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "lower-third-card",
+      "category": "圖影解說",
+      "summary": "滿版背景圖（Ken Burns 推鏡＋暗角漸層）＋左下角節目名牌卡（有 `media/...` 圖片時可用於畫面導覽或工具介紹）",
+      "schemaExample": "`lower-third-card`（圖影底圖名牌揭曉卡）: { \"type\": \"lower-third-card\", \"kicker\": \"TECH SPOTLIGHT\", \"title\": \"主標題\", \"subtitle\": \"副標說明\", \"badge\": \"NEW\", \"icon\": \"star\", \"imagePath\": \"media/<episodeId>/img.png\" }",
+      "siblings": [
+        "image-split",
+        "image-spotlight",
+        "image-callout-pins",
+        "video-clip"
+      ],
+      "isEscape": false,
+      "isMedia": true
+    },
+    {
+      "type": "flip-card-reveal",
+      "category": "對比與決策",
+      "summary": "3D 翻轉 180° 揭曉卡（正面疑問或舊觀念 ➔ 背面解答或真相）",
+      "schemaExample": "`flip-card-reveal`（3D翻轉揭曉卡片）: { \"type\": \"flip-card-reveal\", \"heading\": \"迷思翻轉\", \"frontBadge\": \"常見疑問\", \"frontTitle\": \"正面問題\", \"frontDesc\": \"補充說明\", \"backBadge\": \"核心解答\", \"backTitle\": \"背面答案\", \"backDesc\": \"說明\" }",
+      "siblings": [
+        "myth-vs-reality",
+        "before-after",
+        "comparison-split",
+        "mode-toggle"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "marquee-ribbon",
+      "category": "文字動態與字體排印",
+      "summary": "雙向跑馬燈關鍵字緞帶（大量生態系工具／支援清單節奏呼吸點）",
+      "schemaExample": "`marquee-ribbon`（雙向跑馬燈緞帶）: { \"type\": \"marquee-ribbon\", \"heading\": \"支援生態系\", \"centerHighlight\": \"核心主張\", \"topItems\": [\"工具A\", \"工具B\", \"工具C\", \"工具D\"], \"bottomItems\": [\"平台1\", \"平台2\", \"平台3\"] }",
+      "siblings": [
+        "floating-word-cloud",
+        "kinetic-word-stack",
+        "feature-grid",
+        "bento-teaser-hook"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "countdown-timer-hook",
+      "category": "開場與破題",
+      "summary": "動態倒數／秒錶跳動數字強鉤子開場（製造耗時對比與速度張力）",
+      "schemaExample": "`countdown-timer-hook`（動態倒數破題）: { \"type\": \"countdown-timer-hook\", \"kicker\": \"SPEED BENCHMARK\", \"fromNum\": 45, \"toNum\": 3, \"unit\": \"s\", \"headline\": \"震撼主標\", \"subline\": \"補充說明\" }",
+      "siblings": [
+        "kinetic-metric-hook",
+        "stat-counter",
+        "gauge-meter",
+        "terminal-error-hook"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "circular-progress-rings",
+      "category": "數據與趨勢看板",
+      "summary": "多指標百分比進度圓環群（覆蓋率／達成率／良率並排呈現）",
+      "schemaExample": "`circular-progress-rings`（多指標進度圓環）: { \"type\": \"circular-progress-rings\", \"heading\": \"關鍵指標達成率\", \"rings\": [{ \"label\": \"覆蓋率\", \"value\": 96, \"unit\": \"%\", \"desc\": \"說明\", \"highlight\": true }, { \"label\": \"穩定度\", \"value\": 99, \"unit\": \"%\", \"desc\": \"說明\" }] }",
+      "siblings": [
+        "gauge-meter",
+        "donut-chart",
+        "stat-counter",
+        "progress-bar-race"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "progress-bar-race",
+      "category": "數據與趨勢看板",
+      "summary": "橫向進度條動態競賽（多方案達成率／分數填滿對比）",
+      "schemaExample": "`progress-bar-race`（橫向進度條競賽）: { \"type\": \"progress-bar-race\", \"heading\": \"效能達成比較\", \"unit\": \"%\", \"items\": [{ \"label\": \"新架構\", \"value\": 95, \"maxValue\": 100, \"badge\": \"TOP 1\", \"highlight\": true }, { \"label\": \"舊架構\", \"value\": 38, \"maxValue\": 100 }] }",
+      "siblings": [
+        "bar-chart",
+        "circular-progress-rings",
+        "versus-scoreboard",
+        "latency-percentile"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "area-stack-chart",
+      "category": "數據與趨勢看板",
+      "summary": "多系列漸層面積圖（流量／算力／佔比隨時間消長趨勢）",
+      "schemaExample": "`area-stack-chart`（多系列漸層面積圖）: { \"type\": \"area-stack-chart\", \"heading\": \"趨勢消長分析\", \"unit\": \"%\", \"labels\": [\"Q1\", \"Q2\", \"Q3\", \"Q4\"], \"series\": [{ \"name\": \"自動化\", \"values\": [35, 58, 79, 94], \"highlight\": true }, { \"name\": \"人工\", \"values\": [65, 42, 21, 6] }] }",
+      "siblings": [
+        "line-trend",
+        "bar-chart",
+        "cohort-retention",
+        "waterfall-chart"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "animated-checklist",
+      "category": "重點、踩坑與問答",
+      "summary": "逐條打勾彈出的動態檢查清單（上線前必檢／條件支援總覽）",
+      "schemaExample": "`animated-checklist`（動態打勾檢查清單）: { \"type\": \"animated-checklist\", \"heading\": \"必檢清單\", \"badge\": \"CHECKLIST\", \"items\": [{ \"text\": \"項目一\", \"note\": \"PASS\", \"checked\": true }, { \"text\": \"項目二\", \"note\": \"PASS\", \"checked\": true }] }",
+      "siblings": [
+        "key-takeaways",
+        "checklist-table",
+        "prompt-template",
+        "feature-grid"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "bubble-pop-callout",
+      "category": "文字動態與字體排印",
+      "summary": "核心大字搭配周圍彈跳彩色氣泡（輕快節奏總結多項特點）",
+      "schemaExample": "`bubble-pop-callout`（氣泡彈跳關鍵詞）: { \"type\": \"bubble-pop-callout\", \"kicker\": \"HIGHLIGHTS\", \"mainWord\": \"核心主張\", \"bubbles\": [{ \"text\": \"亮點1\", \"icon\": \"zap\", \"highlight\": true }, { \"text\": \"亮點2\", \"icon\": \"check\" }], \"subline\": \"補充說明\" }",
+      "siblings": [
+        "floating-word-cloud",
+        "kinetic-text",
+        "big-word-impact",
+        "feature-grid"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "split-flap-board",
+      "category": "文字動態與字體排印",
+      "summary": "機場時刻表風格機械翻牌看板（舊版 ➔ 新版／舊值 ➔ 新值翻牌切換）",
+      "schemaExample": "`split-flap-board`（機械翻牌切換看板）: { \"type\": \"split-flap-board\", \"heading\": \"架構升級\", \"fromText\": \"v1.0 LEGACY\", \"toText\": \"v1.1 MODULAR\", \"tag\": \"UPGRADED\", \"subline\": \"補充說明\" }",
+      "siblings": [
+        "before-after",
+        "mode-toggle",
+        "big-word-impact",
+        "kinetic-text"
+      ],
+      "isEscape": false,
+      "isMedia": false
+    },
+    {
+      "type": "custom-svg",
+      "category": "自由繪圖逃生門",
+      "summary": "僅在「87 個標準積木皆無法表達」或「使用者明確要求原創插畫」時才使用，否則一律優先使用上述 87 個標準積木。",
+      "schemaExample": "`custom-svg`（自由繪圖分層SVG，僅於無合適標準積木時使用）: { \"type\": \"custom-svg\", \"title\": \"主標\", \"subtitle\": \"副標\", \"viewBox\": \"0 0 1600 760\", \"motion\": \"stagger-up\", \"svgLayers\": [\"<rect .../>\", \"<text ...>內容</text>\"] }",
+      "siblings": [],
+      "isEscape": true,
+      "isMedia": false
+    }
+  ]
+}

@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
   Film,
+  History,
   Loader2,
   PanelLeftClose,
   PanelLeftOpen,
@@ -24,6 +25,7 @@ import {
 import { ComposerDraftPayload, QuickComposer } from './QuickComposer';
 import { EpisodeWorkspace } from './EpisodeWorkspace';
 import { AiSettingsModal } from './AiSettingsModal';
+import { ChangelogModal } from './ChangelogModal';
 
 // 由 vite.config.ts 於建置時從 package.json 注入
 declare const __APP_VERSION__: string;
@@ -76,6 +78,10 @@ export const App: React.FC = () => {
   const [restoringEpId, setRestoringEpId] = useState<string | null>(null);
   const [composerDraft, setComposerDraft] = useState<ComposerDraftPayload | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [showChangelogModal, setShowChangelogModal] = useState(false);
+  const [appVersion, setAppVersion] = useState<string>(() =>
+    typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.1.0'
+  );
 
   // 按 Esc 快速收合左側抽屜
   useEffect(() => {
@@ -104,6 +110,9 @@ export const App: React.FC = () => {
       ]);
       if (rHealth.ok) {
         const data = await rHealth.json();
+        if (typeof data.version === 'string' && data.version) {
+          setAppVersion(data.version);
+        }
         setAgyConnected(Boolean(data.antigravity?.connected));
         setAgyMessage(data.antigravity?.message || '');
       }
@@ -182,27 +191,49 @@ export const App: React.FC = () => {
     fetchActiveDetail(activeEpisodeId);
   }, [activeEpisodeId, fetchActiveDetail]);
 
-  // 定期輪詢進行中任務與渲染進度
-  useEffect(() => {
-    const hasActiveWork =
+  const hasActiveWork = useMemo(
+    () =>
       episodes.some(
         (e) =>
           e.job?.runState === 'RUN_STATE_RUNNING' ||
           (e.activeRenders && e.activeRenders.length > 0)
       ) ||
       activeDetail?.job?.runState === 'RUN_STATE_RUNNING' ||
-      activeDetail?.renders?.some((r) => r.status === 'running');
+      Boolean(activeDetail?.renders?.some((r) => r.status === 'running')),
+    [episodes, activeDetail]
+  );
 
-    const intervalMs = hasActiveWork ? 2500 : 8000;
-    const timer = setInterval(() => {
-      fetchEpisodes();
-      if (activeEpisodeId) {
-        fetchActiveDetail(activeEpisodeId);
+  const pollingInFlightRef = useRef(false);
+
+  // 定期輪詢進行中任務與渲染進度（僅依賴 hasActiveWork / activeEpisodeId，避免每次資料更新重建計時器）
+  useEffect(() => {
+    const runPoll = async () => {
+      if (document.visibilityState !== 'visible' || pollingInFlightRef.current) return;
+      pollingInFlightRef.current = true;
+      try {
+        await fetchEpisodes();
+        if (activeEpisodeId) {
+          await fetchActiveDetail(activeEpisodeId);
+        }
+      } finally {
+        pollingInFlightRef.current = false;
       }
-    }, intervalMs);
+    };
 
-    return () => clearInterval(timer);
-  }, [episodes, activeDetail, activeEpisodeId, fetchEpisodes, fetchActiveDetail]);
+    const intervalMs = hasActiveWork ? 2500 : 15000;
+    const timer = setInterval(runPoll, intervalMs);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void runPoll();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [hasActiveWork, activeEpisodeId, fetchEpisodes, fetchActiveDetail]);
 
   const handleAddUrl = async (urlText: string) => {
     const r = await fetch('/api/sources/url', {
@@ -487,6 +518,15 @@ export const App: React.FC = () => {
         <button
           type="button"
           className="wb-rail-btn"
+          title={`版本更新履歷 (v${appVersion})`}
+          onClick={() => setShowChangelogModal(true)}
+        >
+          <History size={16} />
+        </button>
+
+        <button
+          type="button"
+          className="wb-rail-btn"
           title="AI 引擎與語音設定"
           onClick={() => setShowAiModal(true)}
         >
@@ -510,7 +550,26 @@ export const App: React.FC = () => {
               <Video size={18} />
             </div>
             <div>
-              <div style={{ fontWeight: 800, fontSize: 14.5 }}>Tech Explainer</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ fontWeight: 800, fontSize: 14.5 }}>Tech Explainer</span>
+                <button
+                  type="button"
+                  className="wb-pill"
+                  onClick={() => setShowChangelogModal(true)}
+                  title="查看版本更新履歷"
+                  style={{
+                    padding: '1px 7px',
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    background: 'var(--accent-soft)',
+                    borderColor: 'var(--border-accent)',
+                    color: 'var(--accent-bright)',
+                  }}
+                >
+                  v{appVersion}
+                </button>
+              </div>
               <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>動態圖解製片工作台</div>
             </div>
           </div>
@@ -765,6 +824,12 @@ export const App: React.FC = () => {
           </div>
         )}
       </main>
+
+      <ChangelogModal
+        open={showChangelogModal}
+        currentVersion={appVersion}
+        onClose={() => setShowChangelogModal(false)}
+      />
 
       {showAiModal && aiConfig && (
         <AiSettingsModal
