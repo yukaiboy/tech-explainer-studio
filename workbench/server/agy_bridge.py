@@ -151,19 +151,21 @@ class AntigravityBridge:
                 }
 
         # 若使用者完全沒開 Antigravity 單獨執行 Web，自動降級呼叫本機 Gemini CLI 非同步背景執行
-        # 透過 stdin 傳遞 prompt，避免 Windows CreateProcess 命令列 32KB 長度上限
+        # 短 prompt 直接帶 -p，超長 prompt 透過 stdin 傳遞，避免 Windows CreateProcess 命令列 32KB 上限
         gemini_cmd = "gemini.cmd" if os.name == "nt" else "gemini"
+        use_stdin = len(prompt_text) >= 12000
+        p_arg = "請依標準輸入（stdin）提供的任務指示執行" if use_stdin else prompt_text
         proc = subprocess.Popen(
-            [gemini_cmd, "--yolo"],
+            [gemini_cmd, "--yolo", "-p", p_arg],
             cwd=self.project_root,
-            stdin=subprocess.PIPE,
+            stdin=subprocess.PIPE if use_stdin else subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
             text=True,
             encoding="utf-8",
             errors="replace",
         )
-        if proc.stdin is not None:
+        if use_stdin and proc.stdin is not None:
             try:
                 proc.stdin.write(prompt_text)
                 proc.stdin.close()

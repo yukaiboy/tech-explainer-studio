@@ -290,10 +290,11 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
     }
+    const duration = msg.startsWith('❌') || msg.startsWith('⚠️') ? 7000 : 3500;
     toastTimerRef.current = window.setTimeout(() => {
       setToastMsg('');
       toastTimerRef.current = null;
-    }, 3200);
+    }, duration);
   }, []);
 
   const updateBeatAudioField = (index: number, patch: Partial<ScriptBeatInput>) => {
@@ -1442,20 +1443,47 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
             </div>
           )}
 
-          {toastMsg && (
-            <div
-              style={{
-                padding: '7px 12px',
-                borderRadius: 8,
-                background: 'var(--success-soft)',
-                color: 'var(--success)',
-                fontSize: 12.5,
-                fontWeight: 600,
-              }}
-            >
-              {toastMsg}
-            </div>
-          )}
+          {toastMsg && (() => {
+            const isErr = toastMsg.startsWith('❌') || toastMsg.startsWith('⚠️');
+            return (
+              <div
+                style={{
+                  position: 'fixed',
+                  right: 24,
+                  bottom: 24,
+                  zIndex: 2000,
+                  maxWidth: 460,
+                  padding: '11px 16px',
+                  borderRadius: 10,
+                  background: isErr ? 'rgba(127, 29, 29, 0.96)' : 'rgba(20, 83, 45, 0.95)',
+                  border: `1px solid ${isErr ? 'rgba(248, 113, 113, 0.65)' : 'rgba(74, 222, 128, 0.5)'}`,
+                  color: isErr ? '#fecaca' : '#bbf7d0',
+                  boxShadow: '0 12px 32px rgba(0, 0, 0, 0.45)',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                }}
+              >
+                <span style={{ flex: 1, lineHeight: 1.45 }}>{toastMsg}</span>
+                <button
+                  type="button"
+                  onClick={() => setToastMsg('')}
+                  style={{
+                    background: 'transparent',
+                    border: 'none',
+                    color: 'inherit',
+                    cursor: 'pointer',
+                    padding: 2,
+                    display: 'inline-flex',
+                  }}
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            );
+          })()}
         </div>
 
         {/* 中間捲動分鏡清單 */}

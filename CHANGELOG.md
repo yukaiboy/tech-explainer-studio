@@ -2,6 +2,22 @@
 
 本檔案記錄各版本的重要變更。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號遵循[語意化版本](https://semver.org/lang/zh-TW/)。
 
+## [1.1.1] - 2026-12-06
+
+### 新增
+
+- **生動故事化專案介紹腳本**：新增 [STUDIO_INTRO_STORY.md](doc/STUDIO_INTRO_STORY.md)，以痛點共鳴與故事節奏介紹 Tech Explainer Studio 核心工作流（五大來源、聲音先行、102 種動態積木、停筆秒存與雙軌出片）。
+
+### 修正與優化
+
+- **單幕 AI 重寫自動備援機制**（[llm_runner.py](workbench/server/llm_runner.py)）：
+  - 新增 `_call_antigravity_cli_or_fallback`，當 `antigravity` 模式下本機 `gemini.cmd` / `claude.cmd` 失敗（例如 Google Workspace 帳號未設定 `GOOGLE_CLOUD_PROJECT`）時，自動依序備援嘗試已設定的 INNOLUX API、OpenAI 相容端點或本機模型端點。
+  - 若所有備援引擎皆無法連線，改為直接回報明確錯誤訊息，不再靜默退回「特色一／說明」空白預設模板。
+- **修復本機 CLI 非互動呼叫參數**（[llm_runner.py](workbench/server/llm_runner.py)、[agy_bridge.py](workbench/server/agy_bridge.py)）：
+  - 修正 `_run_fast_cli` 與 `create_conversation` 降級路徑：一般長度 Prompt（`< 12,000` 字）直接帶 `-p` 參數呼叫，超長 Prompt 才結合 `-p` 與 `stdin` 傳遞，避免 CLI 進入互動模式而失敗。
+- **工作台錯誤通知醒目化**（[EpisodeWorkspace.tsx](workbench/ui/EpisodeWorkspace.tsx)）：
+  - 將 `toastMsg` 由左側頂部工具列改為**右下角固定浮動提示**，遇到 `❌`／`⚠️` 錯誤時自動切換為紅色警示樣式、延長顯示時間至 7 秒並提供關閉按鈕，確保捲動頁面時仍清楚可見。
+
 ## [1.1.0] - 2026-12-06
 
 ### 新增

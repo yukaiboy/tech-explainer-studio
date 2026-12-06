@@ -422,17 +422,72 @@ async def _post_chat_completions(
     raise RuntimeError(f"{error_label} 呼叫失敗: {last_err}")
 
 
+async def _call_antigravity_cli_or_fallback(
+    ai_cfg: dict[str, Any],
+    usr_p: str,
+    sys_p: str,
+    multimodal_paths: list[str] | None = None,
+) -> str:
+    """Antigravity 模式下優先呼叫本機 CLI；若 CLI 失敗則自動備援至已設定的 API / 本機端點"""
+    raw = await _run_fast_cli(f"{sys_p}\n\n{usr_p}")
+    if raw:
+        return raw
+
+    if (ai_cfg.get("innoluxApiKey") or "").strip():
+        try:
+            return await _call_innolux_llm(
+                api_key=ai_cfg["innoluxApiKey"],
+                model=ai_cfg.get("innoluxModel", "gemini-3-flash-preview"),
+                user_prompt=usr_p,
+                system_prompt=sys_p,
+                multimodal_paths=multimodal_paths,
+            )
+        except Exception as exc:
+            logger.warning("CLI 失敗後自動備援 INNOLUX API 失敗: %s", exc)
+
+    if (ai_cfg.get("openaiApiKey") or "").strip():
+        try:
+            return await _call_openai_compatible(
+                base_url=ai_cfg.get("openaiBaseUrl", "https://api.openai.com/v1"),
+                api_key=ai_cfg["openaiApiKey"],
+                model=ai_cfg.get("openaiModel", "gpt-4o-mini"),
+                user_prompt=usr_p,
+                system_prompt=sys_p,
+                multimodal_paths=multimodal_paths,
+            )
+        except Exception as exc:
+            logger.warning("CLI 失敗後自動備援 OpenAI 相容端點失敗: %s", exc)
+
+    if (ai_cfg.get("localBaseUrl") or "").strip() and (ai_cfg.get("localModel") or "").strip():
+        try:
+            return await _call_openai_compatible(
+                base_url=ai_cfg["localBaseUrl"],
+                api_key=ai_cfg.get("localApiKey", "ollama"),
+                model=ai_cfg["localModel"],
+                user_prompt=usr_p,
+                system_prompt=sys_p,
+                multimodal_paths=multimodal_paths,
+            )
+        except Exception as exc:
+            logger.warning("CLI 失敗後自動備援本機模型端點失敗: %s", exc)
+
+    return ""
+
+
 async def _run_fast_cli(prompt_text: str) -> str:
-    """透過 stdin 呼叫本機 gemini / claude CLI（避開 Windows 命令列長度限制）"""
+    """呼叫本機 gemini / claude CLI（短 prompt 直接帶 -p，超長 prompt 透過 stdin 傳遞避開 Windows 命令列上限）"""
     def _invoke() -> str:
+        use_stdin = len(prompt_text) >= 12000
+        p_arg = "請依標準輸入（stdin）提供的任務指示輸出純 JSON 物件" if use_stdin else prompt_text
+        stdin_data = prompt_text if use_stdin else None
         for cmd_bin in (
-            ["gemini.cmd" if os.name == "nt" else "gemini"],
-            ["claude.cmd" if os.name == "nt" else "claude"],
+            ["gemini.cmd" if os.name == "nt" else "gemini", "-p", p_arg],
+            ["claude.cmd" if os.name == "nt" else "claude", "-p", p_arg],
         ):
             try:
                 proc = subprocess.run(
                     cmd_bin,
-                    input=prompt_text,
+                    input=stdin_data,
                     capture_output=True,
                     text=True,
                     encoding="utf-8",
@@ -443,9 +498,9 @@ async def _run_fast_cli(prompt_text: str) -> str:
                 if proc.returncode == 0 and "{" in out:
                     return out
                 if proc.returncode != 0:
-                    logger.debug("CLI %s 結束碼 %s: %s", cmd_bin[0], proc.returncode, (proc.stderr or "")[:200])
+                    logger.warning("CLI %s 結束碼 %s: %s", cmd_bin[0], proc.returncode, (proc.stderr or "")[:200])
             except Exception as exc:
-                logger.debug("呼叫本機 CLI %s 失敗: %s", cmd_bin[0], exc)
+                logger.warning("呼叫本機 CLI %s 失敗: %s", cmd_bin[0], exc)
                 continue
         return ""
 
@@ -840,8 +895,13 @@ async def generate_single_beat_draft(
             multimodal_paths=multimodal_paths,
         )
     else:
-        # Antigravity 模式下以本機 CLI 同步生成
-        raw = await _run_fast_cli(f"{sys_p}\n\n{usr_p}")
+        # Antigravity 模式下以本機 CLI 同步生成，失敗時自動備援已設定之引擎
+        raw = await _call_antigravity_cli_or_fallback(
+            ai_cfg=ai_cfg,
+            usr_p=usr_p,
+            sys_p=sys_p,
+            multimodal_paths=multimodal_paths,
+        )
 
     from scripts.build_audio import resolve_subtitle_lines, sanitize_no_semicolon
 
@@ -925,10 +985,16 @@ async def regenerate_single_beat_visual(
             system_prompt=sys_p,
         )
     else:
-        # Antigravity 模式下，單幕快速重寫優先呼叫本機免 Key 的 gemini CLI / claude CLI 同步秒回
-        raw = await _run_fast_cli(f"{sys_p}\n\n{usr_p}")
+        # Antigravity 模式下，單幕快速重寫優先呼叫本機 CLI，失敗時自動備援已設定之 API / 本機端點
+        raw = await _call_antigravity_cli_or_fallback(
+            ai_cfg=ai_cfg,
+            usr_p=usr_p,
+            sys_p=sys_p,
+        )
         if not raw:
-            return convert_visual_dict({}, target_type, narration)
+            raise RuntimeError(
+                "本機 Gemini/Claude CLI 執行失敗（若使用 Google Workspace 帳號請設定 GOOGLE_CLOUD_PROJECT 環境變數），且備援引擎均無法連線，請於「AI 引擎設定」檢查端點或金鑰"
+            )
 
     parsed = _parse_json_object_loose(raw)
     if "visual" in parsed and isinstance(parsed["visual"], dict):
