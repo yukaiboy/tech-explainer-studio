@@ -7,6 +7,7 @@ import {
   ImageFrameStyle,
   ImageSequenceStep,
   ImageSpotlightFocus,
+  ImageStepTransition,
 } from '../../types/episode';
 import { IconName, IconResolver } from '../IconResolver';
 
@@ -1257,37 +1258,247 @@ export const ImageCalloutPinsScene: React.FC<{
   );
 };
 
+export interface ComputedImageStepTiming {
+  startFrame: number;
+  endFrame: number;
+  durationFrames: number;
+  effectiveSec: number;
+}
+
+export interface ImageSequenceSchedule {
+  timings: ComputedImageStepTiming[];
+  totalSec: number;
+  specifiedSumSec: number;
+  autoCount: number;
+  overflowScaled: boolean;
+}
+
+/**
+ * 計算多張截圖步驟輪播（image-sequence-steps）的各步驟影格區間（維持聲音先行，不改整幕總長）：
+ * - 有填 durationSec > 0 的步驟依實際秒數停留；未填者平分剩餘秒數
+ * - 若全部皆有填且總和短於本幕，最後一張延伸停留至結尾
+ * - 若總和超過本幕，整體等比縮放塞入本幕總長
+ */
+export function computeImageSequenceSchedule(
+  steps: ImageSequenceStep[],
+  durationInFrames: number,
+  fps = 30
+): ImageSequenceSchedule {
+  const safeFps = Math.max(1, fps || 30);
+  const safeDur = Math.max(36, durationInFrames || 120);
+  const totalSec = safeDur / safeFps;
+  const safeSteps = (steps || []).slice(0, 6);
+  const count = safeSteps.length;
+
+  if (count === 0) {
+    return {
+      timings: [],
+      totalSec,
+      specifiedSumSec: 0,
+      autoCount: 0,
+      overflowScaled: false,
+    };
+  }
+
+  const parsedSecs = safeSteps.map((st) => {
+    const n = Number(st.durationSec);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  });
+
+  const specifiedSumSec = parsedSecs.reduce<number>((acc, v) => acc + (v ?? 0), 0);
+  const autoCount = parsedSecs.filter((v) => v === null).length;
+
+  let stepSecs: number[];
+  let overflowScaled = false;
+
+  if (autoCount === 0) {
+    if (specifiedSumSec <= totalSec) {
+      stepSecs = parsedSecs.map((v) => v as number);
+      // 總和短於本幕時，最後一張自然停留至本幕結束
+      stepSecs[count - 1] += totalSec - specifiedSumSec;
+    } else {
+      const scale = totalSec / specifiedSumSec;
+      stepSecs = parsedSecs.map((v) => (v as number) * scale);
+      overflowScaled = true;
+    }
+  } else if (specifiedSumSec < totalSec) {
+    const autoSec = (totalSec - specifiedSumSec) / autoCount;
+    stepSecs = parsedSecs.map((v) => (v !== null ? v : autoSec));
+  } else {
+    // 已指定秒數總和已達或超過本幕總長：給未指定步驟保底權重後整體等比縮放
+    const fallbackWeight = Math.max(1, totalSec / count);
+    const rawWeights = parsedSecs.map((v) => (v !== null ? v : fallbackWeight));
+    const weightSum = rawWeights.reduce((a, b) => a + b, 0);
+    const scale = totalSec / Math.max(0.001, weightSum);
+    stepSecs = rawWeights.map((w) => w * scale);
+    overflowScaled = true;
+  }
+
+  const timings: ComputedImageStepTiming[] = [];
+  let cursorSec = 0;
+  for (let i = 0; i < count; i += 1) {
+    const startFrame = i === 0 ? 0 : Math.min(safeDur - 1, Math.round(cursorSec * safeFps));
+    cursorSec += stepSecs[i];
+    const endFrame =
+      i === count - 1
+        ? safeDur
+        : Math.max(startFrame + 1, Math.min(safeDur - (count - 1 - i), Math.round(cursorSec * safeFps)));
+    timings.push({
+      startFrame,
+      endFrame,
+      durationFrames: Math.max(1, endFrame - startFrame),
+      effectiveSec: (endFrame - startFrame) / safeFps,
+    });
+  }
+
+  return {
+    timings,
+    totalSec,
+    specifiedSumSec,
+    autoCount,
+    overflowScaled,
+  };
+}
+
 // ============================================================================
 // 91. image-sequence-steps — 多張截圖步驟輪播
 // ============================================================================
 export const ImageSequenceStepsScene: React.FC<{
   heading?: string;
   frameStyle?: ImageFrameStyle;
+  defaultTransition?: ImageStepTransition;
   steps: ImageSequenceStep[];
   durationInFrames: number;
   theme: ThemeTokens;
-}> = ({ heading, frameStyle = 'macos', steps = [], durationInFrames, theme }) => {
+}> = ({ heading, frameStyle = 'macos', defaultTransition = 'fade-zoom', steps = [], durationInFrames, theme }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
   const safeDur = Math.max(36, durationInFrames || 120);
   const enterIn = spring({ frame, fps, config: { damping: 18, stiffness: 150 } });
-  const safeSteps = (steps || []).slice(0, 5);
-  const count = Math.max(1, safeSteps.length);
-  const perStep = safeDur / count;
-  const activeIdx = Math.min(count - 1, Math.floor(frame / perStep));
-  const localFrame = frame - activeIdx * perStep;
+  const safeSteps = (steps || []).slice(0, 6);
+  const renderedSteps: ImageSequenceStep[] =
+    safeSteps.length > 0
+      ? safeSteps
+      : [{ imagePath: '__demo__', stepTitle: '操作步驟示範', caption: '' }];
+
+  const schedule = computeImageSequenceSchedule(renderedSteps, safeDur, fps);
+  const clampedFrame = Math.max(0, Math.min(safeDur - 1, frame));
+
+  let activeIdx = 0;
+  for (let i = 0; i < schedule.timings.length; i += 1) {
+    if (clampedFrame >= schedule.timings[i].startFrame) {
+      activeIdx = i;
+    }
+  }
+
+  const activeTiming = schedule.timings[activeIdx] || {
+    startFrame: 0,
+    endFrame: safeDur,
+    durationFrames: safeDur,
+    effectiveSec: safeDur / fps,
+  };
+  const localFrame = Math.max(0, clampedFrame - activeTiming.startFrame);
 
   const stepSp = spring({
-    frame: Math.max(0, localFrame),
+    frame: localFrame,
     fps,
-    config: { damping: 18, stiffness: 140 },
+    config: { damping: 19, stiffness: 145 },
+  });
+  const linearT = interpolate(localFrame, [0, 12], [0, 1], {
+    extrapolateLeft: 'clamp',
+    extrapolateRight: 'clamp',
   });
 
-  const activeStep = safeSteps[activeIdx] || {
-    imagePath: '__demo__',
-    stepTitle: '操作步驟示範',
-    caption: '',
+  const activeStep = renderedSteps[activeIdx] || renderedSteps[0];
+  const prevIdx = activeIdx > 0 ? activeIdx - 1 : -1;
+  const activeTransition: ImageStepTransition =
+    activeStep.transition || defaultTransition || 'fade-zoom';
+  const isTransitioning = activeIdx > 0 && activeTransition !== 'none' && linearT < 0.999;
+
+  const getLayerStyle = (idx: number): React.CSSProperties => {
+    const isAct = idx === activeIdx;
+    const isPrev = isTransitioning && idx === prevIdx;
+
+    if (!isAct && !isPrev) {
+      return {
+        position: 'absolute',
+        inset: 0,
+        opacity: 0,
+        pointerEvents: 'none',
+        zIndex: 1,
+      };
+    }
+
+    if (activeTransition === 'none') {
+      return {
+        position: 'absolute',
+        inset: 0,
+        opacity: isAct ? 1 : 0,
+        pointerEvents: isAct ? 'auto' : 'none',
+        zIndex: isAct ? 2 : 1,
+      };
+    }
+
+    if (activeTransition === 'crossfade') {
+      return {
+        position: 'absolute',
+        inset: 0,
+        opacity: isAct ? (activeIdx === 0 ? 1 : linearT) : 1 - linearT,
+        pointerEvents: isAct ? 'auto' : 'none',
+        zIndex: isAct ? 2 : 1,
+      };
+    }
+
+    if (activeTransition === 'slide-left') {
+      const enterX = activeIdx === 0 ? 0 : interpolate(stepSp, [0, 1], [100, 0]);
+      const exitX = interpolate(stepSp, [0, 1], [0, -32]);
+      return {
+        position: 'absolute',
+        inset: 0,
+        opacity: isAct ? (activeIdx === 0 ? 1 : interpolate(linearT, [0, 1], [0.55, 1])) : 1 - linearT,
+        transform: `translate3d(${(isAct ? enterX : exitX).toFixed(2)}%, 0, 0)`,
+        pointerEvents: isAct ? 'auto' : 'none',
+        zIndex: isAct ? 2 : 1,
+      };
+    }
+
+    if (activeTransition === 'slide-up') {
+      const enterY = activeIdx === 0 ? 0 : interpolate(stepSp, [0, 1], [100, 0]);
+      const exitY = interpolate(stepSp, [0, 1], [0, -24]);
+      return {
+        position: 'absolute',
+        inset: 0,
+        opacity: isAct ? (activeIdx === 0 ? 1 : interpolate(linearT, [0, 1], [0.55, 1])) : 1 - linearT,
+        transform: `translate3d(0, ${(isAct ? enterY : exitY).toFixed(2)}%, 0)`,
+        pointerEvents: isAct ? 'auto' : 'none',
+        zIndex: isAct ? 2 : 1,
+      };
+    }
+
+    if (activeTransition === 'zoom-in') {
+      const enterScale = activeIdx === 0 ? 1 : interpolate(stepSp, [0, 1], [0.84, 1]);
+      const exitScale = interpolate(stepSp, [0, 1], [1, 1.08]);
+      return {
+        position: 'absolute',
+        inset: 0,
+        opacity: isAct ? (activeIdx === 0 ? 1 : linearT) : 1 - linearT,
+        transform: `scale(${(isAct ? enterScale : exitScale).toFixed(4)})`,
+        pointerEvents: isAct ? 'auto' : 'none',
+        zIndex: isAct ? 2 : 1,
+      };
+    }
+
+    // 預設 fade-zoom（淡入縮放）
+    const enterScale = interpolate(stepSp, [0, 1], [0.97, 1]);
+    return {
+      position: 'absolute',
+      inset: 0,
+      opacity: isAct ? interpolate(stepSp, [0, 1], [0.45, 1]) : 1 - linearT,
+      transform: isAct ? `scale(${enterScale.toFixed(4)})` : 'scale(1)',
+      pointerEvents: isAct ? 'auto' : 'none',
+      zIndex: isAct ? 2 : 1,
+    };
   };
 
   return (
@@ -1359,14 +1570,19 @@ export const ImageSequenceStepsScene: React.FC<{
               height: '100%',
               position: 'relative',
               overflow: 'hidden',
-              opacity: interpolate(stepSp, [0, 1], [0.45, 1]),
-              transform: `scale(${interpolate(stepSp, [0, 1], [0.97, 1])})`,
             }}
           >
-            <Img
-              src={resolveImageSrc(activeStep.imagePath)}
-              style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
-            />
+            {/* 預先同時掛載所有步驟圖片，僅切換顯示層級與過場樣式，避免播放中途改動 Img src 觸發 delayRender 導致播放器卡死 */}
+            {renderedSteps.map((st, idx) => (
+              <div key={`${idx}-${st.imagePath}`} style={getLayerStyle(idx)}>
+                <Img
+                  src={resolveImageSrc(st.imagePath)}
+                  pauseWhenLoading={false}
+                  onImageError={() => {}}
+                  style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }}
+                />
+              </div>
+            ))}
 
             {activeStep.caption && (
               <div
@@ -1383,6 +1599,7 @@ export const ImageSequenceStepsScene: React.FC<{
                   fontWeight: 700,
                   color: theme.textPrimary,
                   whiteSpace: 'nowrap',
+                  zIndex: 3,
                 }}
               >
                 {activeStep.caption}

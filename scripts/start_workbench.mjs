@@ -10,7 +10,7 @@ const shouldOpenBrowser = process.argv.includes('--open');
 const pyBin = isWin
   ? path.join(root, '.venv', 'Scripts', 'python.exe')
   : path.join(root, '.venv', 'bin', 'python');
-const npxBin = isWin ? 'npx.cmd' : 'npx';
+const viteBin = path.join(root, 'node_modules', 'vite', 'bin', 'vite.js');
 
 const UI_PORT = 4320;
 const API_PORT = 4321;
@@ -103,10 +103,9 @@ async function main() {
   });
   children.push(apiProc);
 
-  const uiProc = spawn(npxBin, ['vite', '--host', '--port', String(UI_PORT), '--strictPort'], {
+  const uiProc = spawn(process.execPath, [viteBin, '--host', '--port', String(UI_PORT), '--strictPort'], {
     cwd: root,
     stdio: 'inherit',
-    shell: isWin,
   });
   children.push(uiProc);
 

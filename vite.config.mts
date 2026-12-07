@@ -1,17 +1,20 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+const rootDir = path.dirname(fileURLToPath(import.meta.url));
+
 // 版本號統一取自 package.json，建置時注入前端，避免兩處各自維護
-const APP_VERSION = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf-8')).version;
+const APP_VERSION = JSON.parse(fs.readFileSync(path.resolve(rootDir, 'package.json'), 'utf-8')).version;
 
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(APP_VERSION),
   },
-  root: path.resolve(__dirname, 'workbench/ui'),
-  publicDir: path.resolve(__dirname, 'public'),
+  root: path.resolve(rootDir, 'workbench/ui'),
+  publicDir: path.resolve(rootDir, 'public'),
   plugins: [
     react(),
     {
@@ -29,14 +32,14 @@ export default defineConfig({
   resolve: {
     dedupe: ['react', 'react-dom', 'remotion', '@remotion/player'],
     alias: {
-      '@studio': path.resolve(__dirname, 'src'),
+      '@studio': path.resolve(rootDir, 'src'),
     },
   },
   server: {
     port: 4320,
     strictPort: false,
     fs: {
-      allow: [path.resolve(__dirname)],
+      allow: [path.resolve(rootDir)],
     },
     proxy: {
       '/api': {
@@ -50,7 +53,7 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: path.resolve(__dirname, 'workbench/ui/dist'),
+    outDir: path.resolve(rootDir, 'workbench/ui/dist'),
     emptyOutDir: true,
   },
 });

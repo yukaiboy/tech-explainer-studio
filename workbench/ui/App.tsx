@@ -991,7 +991,15 @@ export const App: React.FC = () => {
                   ID: {confirmRegenEp.episodeId}
                 </div>
                 <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 2 }}>
-                  模式：{confirmRegenEp.job?.model || 'flash'} · 語速：{confirmRegenEp.job?.rate || '+10%'} · 來源素材：{confirmRegenEp.job?.sourceCount ?? 0} 項
+                  模型：
+                  {aiConfig?.provider === 'innolux'
+                    ? aiConfig.innoluxModel
+                    : aiConfig?.provider === 'openai_compat'
+                      ? aiConfig.openaiModel
+                      : aiConfig?.provider === 'local'
+                        ? aiConfig.localModel
+                        : confirmRegenEp.job?.model || 'flash'}{' '}
+                  · 語速：{confirmRegenEp.job?.rate || '+10%'} · 來源素材：{confirmRegenEp.job?.sourceCount ?? 0} 項
                 </div>
               </div>
 

@@ -21,6 +21,7 @@ import {
   Trash2,
   Upload,
   Image as ImageIcon,
+  Volume2,
   Wand2,
   X,
 } from 'lucide-react';
@@ -45,8 +46,9 @@ import {
 import { ActiveWavRecorder, startWavRecording } from './wavRecorder';
 import { CATALOG_BY_TYPE, convertVisualBlock } from './visualCatalog';
 import { VisualBlockPickerModal } from './VisualBlockPickerModal';
-import { InsertBeatModal } from './workspace/InsertBeatModal';
+import { InsertBeatModal, InsertImageItem } from './workspace/InsertBeatModal';
 import { BatchImageModal } from './workspace/BatchImageModal';
+import { HighlightChipsInput } from './workspace/HighlightChipsInput';
 import { VisualBlockEditor } from './VisualBlockEditor';
 import { buildTutorialSkeletonBeats } from './tutorialTemplate';
 
@@ -170,6 +172,10 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   const [isVisualDirty, setIsVisualDirty] = useState(false);
   const [autoSaveStatus, setAutoSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [savingScript, setSavingScript] = useState(false);
+  const [forceRebuildConfirmOpen, setForceRebuildConfirmOpen] = useState(false);
+  const [previewVoiceState, setPreviewVoiceState] = useState<'idle' | 'loading' | 'playing'>('idle');
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  const previewCacheRef = useRef<Map<string, string>>(new Map());
 
   // 視覺積木挑選器彈窗、插入新幕彈窗與單幕 AI 重寫狀態
   const [pickerBeatIndex, setPickerBeatIndex] = useState<number | null>(null);
@@ -177,9 +183,11 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   const [dismissedRenderIds, setDismissedRenderIds] = useState<string[]>([]);
   const [insertAtIndex, setInsertAtIndex] = useState<number | null>(null);
   const [insertPrompt, setInsertPrompt] = useState('');
-  const [insertFile, setInsertFile] = useState<File | null>(null);
-  const [insertPreviewUrl, setInsertPreviewUrl] = useState('');
+  const [insertImages, setInsertImages] = useState<InsertImageItem[]>([]);
+  const [insertVisualType, setInsertVisualType] = useState<VisualBlockType | null>(null);
+  const [insertPickerOpen, setInsertPickerOpen] = useState(false);
   const [insertingBeat, setInsertingBeat] = useState(false);
+  const [playerRetryKey, setPlayerRetryKey] = useState(0);
 
   // 批次多圖一鍵排鏡狀態
   const [batchOpen, setBatchOpen] = useState(false);
@@ -281,6 +289,8 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   );
   const visualEditSeqRef = useRef<number>(0);
   const audioEditSeqRef = useRef<number>(0);
+  const isComposingRef = useRef<boolean>(false);
+  const visualSaveTimerRef = useRef<number | null>(null);
   const dirtyStateRef = useRef({ isAudioDirty: false, isVisualDirty: false });
   dirtyStateRef.current = { isAudioDirty, isVisualDirty };
 
@@ -346,11 +356,20 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
 
   useEffect(() => {
     if (!isVisualDirty || !draftScript) return;
+    if (isComposingRef.current) return;
     const seqSnapshot = visualEditSeqRef.current;
-    const timer = setTimeout(() => {
-      flushVisualSave(draftScript, seqSnapshot);
-    }, 900);
-    return () => clearTimeout(timer);
+    visualSaveTimerRef.current = window.setTimeout(() => {
+      visualSaveTimerRef.current = null;
+      if (!isComposingRef.current) {
+        flushVisualSave(draftScript, seqSnapshot);
+      }
+    }, 2500);
+    return () => {
+      if (visualSaveTimerRef.current !== null) {
+        window.clearTimeout(visualSaveTimerRef.current);
+        visualSaveTimerRef.current = null;
+      }
+    };
   }, [isVisualDirty, draftScript, flushVisualSave]);
 
   // 錄音讀秒計時
@@ -493,29 +512,65 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   const openInsertModal = (pos: number) => {
     setInsertAtIndex(pos);
     setInsertPrompt('');
-    if (insertPreviewUrl) URL.revokeObjectURL(insertPreviewUrl);
-    setInsertFile(null);
-    setInsertPreviewUrl('');
+    for (const img of insertImages) URL.revokeObjectURL(img.previewUrl);
+    setInsertImages([]);
+    setInsertVisualType(null);
+    setInsertPickerOpen(false);
   };
 
   const closeInsertModal = () => {
     if (insertingBeat) return;
-    if (insertPreviewUrl) URL.revokeObjectURL(insertPreviewUrl);
+    for (const img of insertImages) URL.revokeObjectURL(img.previewUrl);
     setInsertAtIndex(null);
     setInsertPrompt('');
-    setInsertFile(null);
-    setInsertPreviewUrl('');
+    setInsertImages([]);
+    setInsertVisualType(null);
+    setInsertPickerOpen(false);
   };
 
-  const attachInsertFile = (file: File | null) => {
-    if (insertPreviewUrl) URL.revokeObjectURL(insertPreviewUrl);
-    if (!file) {
-      setInsertFile(null);
-      setInsertPreviewUrl('');
-      return;
-    }
-    setInsertFile(file);
-    setInsertPreviewUrl(URL.createObjectURL(file));
+  const MAX_INSERT_IMAGES = 6;
+
+  const addInsertImages = (fileList: FileList | File[]) => {
+    const incoming = Array.from(fileList).filter((f) => f.type.startsWith('image/'));
+    if (incoming.length === 0) return;
+    setInsertImages((prev) => {
+      const remaining = MAX_INSERT_IMAGES - prev.length;
+      if (remaining <= 0) {
+        showToast(`⚠️ 單幕最多僅支援 ${MAX_INSERT_IMAGES} 張圖片`);
+        return prev;
+      }
+      const accepted = incoming.slice(0, remaining);
+      if (incoming.length > remaining) {
+        showToast(`⚠️ 已達單幕 ${MAX_INSERT_IMAGES} 張上限，僅追加前 ${remaining} 張圖片`);
+      }
+      return [
+        ...prev,
+        ...accepted.map((file, idx) => ({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${idx}`,
+          file,
+          previewUrl: URL.createObjectURL(file),
+        })),
+      ];
+    });
+  };
+
+  const moveInsertImage = (idx: number, delta: -1 | 1) => {
+    setInsertImages((prev) => {
+      const target = idx + delta;
+      if (target < 0 || target >= prev.length) return prev;
+      const next = [...prev];
+      const [item] = next.splice(idx, 1);
+      next.splice(target, 0, item);
+      return next;
+    });
+  };
+
+  const removeInsertImage = (idx: number) => {
+    setInsertImages((prev) => {
+      const target = prev[idx];
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((_, i) => i !== idx);
+    });
   };
 
   const applyInsertedBeat = (pos: number, newBeat: ScriptBeatInput) => {
@@ -720,33 +775,49 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
     const pos = insertAtIndex;
     const newId = generateNextBeatId(draftScript.beats);
 
-    if (insertFile) {
+    if (insertImages.length > 0) {
       setInsertingBeat(true);
       try {
-        const fd = new FormData();
-        fd.append('file', insertFile);
-        const r = await fetch(`/api/episodes/${encodeURIComponent(detail.episodeId)}/media`, {
-          method: 'POST',
-          body: fd,
-        });
-        if (!r.ok) throw new Error(await r.text());
-        const data = await r.json();
-        const text = insertPrompt.trim() || '補充說明這張圖片的關鍵重點與細節。';
+        const uploadedPaths: string[] = [];
+        for (const item of insertImages) {
+          const fd = new FormData();
+          fd.append('file', item.file);
+          const r = await fetch(`/api/episodes/${encodeURIComponent(detail.episodeId)}/media`, {
+            method: 'POST',
+            body: fd,
+          });
+          if (!r.ok) throw new Error(await r.text());
+          const data = await r.json();
+          uploadedPaths.push(data.imagePath || '__demo__');
+        }
+        const text = insertPrompt.trim() || '補充說明這些圖片的關鍵重點與細節。';
+        const visualSpec: VisualBlockSpec =
+          uploadedPaths.length > 1
+            ? {
+                type: 'image-sequence-steps',
+                heading: insertPrompt.trim().slice(0, 18) || '連續圖解步驟',
+                steps: uploadedPaths.map((imgPath, i) => ({
+                  stepTitle: `步驟 ${i + 1}`,
+                  caption: text.slice(0, 28),
+                  imagePath: imgPath,
+                })),
+              }
+            : {
+                type: 'image-spotlight',
+                heading: insertPrompt.trim().slice(0, 18) || '圖片重點解析',
+                imagePath: uploadedPaths[0] || '__demo__',
+                zoomScale: 1.5,
+                focuses: [
+                  { label: '重點區域', desc: text.slice(0, 28), x: 25, y: 25, width: 40, height: 40 },
+                ],
+              };
         applyInsertedBeat(pos, {
           id: newId,
           narration: text,
           subtitleLines: [text],
           highlights: [],
           sfx: 'pop',
-          visual: {
-            type: 'image-spotlight',
-            heading: insertPrompt.trim().slice(0, 18) || '圖片重點解析',
-            imagePath: data.imagePath || '__demo__',
-            zoomScale: 1.5,
-            focuses: [
-              { label: '重點區域', desc: text.slice(0, 28), x: 25, y: 25, width: 40, height: 40 },
-            ],
-          },
+          visual: visualSpec,
         });
       } catch (err: any) {
         showToast(`❌ 圖片上傳失敗：${err?.message || err}`);
@@ -775,8 +846,8 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
 
   const handleInsertBeatWithAi = async () => {
     if (!draftScript || insertAtIndex === null) return;
-    if (!insertPrompt.trim() && !insertFile) {
-      showToast('❌ 請輸入想補充的內容一句話，或貼上／上傳一張圖片');
+    if (!insertPrompt.trim() && insertImages.length === 0) {
+      showToast('❌ 請輸入想補充的內容一句話，或貼上／上傳圖片');
       return;
     }
     const pos = insertAtIndex;
@@ -795,8 +866,11 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
         'usedTypes',
         JSON.stringify(draftScript.beats.map((b) => b.visual.type))
       );
-      if (insertFile) {
-        fd.append('files', insertFile);
+      if (insertVisualType) {
+        fd.append('targetVisualType', insertVisualType);
+      }
+      for (const item of insertImages) {
+        fd.append('files', item.file);
       }
       const r = await fetch(
         `/api/episodes/${encodeURIComponent(detail.episodeId)}/beats/generate-draft`,
@@ -872,7 +946,94 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
     }
   };
 
-  const handleSaveAndRebuild = async () => {
+  const stopVoicePreview = useCallback(() => {
+    if (previewAudioRef.current) {
+      previewAudioRef.current.pause();
+      previewAudioRef.current.currentTime = 0;
+      previewAudioRef.current = null;
+    }
+    setPreviewVoiceState('idle');
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (previewAudioRef.current) {
+        previewAudioRef.current.pause();
+        previewAudioRef.current = null;
+      }
+    };
+  }, [detail.episodeId]);
+
+  const handlePreviewVoice = async () => {
+    if (!draftScript) return;
+    if (previewVoiceState === 'playing') {
+      stopVoicePreview();
+      return;
+    }
+    if (previewVoiceState === 'loading') return;
+
+    const provider = aiConfig?.ttsProvider || 'edge';
+    const effectiveVoice =
+      provider === 'innolux_tts'
+        ? INNOLUX_TTS_VOICES.some(([vId]) => vId === draftScript.voice)
+          ? draftScript.voice
+          : aiConfig?.innoluxTtsVoice || 'Kore'
+        : provider === 'edge'
+          ? draftScript.voice === 'zh-TW-HsiaoYuNeural'
+            ? 'zh-TW-HsiaoYuNeural'
+            : 'zh-TW-HsiaoChenNeural'
+          : draftScript.voice || 'zh-TW-HsiaoChenNeural';
+    const effectiveRate = draftScript.rate || '+10%';
+    const cacheKey = `${provider}::${effectiveVoice}::${effectiveRate}`;
+
+    const playDataUrl = async (dataUrl: string) => {
+      stopVoicePreview();
+      const audio = new Audio(dataUrl);
+      previewAudioRef.current = audio;
+      audio.onended = () => {
+        if (previewAudioRef.current === audio) {
+          previewAudioRef.current = null;
+        }
+        setPreviewVoiceState('idle');
+      };
+      audio.onerror = () => {
+        if (previewAudioRef.current === audio) {
+          previewAudioRef.current = null;
+        }
+        setPreviewVoiceState('idle');
+        showToast('❌ 試聽音檔播放失敗');
+      };
+      setPreviewVoiceState('playing');
+      await audio.play();
+    };
+
+    const cached = previewCacheRef.current.get(cacheKey);
+    if (cached) {
+      await playDataUrl(cached);
+      return;
+    }
+
+    setPreviewVoiceState('loading');
+    try {
+      const resp = await fetch('/api/tts/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ voice: effectiveVoice, rate: effectiveRate }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok || !data.audioBase64) {
+        throw new Error(data?.message || data?.detail || `HTTP ${resp.status}`);
+      }
+      const dataUrl = `data:${data.mimeType || 'audio/mpeg'};base64,${data.audioBase64}`;
+      previewCacheRef.current.set(cacheKey, dataUrl);
+      await playDataUrl(dataUrl);
+    } catch (err: any) {
+      setPreviewVoiceState('idle');
+      showToast(`❌ 試聽失敗：${err?.message || err}`);
+    }
+  };
+
+  const handleSaveAndRebuild = async (forceAllVoices = false) => {
     if (!draftScript) return;
     playerRef.current?.pause();
     // 記下送出時的編輯序號：重算期間若又有新修改，成功後不可清掉其 dirty 旗標
@@ -883,7 +1044,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
       const resp = await fetch(`/api/episodes/${detail.episodeId}/script`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ script: draftScript, forceAllVoices: false }),
+        body: JSON.stringify({ script: draftScript, forceAllVoices }),
       });
       if (!resp.ok) {
         const errJson = await resp.json().catch(() => null);
@@ -893,7 +1054,11 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
       if (audioEditSeqRef.current === audioSeqAtSave) setIsAudioDirty(false);
       if (visualEditSeqRef.current === visualSeqAtSave) setIsVisualDirty(false);
       setAutoSaveStatus('saved');
-      showToast('✅ 已重算語音與精準時間軸！');
+      showToast(
+        forceAllVoices
+          ? '✅ 已全部重新合成 AI 語音並重算時間軸！'
+          : '✅ 已重算語音與精準時間軸！'
+      );
     } catch (err: any) {
       showToast(`❌ 儲存失敗：${err?.message || err}`);
     } finally {
@@ -1355,6 +1520,44 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
     <div className="wb-workspace-grid">
       {/* 左欄：分鏡卡片快編 ＋ 真人配音槽 ＋ AI 自然語言修改 */}
       <div
+        onCompositionStartCapture={() => {
+          isComposingRef.current = true;
+          if (visualSaveTimerRef.current !== null) {
+            window.clearTimeout(visualSaveTimerRef.current);
+            visualSaveTimerRef.current = null;
+          }
+        }}
+        onCompositionEndCapture={() => {
+          isComposingRef.current = false;
+          if (isVisualDirty && draftScript) {
+            const seqSnapshot = visualEditSeqRef.current;
+            if (visualSaveTimerRef.current !== null) {
+              window.clearTimeout(visualSaveTimerRef.current);
+            }
+            visualSaveTimerRef.current = window.setTimeout(() => {
+              visualSaveTimerRef.current = null;
+              if (!isComposingRef.current) {
+                flushVisualSave(draftScript, seqSnapshot);
+              }
+            }, 2500);
+          }
+        }}
+        onBlurCapture={(e) => {
+          const target = e.target as HTMLElement | null;
+          const isField =
+            target &&
+            (target.tagName === 'INPUT' ||
+              target.tagName === 'TEXTAREA' ||
+              target.tagName === 'SELECT');
+          if (!isField) return;
+          if (isComposingRef.current || !isVisualDirty || !draftScript) return;
+          if (visualSaveTimerRef.current !== null) {
+            window.clearTimeout(visualSaveTimerRef.current);
+            visualSaveTimerRef.current = null;
+          }
+          const seqSnapshot = visualEditSeqRef.current;
+          flushVisualSave(draftScript, seqSnapshot);
+        }}
         style={{
           display: 'flex',
           flexDirection: 'column',
@@ -1386,7 +1589,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
             />
             <button
               className={`wb-btn ${isAudioDirty ? 'wb-btn-primary' : ''}`}
-              onClick={handleSaveAndRebuild}
+              onClick={() => handleSaveAndRebuild(false)}
               disabled={savingScript}
               style={{ whiteSpace: 'nowrap' }}
             >
@@ -1396,6 +1599,17 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                 : isAudioDirty
                   ? '儲存並重算語音 *'
                   : '重算語音時間軸'}
+            </button>
+            <button
+              type="button"
+              className="wb-btn"
+              onClick={() => setForceRebuildConfirmOpen(true)}
+              disabled={savingScript}
+              title="依目前聲線與語速強制重錄全部 AI 語音（保留自備真人錄音）"
+              style={{ whiteSpace: 'nowrap' }}
+            >
+              <RotateCcw size={14} />
+              全部重算語音
             </button>
           </div>
 
@@ -1410,6 +1624,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                     : aiConfig.innoluxTtsVoice || 'Kore'
                 }
                 onChange={(e) => {
+                  stopVoicePreview();
                   audioEditSeqRef.current += 1;
                   setDraftScript({ ...draftScript, voice: e.target.value });
                   setIsAudioDirty(true);
@@ -1460,6 +1675,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                     : 'zh-TW-HsiaoChenNeural'
                 }
                 onChange={(e) => {
+                  stopVoicePreview();
                   audioEditSeqRef.current += 1;
                   setDraftScript({ ...draftScript, voice: e.target.value });
                   setIsAudioDirty(true);
@@ -1490,6 +1706,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                 step={1}
                 value={parseInt((draftScript.rate || '+10%').replace(/[^\d+-]/g, ''), 10) || 0}
                 onChange={(e) => {
+                  stopVoicePreview();
                   const raw = parseInt(e.target.value, 10);
                   const pct = Number.isNaN(raw) ? 0 : Math.max(-50, Math.min(100, raw));
                   const formatted = `${pct >= 0 ? '+' : ''}${pct}%`;
@@ -1511,6 +1728,28 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                 <option value="20" />
               </datalist>
             </label>
+
+            <button
+              type="button"
+              className={`wb-btn ${previewVoiceState === 'playing' ? 'wb-btn-primary' : ''}`}
+              onClick={handlePreviewVoice}
+              disabled={previewVoiceState === 'loading' || savingScript}
+              title="試聽目前選擇的語音人物與語速（約 20 字示範句，支援快取免重複合成）"
+              style={{ padding: '5px 10px', fontSize: 12.5, whiteSpace: 'nowrap' }}
+            >
+              {previewVoiceState === 'loading' ? (
+                <Loader2 size={13} className="spin" />
+              ) : previewVoiceState === 'playing' ? (
+                <Square size={12} />
+              ) : (
+                <Volume2 size={13} />
+              )}
+              {previewVoiceState === 'loading'
+                ? '合成中...'
+                : previewVoiceState === 'playing'
+                  ? '停止試聽'
+                  : '試聽'}
+            </button>
 
             <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12.5, color: 'var(--text-muted)' }}>
               字幕提前
@@ -2052,28 +2291,30 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                   <VisualBlockEditor
                     visual={beat.visual}
                     episodeId={detail.episodeId}
+                    beatDurationSec={
+                      compiled ? compiled.durationInFrames / (detail.timeline?.fps || 30) : undefined
+                    }
                     onChange={(nextVis) => updateBeatVisualField(idx, { visual: nextVis })}
                   />
                 </details>
 
-                {/* 字幕高亮關鍵字 */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontSize: 11.5, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                {/* 字幕高亮關鍵字（標籤膠囊編輯器） */}
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+                  <span
+                    style={{
+                      fontSize: 11.5,
+                      color: 'var(--text-muted)',
+                      whiteSpace: 'nowrap',
+                      paddingTop: 8,
+                    }}
+                  >
                     ✨ 字幕高亮詞
                   </span>
-                  <input
-                    className="wb-input"
-                    placeholder="以頓號或逗號分隔（例如：Remotion 4、1920×1080）"
-                    value={(beat.highlights || []).join('、')}
-                    onChange={(e) =>
-                      updateBeatVisualField(idx, {
-                        highlights: e.target.value
-                          .split(/[、,，]+/)
-                          .map((s) => s.trim())
-                          .filter(Boolean),
-                      })
+                  <HighlightChipsInput
+                    highlights={beat.highlights || []}
+                    onChange={(nextHighlights) =>
+                      updateBeatVisualField(idx, { highlights: nextHighlights })
                     }
-                    style={{ fontSize: 12, padding: '5px 9px', flex: 1 }}
                   />
                 </div>
 
@@ -2344,7 +2585,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
             }}
           >
             <Player
-              key={`${detail.episodeId}-${detail.audioVersion}-${detail.timeline.totalFrames}`}
+              key={`${detail.episodeId}-${detail.audioVersion}-${detail.timeline.totalFrames}-${playerRetryKey}`}
               ref={playerRef}
               component={EpisodePlayer}
               inputProps={{
@@ -2369,7 +2610,59 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
               compositionHeight={1080}
               style={{ width: '100%', height: '100%' }}
               controls
+              numberOfSharedAudioTags={16}
               acknowledgeRemotionLicense
+              errorFallback={({ error }: { error: Error }) => {
+                console.error('[Remotion Player Error]', error);
+                return (
+                  <div
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      background: '#0b0f19',
+                      color: '#f8fafc',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      padding: 28,
+                      gap: 12,
+                      textAlign: 'center',
+                    }}
+                  >
+                    <div style={{ fontSize: 18, fontWeight: 800, color: '#fbbf24' }}>
+                      ⚠️ 播放器渲染發生錯誤
+                    </div>
+                    <div
+                      style={{
+                        maxWidth: '90%',
+                        maxHeight: 160,
+                        overflow: 'auto',
+                        background: 'rgba(15, 23, 42, 0.9)',
+                        border: '1px solid rgba(248, 113, 113, 0.35)',
+                        borderRadius: 8,
+                        padding: '10px 14px',
+                        fontFamily: 'monospace',
+                        fontSize: 12,
+                        color: '#fca5a5',
+                        textAlign: 'left',
+                        whiteSpace: 'pre-wrap',
+                        wordBreak: 'break-word',
+                      }}
+                    >
+                      {error?.message || String(error)}
+                      {error?.stack ? `\n\n${error.stack}` : ''}
+                    </div>
+                    <button
+                      type="button"
+                      className="wb-btn wb-btn-primary"
+                      onClick={() => setPlayerRetryKey((k) => k + 1)}
+                    >
+                      <RotateCcw size={14} /> 重新載入播放器
+                    </button>
+                  </div>
+                );
+              }}
             />
           </div>
 
@@ -2705,18 +2998,114 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
         />
       )}
 
+      {forceRebuildConfirmOpen && (
+        <div
+          className="wb-modal-backdrop"
+          onClick={() => {
+            if (!savingScript) setForceRebuildConfirmOpen(false);
+          }}
+        >
+          <div
+            className="wb-modal"
+            style={{ width: 'min(460px, 92vw)' }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                padding: '14px 18px',
+                borderBottom: '1px solid var(--border-subtle)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+              }}
+            >
+              <div style={{ fontWeight: 800, fontSize: 15 }}>🎙️ 確認全部重算語音</div>
+              <button
+                type="button"
+                className="wb-btn"
+                onClick={() => setForceRebuildConfirmOpen(false)}
+                disabled={savingScript}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <div style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ fontSize: 13, color: 'var(--text-secondary)', lineHeight: 1.6 }}>
+                將會依目前選擇的<strong>語音人物與語速</strong>，強制重新合成所有分鏡（共{' '}
+                <strong>{draftScript.beats.length}</strong> 幕）的 AI 語音並重算字幕與時間軸。
+              </div>
+              <div
+                style={{
+                  fontSize: 12,
+                  color: 'var(--text-muted)',
+                  padding: '8px 10px',
+                  borderRadius: 8,
+                  background: 'rgba(255, 255, 255, 0.03)',
+                  border: '1px solid var(--border-subtle)',
+                }}
+              >
+                💡 若部分分鏡有上傳或錄製「自備真人配音」，系統會自動保留該真人音檔不被覆寫。
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button
+                  type="button"
+                  className="wb-btn"
+                  onClick={() => setForceRebuildConfirmOpen(false)}
+                  disabled={savingScript}
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className="wb-btn wb-btn-primary"
+                  disabled={savingScript}
+                  onClick={async () => {
+                    setForceRebuildConfirmOpen(false);
+                    await handleSaveAndRebuild(true);
+                  }}
+                >
+                  <RotateCcw size={14} /> 確認全部重算
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
       <InsertBeatModal
         insertAtIndex={insertAtIndex}
         insertPrompt={insertPrompt}
-        insertFile={insertFile}
-        insertPreviewUrl={insertPreviewUrl}
+        insertImages={insertImages}
+        maxImages={MAX_INSERT_IMAGES}
+        selectedVisualType={insertVisualType}
         insertingBeat={insertingBeat}
         onChangePrompt={setInsertPrompt}
-        onAttachFile={attachInsertFile}
+        onAddImages={addInsertImages}
+        onMoveImage={moveInsertImage}
+        onRemoveImage={removeInsertImage}
+        onOpenVisualPicker={() => setInsertPickerOpen(true)}
+        onClearVisualType={() => setInsertVisualType(null)}
         onClose={closeInsertModal}
         onInsertBlank={handleInsertBlankBeat}
         onInsertWithAi={handleInsertBeatWithAi}
       />
+
+      {insertPickerOpen && insertAtIndex !== null && (
+        <VisualBlockPickerModal
+          currentType={insertVisualType}
+          beatNumber={insertAtIndex + 1}
+          usedMap={usedVisualMap}
+          themeName={themeName}
+          title={`🎨 為新插入的第 #${insertAtIndex + 1} 幕挑選視覺積木`}
+          subtitle="點選任一積木後，AI 將嚴格依照該積木規格，結合你的圖片與提示詞生成此幕"
+          onSelect={(newType) => {
+            setInsertVisualType(newType);
+            setInsertPickerOpen(false);
+          }}
+          onClose={() => setInsertPickerOpen(false)}
+        />
+      )}
 
       <BatchImageModal
         open={batchOpen}

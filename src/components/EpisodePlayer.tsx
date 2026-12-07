@@ -82,6 +82,7 @@ import {
 } from './blocks/IntroHookBlocks';
 import { CustomSvgScene } from './blocks/CustomSvgScene';
 import {
+  computeImageSequenceSchedule,
   ImageCalloutPinsScene,
   ImageCursorWalkthroughScene,
   ImageSequenceStepsScene,
@@ -904,6 +905,7 @@ const VISUAL_BLOCK_RENDERERS: VisualRendererMap = {
         <ImageSequenceStepsScene
           heading={visual.heading}
           frameStyle={visual.frameStyle}
+          defaultTransition={visual.defaultTransition}
           steps={visual.steps}
           durationInFrames={durationInFrames}
           theme={theme}
@@ -1388,7 +1390,8 @@ const BeatVisualRenderer: React.FC<{
 
 function computeInteractiveSfxCues(
   visual: VisualBlockSpec,
-  durationInFrames: number
+  durationInFrames: number,
+  fps = 30
 ): Array<{ frame: number; sfx: 'click' | 'pop'; volume: number }> {
   const safeDur = Math.max(36, durationInFrames || 120);
   const cues: Array<{ frame: number; sfx: 'click' | 'pop'; volume: number }> = [];
@@ -1421,10 +1424,9 @@ function computeInteractiveSfxCues(
       }
     });
   } else if (visual.type === 'image-sequence-steps') {
-    const count = Math.max(1, (visual.steps || []).slice(0, 5).length);
-    const perStep = safeDur / count;
-    for (let idx = 1; idx < count; idx += 1) {
-      const at = Math.round(idx * perStep);
+    const schedule = computeImageSequenceSchedule(visual.steps || [], safeDur, fps);
+    for (let idx = 1; idx < schedule.timings.length; idx += 1) {
+      const at = schedule.timings[idx].startFrame;
       if (at > 4 && at < safeDur - 4) {
         cues.push({ frame: at, sfx: 'pop', volume: 0.4 });
       }
@@ -1516,7 +1518,7 @@ export const EpisodePlayer: React.FC<EpisodePlayerProps> = ({
 
       {timeline.beats.map((beat, beatIndex) => {
         const interactiveCues = enableSfx
-          ? computeInteractiveSfxCues(beat.visual, beat.durationInFrames)
+          ? computeInteractiveSfxCues(beat.visual, beat.durationInFrames, timeline.fps || 30)
           : [];
 
         return (
@@ -1538,14 +1540,23 @@ export const EpisodePlayer: React.FC<EpisodePlayerProps> = ({
             {enableVoiceover && <Audio src={staticFile(beat.audioFile)} volume={1} />}
 
             {enableSfx && beat.sfx && beat.sfx !== 'none' && (
-              <Audio src={staticFile(`sfx/${beat.sfx}.wav`)} volume={0.42} />
+              <Sequence durationInFrames={Math.max(1, Math.min(beat.durationInFrames, 36))}>
+                <Audio src={staticFile(`sfx/${beat.sfx}.wav`)} volume={0.42} />
+              </Sequence>
             )}
 
-            {interactiveCues.map((cue, cIdx) => (
-              <Sequence key={`${beat.id}-sfx-${cIdx}`} from={cue.frame}>
-                <Audio src={staticFile(`sfx/${cue.sfx}.wav`)} volume={cue.volume} />
-              </Sequence>
-            ))}
+            {interactiveCues.map((cue, cIdx) => {
+              const sfxDur = Math.max(1, Math.min(beat.durationInFrames - cue.frame, 30));
+              return (
+                <Sequence
+                  key={`${beat.id}-sfx-${cIdx}`}
+                  from={cue.frame}
+                  durationInFrames={sfxDur}
+                >
+                  <Audio src={staticFile(`sfx/${cue.sfx}.wav`)} volume={cue.volume} />
+                </Sequence>
+              );
+            })}
           </Sequence>
         );
       })}

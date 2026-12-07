@@ -405,6 +405,52 @@ async def api_test_tts(body: AiConfigBody) -> dict[str, Any]:
             return {"ok": False, "message": f"❌ 語音測試失敗：{exc}"}
 
 
+@app.post("/api/tts/preview")
+async def api_preview_tts(request: Request) -> dict[str, Any]:
+    """依目前全域 TTS 設定與傳入的 voice / rate 合成簡短示範句供工作台試聽"""
+    import base64
+    import tempfile
+    from scripts.build_audio import synthesize_beat
+
+    try:
+        payload = await request.json()
+    except Exception:
+        payload = {}
+
+    voice = str(payload.get("voice") or "").strip() or "zh-TW-HsiaoChenNeural"
+    rate = str(payload.get("rate") or "").strip() or "+10%"
+
+    ai_cfg = load_ai_config(PROJECT_ROOT)
+    cfg_dict = {k: str(v) for k, v in ai_cfg.items()}
+    if cfg_dict.get("ttsProvider") == "innolux_tts":
+        if not cfg_dict.get("innoluxTtsApiKey", "").strip():
+            return {"ok": False, "message": "❌ 請先至「AI 引擎設定」填寫 INNOLUX 語音 API Key"}
+        cfg_dict["ttsFallbackOffline"] = "false"
+
+    sample_text = "歡迎收看這支技術解說影片，這是目前的語音與語速試聽效果。"
+    with tempfile.TemporaryDirectory() as tmpdir:
+        out_base = os.path.join(tmpdir, "tts_preview")
+        try:
+            saved_fname = await synthesize_beat(
+                text=sample_text,
+                voice=voice,
+                rate=rate,
+                out_base_path=out_base,
+                tts_settings=cfg_dict,
+            )
+            full_path = os.path.join(tmpdir, saved_fname)
+            with open(full_path, "rb") as af:
+                b64 = base64.b64encode(af.read()).decode("ascii")
+            mime = "audio/wav" if saved_fname.endswith(".wav") else "audio/mpeg"
+            return {
+                "ok": True,
+                "audioBase64": b64,
+                "mimeType": mime,
+            }
+        except Exception as exc:
+            return {"ok": False, "message": f"❌ 試聽合成失敗：{exc}"}
+
+
 # ============================================================================
 # 五大來源即時解析與管理 API
 # ============================================================================
@@ -826,6 +872,16 @@ async def api_create_job(body: CreateJobBody) -> dict[str, Any]:
             tags=["tech-explainer-workbench", episode_id],
         )
 
+    effective_model = (
+        ai_cfg.get("innoluxModel") or body.model
+        if provider in ("innolux", "gemini")
+        else ai_cfg.get("openaiModel") or body.model
+        if provider == "openai_compat"
+        else ai_cfg.get("localModel") or body.model
+        if provider == "local"
+        else body.model
+    )
+
     job_record = {
         "jobId": job_id,
         "episodeId": episode_id,
@@ -838,7 +894,7 @@ async def api_create_job(body: CreateJobBody) -> dict[str, Any]:
         "customDurationSec": body.customDurationSec,
         "tonePreset": body.tonePreset,
         "visualStylePreset": body.visualStylePreset,
-        "model": body.model,
+        "model": effective_model,
         "themeName": body.themeName,
         "voice": body.voice,
         "rate": body.rate,
@@ -1135,6 +1191,16 @@ async def api_regenerate_episode(episode_id: str) -> dict[str, Any]:
             tags=["tech-explainer-workbench", episode_id],
         )
 
+    effective_model = (
+        ai_cfg.get("innoluxModel") or body.model
+        if provider in ("innolux", "gemini")
+        else ai_cfg.get("openaiModel") or body.model
+        if provider == "openai_compat"
+        else ai_cfg.get("localModel") or body.model
+        if provider == "local"
+        else body.model
+    )
+
     job_record = {
         "jobId": job_id,
         "episodeId": episode_id,
@@ -1147,7 +1213,7 @@ async def api_regenerate_episode(episode_id: str) -> dict[str, Any]:
         "customDurationSec": body.customDurationSec,
         "tonePreset": body.tonePreset,
         "visualStylePreset": body.visualStylePreset,
-        "model": body.model,
+        "model": effective_model,
         "themeName": body.themeName,
         "voice": body.voice,
         "rate": body.rate,
@@ -1736,6 +1802,7 @@ async def api_generate_single_beat_draft(
     episode_title = str(form.get("episodeTitle") or episode_id).strip()
     prev_narration = str(form.get("prevNarration") or "").strip()
     next_narration = str(form.get("nextNarration") or "").strip()
+    target_visual_type = str(form.get("targetVisualType") or "").strip() or None
     used_types_raw = str(form.get("usedTypes") or "[]")
     try:
         used_types = json.loads(used_types_raw)
@@ -1789,6 +1856,7 @@ async def api_generate_single_beat_draft(
             used_types=[str(x) for x in used_types],
             available_media=synced_media or None,
             multimodal_paths=multimodal_paths or None,
+            target_visual_type=target_visual_type,
         )
         return {"ok": True, "beat": beat}
     except Exception as exc:

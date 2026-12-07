@@ -128,6 +128,7 @@ export interface InnoluxLlmModelOption {
 }
 
 export const INNOLUX_LLM_MODELS: ReadonlyArray<InnoluxLlmModelOption> = [
+  { platform: 'google', name: 'gemini-4-hydrogen', label: 'gemini-4-hydrogen' },
   { platform: 'google', name: 'gemini-3.1-pro-preview', label: 'gemini-3.1-pro-preview' },
   { platform: 'google', name: 'gemini-3-flash-preview', label: 'gemini-3-flash-preview' },
   { platform: 'google', name: 'gemini-3.5-flash-lite', label: 'gemini-3.5-flash-lite' },

@@ -125,10 +125,22 @@ export interface ImageCalloutPin {
   y: number;
 }
 
+export type ImageStepTransition =
+  | 'fade-zoom'
+  | 'crossfade'
+  | 'slide-left'
+  | 'slide-up'
+  | 'zoom-in'
+  | 'none';
+
 export interface ImageSequenceStep {
   imagePath: string;
   stepTitle: string;
   caption?: string;
+  /** 該畫面停留秒數（選填；留空或 <= 0 時自動平分本幕剩餘秒數） */
+  durationSec?: number;
+  /** 進入此畫面的切換效果（選填；留空時跟隨整幕 defaultTransition） */
+  transition?: ImageStepTransition;
 }
 
 export type SfxName = 'whoosh' | 'pop' | 'click' | 'chime' | 'none';
@@ -717,6 +729,7 @@ export type VisualBlockSpec =
       type: 'image-sequence-steps';
       heading?: string;
       frameStyle?: ImageFrameStyle;
+      defaultTransition?: ImageStepTransition;
       steps: ImageSequenceStep[];
     }
   | {

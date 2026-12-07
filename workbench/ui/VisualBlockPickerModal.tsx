@@ -11,11 +11,13 @@ import {
 } from './visualCatalog';
 
 interface VisualBlockPickerModalProps {
-  currentType: VisualBlockType;
+  currentType: VisualBlockType | null;
   beatNumber: number;
   /** 記錄本集其他分鏡已使用的積木類型 -> 分鏡編號陣列，例如 { 'hero-orbit': [1] } */
   usedMap: Record<string, number[]>;
   themeName: ThemeName;
+  title?: string;
+  subtitle?: string;
   onSelect: (newType: VisualBlockType) => void;
   onClose: () => void;
 }
@@ -93,6 +95,8 @@ export const VisualBlockPickerModal: React.FC<VisualBlockPickerModalProps> = ({
   beatNumber,
   usedMap,
   themeName,
+  title,
+  subtitle,
   onSelect,
   onClose,
 }) => {
@@ -141,10 +145,10 @@ export const VisualBlockPickerModal: React.FC<VisualBlockPickerModalProps> = ({
         >
           <div>
             <div style={{ fontWeight: 800, fontSize: 16.5 }}>
-              🎨 為第 #{beatNumber} 幕挑選動態視覺積木（共 {VISUAL_CATALOG.length} 種）
+              {title || `🎨 為第 #${beatNumber} 幕挑選動態視覺積木（共 ${VISUAL_CATALOG.length} 種）`}
             </div>
             <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-              點選任一積木將自動搬移既有文字（0 Token 即時生效），之後亦可點「✨ AI 重寫此幕畫面」精修欄位
+              {subtitle || '點選任一積木將自動搬移既有文字（0 Token 即時生效），之後亦可點「✨ AI 重寫此幕畫面」精修欄位'}
             </div>
           </div>
 

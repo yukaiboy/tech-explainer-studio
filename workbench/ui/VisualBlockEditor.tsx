@@ -1,8 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { Code2, FormInput, Plus, Trash2 } from 'lucide-react';
-import { VisualBlockSpec } from '../../src/types/episode';
+import { ArrowDown, ArrowUp, Code2, FormInput, Plus, Trash2 } from 'lucide-react';
+import { ImageStepTransition, VisualBlockSpec } from '../../src/types/episode';
+import { computeImageSequenceSchedule } from '../../src/components/blocks/ImageExplainBlocks';
 import { ICON_OPTIONS, VISUAL_CATALOG } from './visualCatalog';
 import { ImageAnnotationEditor } from './ImageAnnotationEditor';
+
+const IMAGE_STEP_TRANSITION_OPTIONS: Array<{ value: ImageStepTransition; label: string }> = [
+  { value: 'fade-zoom', label: '✨ 淡入縮放 (fade-zoom)' },
+  { value: 'crossfade', label: '🌫️ 交叉淡化 (crossfade)' },
+  { value: 'slide-left', label: '⬅️ 向左滑入 (slide-left)' },
+  { value: 'slide-up', label: '⬆️ 向上滑入 (slide-up)' },
+  { value: 'zoom-in', label: '🔍 縮放切換 (zoom-in)' },
+  { value: 'none', label: '⚡ 無過場直切 (none)' },
+];
 
 const FIELD_LABELS: Record<string, string> = {
   headline: '主標題',
@@ -332,6 +342,9 @@ const FIELD_LABELS: Record<string, string> = {
   action: '滑鼠動作類型',
   pins: '編號標註點清單',
   stepTitle: '步驟名稱',
+  defaultTransition: '整幕預設切換效果',
+  durationSec: '停留秒數（秒）',
+  transition: '畫面切換效果',
   videoPath: '影片檔案路徑 (media/...)',
   muted: '靜音播放（避免與旁白重疊）',
   loop: '循環播放短片',
@@ -459,6 +472,15 @@ const CONTEXT_ENUM_OPTIONS: Record<string, Record<string, Array<{ value: string;
 
 const NUMERIC_ARRAY_KEYS = new Set(['cells', 'values', 'series']);
 
+function moveArrayItem<T>(arr: T[], idx: number, delta: -1 | 1): T[] {
+  const target = idx + delta;
+  if (target < 0 || target >= arr.length) return arr;
+  const next = [...arr];
+  const [item] = next.splice(idx, 1);
+  next.splice(target, 0, item);
+  return next;
+}
+
 function createDefaultArrayItem(sample: Record<string, any> | undefined): Record<string, any> {
   if (!sample) return { title: '新項目', desc: '' };
   const next: Record<string, any> = {};
@@ -475,12 +497,14 @@ function createDefaultArrayItem(sample: Record<string, any> | undefined): Record
 interface VisualBlockEditorProps {
   visual: VisualBlockSpec;
   episodeId?: string;
+  beatDurationSec?: number;
   onChange: (nextVisual: VisualBlockSpec) => void;
 }
 
 export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
   visual,
   episodeId,
+  beatDurationSec,
   onChange,
 }) => {
   const [mode, setMode] = useState<'form' | 'json'>('form');
@@ -681,8 +705,60 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
                       borderRadius: 6,
                       background: 'rgba(0,0,0,0.25)',
                       border: '1px solid rgba(255,255,255,0.06)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 5,
                     }}
                   >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: 10.5, color: 'var(--text-muted)', fontWeight: 700 }}>
+                        子項 #{sIdx + 1}
+                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                        {subArr.length > 1 && (
+                          <>
+                            <button
+                              type="button"
+                              className="wb-btn"
+                              title="上移一格"
+                              style={{ padding: '1px 5px', fontSize: 10.5 }}
+                              disabled={sIdx === 0}
+                              onClick={() =>
+                                onObjChange({ ...obj, [k]: moveArrayItem(subArr, sIdx, -1) })
+                              }
+                            >
+                              <ArrowUp size={10} />
+                            </button>
+                            <button
+                              type="button"
+                              className="wb-btn"
+                              title="下移一格"
+                              style={{ padding: '1px 5px', fontSize: 10.5 }}
+                              disabled={sIdx === subArr.length - 1}
+                              onClick={() =>
+                                onObjChange({ ...obj, [k]: moveArrayItem(subArr, sIdx, 1) })
+                              }
+                            >
+                              <ArrowDown size={10} />
+                            </button>
+                            <button
+                              type="button"
+                              className="wb-btn"
+                              title="移除此子項"
+                              style={{ padding: '1px 5px', fontSize: 10.5, color: 'var(--danger)' }}
+                              onClick={() =>
+                                onObjChange({
+                                  ...obj,
+                                  [k]: subArr.filter((_, i) => i !== sIdx),
+                                })
+                              }
+                            >
+                              <Trash2 size={10} />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
                     {renderObjectFields(subItem, (nextLeaf) => {
                       const copy = [...subArr];
                       copy[sIdx] = nextLeaf;
@@ -837,8 +913,73 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
               }
             />
           )}
+          {visual.type === 'image-sequence-steps' && (() => {
+            const fps = 30;
+            const totalFrames = Math.max(36, Math.round((beatDurationSec || 10) * fps));
+            const schedule = computeImageSequenceSchedule(visual.steps || [], totalFrames, fps);
+            return (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8,
+                  padding: '9px 11px',
+                  borderRadius: 8,
+                  background: 'rgba(255, 152, 0, 0.05)',
+                  border: '1px solid rgba(255, 167, 38, 0.22)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+                  <label style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-secondary)' }}>
+                    🎬 整幕預設切換效果
+                  </label>
+                  <select
+                    className="wb-select"
+                    style={{ padding: '4px 8px', fontSize: 12, minWidth: 190 }}
+                    value={visual.defaultTransition || 'fade-zoom'}
+                    onChange={(e) => setField('defaultTransition', e.target.value as ImageStepTransition)}
+                  >
+                    {IMAGE_STEP_TRANSITION_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div
+                  style={{
+                    fontSize: 11.5,
+                    color: schedule.overflowScaled ? '#fbbf24' : 'var(--text-muted)',
+                    lineHeight: 1.45,
+                  }}
+                >
+                  {beatDurationSec ? (
+                    <>
+                      ⏱️ 本幕旁白總長 <strong>{beatDurationSec.toFixed(1)}s</strong>
+                      {schedule.specifiedSumSec > 0 && (
+                        <> ｜ 已指定 <strong>{schedule.specifiedSumSec.toFixed(1)}s</strong></>
+                      )}
+                      {schedule.overflowScaled ? (
+                        <> ｜ ⚠️ 指定總秒數超過本幕長度，將自動等比縮放塞入本幕</>
+                      ) : schedule.autoCount > 0 ? (
+                        <>
+                          {' '}｜ 未填秒數的 {schedule.autoCount} 張圖將平分剩餘{' '}
+                          <strong>{Math.max(0, beatDurationSec - schedule.specifiedSumSec).toFixed(1)}s</strong>
+                        </>
+                      ) : schedule.specifiedSumSec < beatDurationSec ? (
+                        <> ｜ 最後一張圖將自然停留至本幕結束</>
+                      ) : null}
+                    </>
+                  ) : (
+                    '⏱️ 留空停留秒數將自動平分本幕時長；儲存並重算語音後會顯示本幕精確秒數。'
+                  )}
+                </div>
+              </div>
+            );
+          })()}
           {Object.entries(anyVis).map(([key, val]) => {
             if (key === 'type') return null;
+            if (visual.type === 'image-sequence-steps' && key === 'defaultTransition') return null;
 
             const catalogDefaultArr = Array.isArray((currentMeta?.sampleVisual as any)?.[key])
               ? ((currentMeta?.sampleVisual as any)[key] as any[])
@@ -871,10 +1012,10 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
                     </button>
                   </div>
                   {strArr.map((line, idx) => (
-                    <div key={idx} style={{ display: 'flex', gap: 6 }}>
+                    <div key={idx} style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
                       <input
                         className="wb-input"
-                        style={{ padding: '5px 8px', fontSize: 12.5 }}
+                        style={{ padding: '5px 8px', fontSize: 12.5, flex: 1 }}
                         value={line}
                         onChange={(e) => {
                           const next = [...strArr];
@@ -883,14 +1024,37 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
                         }}
                       />
                       {strArr.length > 1 && (
-                        <button
-                          type="button"
-                          className="wb-btn"
-                          style={{ padding: '4px 7px', color: 'var(--danger)' }}
-                          onClick={() => setField(key, strArr.filter((_, i) => i !== idx))}
-                        >
-                          <Trash2 size={12} />
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            className="wb-btn"
+                            title="上移一格"
+                            style={{ padding: '4px 6px' }}
+                            disabled={idx === 0}
+                            onClick={() => setField(key, moveArrayItem(strArr, idx, -1))}
+                          >
+                            <ArrowUp size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            className="wb-btn"
+                            title="下移一格"
+                            style={{ padding: '4px 6px' }}
+                            disabled={idx === strArr.length - 1}
+                            onClick={() => setField(key, moveArrayItem(strArr, idx, 1))}
+                          >
+                            <ArrowDown size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            className="wb-btn"
+                            title="移除"
+                            style={{ padding: '4px 7px', color: 'var(--danger)' }}
+                            onClick={() => setField(key, strArr.filter((_, i) => i !== idx))}
+                          >
+                            <Trash2 size={12} />
+                          </button>
+                        </>
                       )}
                     </div>
                   ))}
@@ -922,41 +1086,173 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
                     </button>
                   </div>
 
-                  {objArr.map((itemObj, idx) => (
-                    <div
-                      key={idx}
-                      style={{
-                        padding: '8px 10px',
-                        borderRadius: 8,
-                        background: 'rgba(255,255,255,0.03)',
-                        border: '1px solid rgba(255,255,255,0.07)',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 6,
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>
-                          項目 #{idx + 1}
-                        </span>
-                        {objArr.length > 1 && (
-                          <button
-                            type="button"
-                            className="wb-btn"
-                            style={{ padding: '2px 6px', fontSize: 11, color: 'var(--danger)' }}
-                            onClick={() => setField(key, objArr.filter((_, i) => i !== idx))}
+                  {objArr.map((itemObj, idx) => {
+                    const isImageSeqStep = visual.type === 'image-sequence-steps' && key === 'steps';
+                    const stepSchedule = isImageSeqStep
+                      ? computeImageSequenceSchedule(
+                          visual.steps || [],
+                          Math.max(36, Math.round((beatDurationSec || 10) * 30)),
+                          30
+                        )
+                      : null;
+                    const effectiveSec = stepSchedule?.timings[idx]?.effectiveSec;
+                    const filteredItemObj = isImageSeqStep
+                      ? Object.fromEntries(
+                          Object.entries(itemObj).filter(
+                            ([subK]) => subK !== 'durationSec' && subK !== 'transition'
+                          )
+                        )
+                      : itemObj;
+
+                    return (
+                      <div
+                        key={idx}
+                        style={{
+                          padding: '8px 10px',
+                          borderRadius: 8,
+                          background: 'rgba(255,255,255,0.03)',
+                          border: '1px solid rgba(255,255,255,0.07)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 6,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>
+                              項目 #{idx + 1}
+                            </span>
+                            {isImageSeqStep && effectiveSec !== undefined && (
+                              <span
+                                className="wb-pill"
+                                style={{ fontSize: 10.5, padding: '1px 6px' }}
+                                title="此畫面在本幕中實際停留時間"
+                              >
+                                實際約 {effectiveSec.toFixed(1)}s
+                              </span>
+                            )}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                            {objArr.length > 1 && (
+                              <>
+                                <button
+                                  type="button"
+                                  className="wb-btn"
+                                  title="上移一格"
+                                  style={{ padding: '2px 6px', fontSize: 11 }}
+                                  disabled={idx === 0}
+                                  onClick={() => setField(key, moveArrayItem(objArr, idx, -1))}
+                                >
+                                  <ArrowUp size={11} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="wb-btn"
+                                  title="下移一格"
+                                  style={{ padding: '2px 6px', fontSize: 11 }}
+                                  disabled={idx === objArr.length - 1}
+                                  onClick={() => setField(key, moveArrayItem(objArr, idx, 1))}
+                                >
+                                  <ArrowDown size={11} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="wb-btn"
+                                  style={{ padding: '2px 6px', fontSize: 11, color: 'var(--danger)' }}
+                                  onClick={() => setField(key, objArr.filter((_, i) => i !== idx))}
+                                >
+                                  <Trash2 size={11} /> 移除
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                        {renderObjectFields(filteredItemObj, (nextSub) => {
+                          const nextArr = [...objArr];
+                          nextArr[idx] = isImageSeqStep
+                            ? {
+                                ...nextSub,
+                                ...(itemObj.durationSec !== undefined ? { durationSec: itemObj.durationSec } : {}),
+                                ...(itemObj.transition !== undefined ? { transition: itemObj.transition } : {}),
+                              }
+                            : nextSub;
+                          setField(key, nextArr);
+                        })}
+                        {isImageSeqStep && (
+                          <div
+                            style={{
+                              display: 'grid',
+                              gridTemplateColumns: '1fr 1.35fr',
+                              gap: 8,
+                              paddingTop: 4,
+                              borderTop: '1px dashed rgba(255,255,255,0.08)',
+                            }}
                           >
-                            <Trash2 size={11} /> 移除
-                          </button>
+                            <div>
+                              <label style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)', marginBottom: 2 }}>
+                                ⏱️ 停留秒數（留空自動）
+                              </label>
+                              <input
+                                type="number"
+                                step="0.1"
+                                min="0"
+                                placeholder="自動平分"
+                                className="wb-input"
+                                style={{ padding: '4px 8px', fontSize: 12 }}
+                                value={itemObj.durationSec ?? ''}
+                                onChange={(e) => {
+                                  const raw = e.target.value.trim();
+                                  const nextArr = [...objArr];
+                                  const updated = { ...itemObj };
+                                  if (raw === '') {
+                                    delete updated.durationSec;
+                                  } else {
+                                    const num = parseFloat(raw);
+                                    if (Number.isFinite(num) && num > 0) {
+                                      updated.durationSec = num;
+                                    } else {
+                                      delete updated.durationSec;
+                                    }
+                                  }
+                                  nextArr[idx] = updated;
+                                  setField(key, nextArr);
+                                }}
+                              />
+                            </div>
+                            <div>
+                              <label style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)', marginBottom: 2 }}>
+                                🎬 進入切換效果
+                              </label>
+                              <select
+                                className="wb-select"
+                                style={{ padding: '4px 8px', fontSize: 12 }}
+                                value={itemObj.transition || ''}
+                                onChange={(e) => {
+                                  const raw = e.target.value;
+                                  const nextArr = [...objArr];
+                                  const updated = { ...itemObj };
+                                  if (!raw) {
+                                    delete updated.transition;
+                                  } else {
+                                    updated.transition = raw as ImageStepTransition;
+                                  }
+                                  nextArr[idx] = updated;
+                                  setField(key, nextArr);
+                                }}
+                              >
+                                <option value="">跟隨整幕預設</option>
+                                {IMAGE_STEP_TRANSITION_OPTIONS.map((opt) => (
+                                  <option key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          </div>
                         )}
                       </div>
-                      {renderObjectFields(itemObj, (nextSub) => {
-                        const nextArr = [...objArr];
-                        nextArr[idx] = nextSub;
-                        setField(key, nextArr);
-                      })}
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               );
             }

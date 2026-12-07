@@ -61,6 +61,7 @@ VALID_PATTERNS = {"grid", "dots", "diagonal", "scanline", "plain"}
 INNOLUX_PROXY_BASE = "http://innoai.cminl.oa/agency/proxy"
 
 INNOLUX_LLM_MODELS: list[dict[str, str]] = [
+    {"platform": "google", "name": "gemini-4-hydrogen", "label": "gemini-4-hydrogen"},
     {"platform": "google", "name": "gemini-3.1-pro-preview", "label": "gemini-3.1-pro-preview"},
     {"platform": "google", "name": "gemini-3-flash-preview", "label": "gemini-3-flash-preview"},
     {"platform": "google", "name": "gemini-3.5-flash-lite", "label": "gemini-3.5-flash-lite"},
@@ -162,7 +163,7 @@ def load_ai_config(project_root: str) -> dict[str, Any]:
         data["provider"] = "innolux"
     if not data.get("innoluxApiKey") and os.environ.get("INNOLUX_API_KEY"):
         data["innoluxApiKey"] = os.environ["INNOLUX_API_KEY"]
-    if not data.get("innoluxModel") or data["innoluxModel"] not in INNOLUX_MODEL_PLATFORM:
+    if not str(data.get("innoluxModel") or "").strip():
         data["innoluxModel"] = "gemini-3-flash-preview"
     if not data.get("openaiApiKey") and os.environ.get("OPENAI_API_KEY"):
         data["openaiApiKey"] = os.environ["OPENAI_API_KEY"]
@@ -847,21 +848,51 @@ async def generate_single_beat_draft(
     used_types: list[str] | None = None,
     available_media: list[str] | None = None,
     multimodal_paths: list[str] | None = None,
+    target_visual_type: str | None = None,
 ) -> dict[str, Any]:
     """根據使用者輸入的一句話或圖片，結合前後幕脈絡生成單一分鏡草稿（含 narration、subtitleLines、highlights、sfx、visual）"""
-    # 依媒體需求、關鍵字與分類均衡挑選候選積木（涵蓋全部 101 種標準積木）
-    focus_types = select_candidate_types_for_single_beat(
-        used_types=used_types,
-        has_media=bool(available_media or multimodal_paths),
-        prompt_text=prompt_text,
-        limit=28,
-    )
+    normalized_target = (target_visual_type or "").strip()
+    if normalized_target and normalized_target not in ALLOWED_VISUAL_TYPES:
+        raise ValueError(f"不支援的視覺積木類型: {normalized_target}")
+
+    if normalized_target:
+        # 使用者明確指定積木時，只注入該積木的精準 Schema 強制鎖定輸出類型
+        focus_types = [normalized_target]
+    else:
+        # 依媒體需求、關鍵字與分類均衡挑選候選積木（涵蓋全部 101 種標準積木）
+        focus_types = select_candidate_types_for_single_beat(
+            used_types=used_types,
+            has_media=bool(available_media or multimodal_paths),
+            prompt_text=prompt_text,
+            limit=28,
+        )
+
     media_block = ""
     if available_media:
+        if normalized_target == "image-sequence-steps":
+            media_hint = "請將以下多張圖片依序或依步驟邏輯填入 `steps[*].imagePath` 中"
+        elif normalized_target and normalized_target in MEDIA_VISUAL_TYPES:
+            media_hint = f"請從以下圖片路徑中挑選最適合 `{normalized_target}` 的一張填入 `imagePath`"
+        elif normalized_target:
+            media_hint = f"以下為使用者附上的視覺參考圖片（請結合圖片內容撰寫 `{normalized_target}` 的台詞與畫面文字）"
+        elif len(available_media) > 1:
+            media_hint = (
+                "使用者一次附上了多張圖片，請優先考慮選用多圖積木 `image-sequence-steps` 將圖片串成連續步驟，"
+                "或依圖意選用 `image-cursor-walkthrough`、`image-callout-pins`、`image-spotlight`、`image-split` 等最適合的單一積木並填入對應 `imagePath`"
+            )
+        else:
+            media_hint = "請優先選用 `image-cursor-walkthrough`、`image-callout-pins`、`image-sequence-steps`、`image-spotlight` 或 `image-split` 並將 `imagePath` 設為以下路徑"
+
         media_block = (
-            "\n【可用的影片內嵌圖片路徑（請優先選用 `image-cursor-walkthrough`、`image-callout-pins`、`image-sequence-steps`、`image-spotlight` 或 `image-split` 並將 `imagePath` 設為以下路徑）】：\n"
+            f"\n【可用的影片內嵌圖片路徑（{media_hint}）】：\n"
             + "\n".join(f"- `{m}`" for m in available_media)
         )
+
+    visual_rule = (
+        f"4. `visual.type` **必須嚴格為 `{normalized_target}`**，並填滿下方該積木所需的所有欄位。"
+        if normalized_target
+        else "4. `visual` 必須從下方規格挑一種最適合的 `type` 並填滿所需欄位。"
+    )
 
     sys_p = (
         "你是台灣頂尖的 2D 動態圖解科技解說影片導演與編劇。\n"
@@ -870,16 +901,23 @@ async def generate_single_beat_draft(
         "1. 全程使用繁體中文（台灣用語），`narration` 長度約 18～45 字，語氣自然銜接前後幕。\n"
         "2. `subtitleLines` 為 `narration` 的逐字切分（每行約 16～26 字），`narration` 與 `subtitleLines` 嚴禁使用分號（`；` 或 `;`）。\n"
         "3. `highlights` 挑選 2～3 個關鍵詞；`sfx` 從 `whoosh`, `pop`, `click`, `chime` 挑一。\n"
-        "4. `visual` 必須從下方規格挑一種最適合的 `type` 並填滿所需欄位。\n"
+        f"{visual_rule}\n"
         "輸出格式：\n"
         '{ "narration": "...", "subtitleLines": ["..."], "highlights": ["..."], "sfx": "pop", "visual": { "type": "...", ... } }\n\n'
         f"{build_subset_schema_catalog(focus_types, VISUAL_SPECS_CATALOG)}"
     )
 
+    target_hint_line = (
+        f"\n【指定視覺積木】：`{normalized_target}`（請務必使用此積木）"
+        if normalized_target
+        else ""
+    )
+
     usr_p = (
         f"影片主題：{episode_title}\n"
         f"上一幕旁白：{prev_narration.strip() or '（此為片頭第一幕）'}\n"
-        f"下一幕旁白：{next_narration.strip() or '（此為片尾最後一幕）'}\n"
+        f"下一幕旁白：{next_narration.strip() or '（此為片尾最後一幕）'}"
+        f"{target_hint_line}\n"
         f"【使用者想在這兩幕之間插入的內容／需求】：\n{prompt_text.strip() or '請根據附加圖片生成一幕圖解說明'}"
         f"{media_block}\n\n"
         "請輸出這新的一幕完整 JSON 物件："
@@ -925,21 +963,35 @@ async def generate_single_beat_draft(
         sfx = "pop"
 
     raw_vis = parsed.get("visual") if isinstance(parsed.get("visual"), dict) else {}
-    if available_media and not raw_vis.get("type"):
-        raw_vis = {
-            "type": "image-spotlight",
-            "heading": prompt_text.strip()[:18] or "圖片重點解析",
-            "imagePath": available_media[0],
-            "focuses": [{"label": "重點區域", "desc": narration[:28], "x": 20, "y": 20, "width": 40, "height": 40}],
-        }
+    if normalized_target:
+        # 若使用者有明確指定積木，確保輸出型別一定符合指定
+        if raw_vis.get("type") != normalized_target:
+            raw_vis = {**raw_vis, "type": normalized_target}
+    elif available_media and not raw_vis.get("type"):
+        if len(available_media) > 1:
+            raw_vis = {
+                "type": "image-sequence-steps",
+                "heading": prompt_text.strip()[:18] or "連續圖解步驟",
+                "steps": [
+                    {"stepTitle": f"步驟 {idx}", "caption": narration[:28], "imagePath": m}
+                    for idx, m in enumerate(available_media, start=1)
+                ],
+            }
+        else:
+            raw_vis = {
+                "type": "image-spotlight",
+                "heading": prompt_text.strip()[:18] or "圖片重點解析",
+                "imagePath": available_media[0],
+                "focuses": [{"label": "重點區域", "desc": narration[:28], "x": 20, "y": 20, "width": 40, "height": 40}],
+            }
     visual = _sanitize_visual(raw_vis, narration)
     if available_media and visual.get("type") in MEDIA_VISUAL_TYPES:
         if visual.get("type") == "image-sequence-steps":
             steps = visual.get("steps")
             if isinstance(steps, list):
-                for st in steps:
+                for idx, st in enumerate(steps):
                     if isinstance(st, dict) and st.get("imagePath") not in available_media:
-                        st["imagePath"] = available_media[0]
+                        st["imagePath"] = available_media[idx % len(available_media)]
         elif visual.get("type") != "video-clip" and visual.get("imagePath") not in available_media:
             visual["imagePath"] = available_media[0]
 
