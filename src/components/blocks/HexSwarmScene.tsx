@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 
 interface HexSwarmSceneProps {
   centerLabel: string;
@@ -27,8 +28,7 @@ export const HexSwarmScene: React.FC<HexSwarmSceneProps> = ({
   subtitle,
   theme,
 }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, isPreview, getItemPacing, rangeProgress } = useBeatPacing();
 
   const hexRadius = 74;
   const ringDistance = hexRadius * 1.82;
@@ -45,17 +45,28 @@ export const HexSwarmScene: React.FC<HexSwarmSceneProps> = ({
     };
   });
 
-  const centerScale = spring({
-    frame: Math.max(0, frame - 4),
-    fps,
-    config: { damping: 14, stiffness: 160 },
+  // 中心協調者（step 0）與外圍 6 顆子代理（step 1..6）依語音進度接力亮起
+  const totalSteps = 1 + outerNodes.length;
+  const centerPacing = getItemPacing(0, totalSteps, {
+    startRatio: 0.04,
+    endRatio: 0.74,
+    damping: 14,
+    stiffness: 160,
+    activeScale: 1.06,
+    pastOpacity: 0.96,
   });
+  const nodePacings = outerNodes.map((_, idx) =>
+    getItemPacing(idx + 1, totalSteps, {
+      startRatio: 0.04,
+      endRatio: 0.74,
+      damping: 14,
+      stiffness: 155,
+      activeScale: 1.08,
+      pastOpacity: 0.88,
+    })
+  );
 
-  const titleIn = spring({
-    frame: Math.max(0, frame - 24),
-    fps,
-    config: { damping: 16, stiffness: 140 },
-  });
+  const titleIn = rangeProgress(0.08, 0.24);
 
   return (
     <div
@@ -74,21 +85,17 @@ export const HexSwarmScene: React.FC<HexSwarmSceneProps> = ({
         <svg width={920} height={510} viewBox="0 0 920 510">
           {/* 中心向外圍的能量連線 */}
           {outerNodes.map((node, idx) => {
-            const nodeIn = spring({
-              frame: Math.max(0, frame - (12 + idx * 5)),
-              fps,
-              config: { damping: 15, stiffness: 150 },
-            });
+            const pacing = nodePacings[idx];
             return (
               <line
                 key={`line-${idx}`}
                 x1={cx}
                 y1={cy}
-                x2={interpolate(nodeIn, [0, 1], [cx, node.x])}
-                y2={interpolate(nodeIn, [0, 1], [cy, node.y])}
+                x2={interpolate(pacing.reveal, [0, 1], [cx, node.x])}
+                y2={interpolate(pacing.reveal, [0, 1], [cy, node.y])}
                 stroke={theme.accentBright}
-                strokeWidth={3}
-                strokeOpacity={0.45 * nodeIn}
+                strokeWidth={pacing.isActive ? 4.2 : 3}
+                strokeOpacity={(pacing.isActive ? 0.95 : 0.45) * pacing.opacity}
                 strokeDasharray="6 6"
               />
             );
@@ -96,33 +103,29 @@ export const HexSwarmScene: React.FC<HexSwarmSceneProps> = ({
 
           {/* 外圍 6 顆子代理六邊形 */}
           {outerNodes.map((node, idx) => {
-            const nodeIn = spring({
-              frame: Math.max(0, frame - (12 + idx * 5)),
-              fps,
-              config: { damping: 14, stiffness: 155 },
-            });
-            const pulse = 0.72 + 0.28 * Math.sin(frame * 0.09 + idx * 1.05);
+            const pacing = nodePacings[idx];
+            const pulse = isPreview ? 0.9 : 0.72 + 0.28 * Math.sin(frame * 0.09 + idx * 1.05);
             return (
               <g
                 key={`hex-${idx}`}
                 style={{
-                  opacity: nodeIn,
+                  opacity: pacing.opacity,
                   transformOrigin: `${node.x}px ${node.y}px`,
-                  transform: `scale(${interpolate(nodeIn, [0, 1], [0.5, 1])})`,
+                  transform: `scale(${interpolate(pacing.reveal, [0, 1], [0.5, 1]) * pacing.focusScale})`,
                 }}
               >
                 <polygon
                   points={hexPoints(node.x, node.y, hexRadius)}
-                  fill={theme.accentSoft}
+                  fill={pacing.isActive ? theme.bgCardElevated : theme.accentSoft}
                   stroke={theme.accentBright}
-                  strokeWidth={2.8}
-                  strokeOpacity={pulse}
+                  strokeWidth={pacing.isActive ? 4 : 2.8}
+                  strokeOpacity={pacing.isActive ? 1 : pulse}
                 />
                 <text
                   x={node.x}
                   y={node.y + 8}
                   textAnchor="middle"
-                  fill={theme.textPrimary}
+                  fill={pacing.isActive ? theme.accentBright : theme.textPrimary}
                   fontSize="22"
                   fontWeight="800"
                   fontFamily={theme.fontSans}
@@ -136,16 +139,16 @@ export const HexSwarmScene: React.FC<HexSwarmSceneProps> = ({
           {/* 中心主控協調者六邊形（實心亮橘發光） */}
           <g
             style={{
-              opacity: centerScale,
+              opacity: centerPacing.opacity,
               transformOrigin: `${cx}px ${cy}px`,
-              transform: `scale(${interpolate(centerScale, [0, 1], [0.4, 1])})`,
+              transform: `scale(${interpolate(centerPacing.reveal, [0, 1], [0.4, 1]) * centerPacing.focusScale})`,
             }}
           >
             <polygon
               points={hexPoints(cx, cy, hexRadius + 4)}
               fill={theme.accent}
-              stroke={theme.isLight ? '#FFFFFF' : '#FFF3E0'}
-              strokeWidth={3.5}
+              stroke={centerPacing.isActive ? theme.accentBright : (theme.isLight ? '#FFFFFF' : '#FFF3E0')}
+              strokeWidth={centerPacing.isActive ? 4.5 : 3.5}
             />
             <text
               x={cx}

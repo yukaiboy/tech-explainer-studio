@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate, spring } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 
 // ============================================================================
 // 77. dependency-chord — 模組依賴弧線圖
@@ -18,12 +19,13 @@ export const DependencyChordScene: React.FC<{
   links: DependencyLinkItem[];
   theme: ThemeTokens;
 }> = ({ heading, modules = [], links = [], theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
   const safeMods = modules.slice(0, 6);
   const count = Math.max(3, safeMods.length);
-  const headIn = spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
+  const headIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
+  const visibleLinks = links.slice(0, 8);
+  const linkPacings = visibleLinks.map((_, idx) => getItemPacing(idx, visibleLinks.length));
   const cx = 360;
   const cy = 240;
   const radius = 175;
@@ -68,25 +70,21 @@ export const DependencyChordScene: React.FC<{
           />
 
           {/* 依賴弧線 */}
-          {links.slice(0, 8).map((lk, idx) => {
+          {visibleLinks.map((lk, idx) => {
             const p1 = coords[lk.fromIndex % coords.length];
             const p2 = coords[lk.toIndex % coords.length];
             if (!p1 || !p2) return null;
-            const lIn = spring({
-              frame: Math.max(0, frame - (10 + idx * 6)),
-              fps,
-              config: { damping: 16, stiffness: 130 },
-            });
+            const pacing = linkPacings[idx];
             return (
               <path
                 key={idx}
                 d={`M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} Q ${cx} ${cy} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`}
                 fill="none"
                 stroke={lk.critical ? theme.danger : theme.accentBright}
-                strokeWidth={lk.critical ? 4.5 : 3}
-                strokeOpacity={0.85 * lIn}
+                strokeWidth={pacing.isActive ? (lk.critical ? 6 : 4.5) : lk.critical ? 4.5 : 3}
+                strokeOpacity={(pacing.isActive ? 1 : 0.78) * pacing.opacity}
                 strokeDasharray="500"
-                strokeDashoffset={interpolate(lIn, [0, 1], [500, 0])}
+                strokeDashoffset={interpolate(pacing.reveal, [0, 1], [500, 0])}
               />
             );
           })}
@@ -94,27 +92,34 @@ export const DependencyChordScene: React.FC<{
           {/* 模組節點 */}
           {safeMods.map((mod, idx) => {
             const c = coords[idx];
-            const nIn = spring({
-              frame: Math.max(0, frame - idx * 5),
-              fps,
-              config: { damping: 14, stiffness: 155 },
-            });
+            const nIn = isPreview
+              ? 1
+              : spring({
+                  frame: Math.max(0, frame - idx * 3),
+                  fps,
+                  config: { damping: 14, stiffness: 155 },
+                });
+            const isLinkedActive = visibleLinks.some(
+              (lk, lIdx) =>
+                linkPacings[lIdx]?.isActive &&
+                (lk.fromIndex % safeMods.length === idx || lk.toIndex % safeMods.length === idx)
+            );
             return (
               <g key={idx} opacity={nIn}>
                 <circle
                   cx={c.x}
                   cy={c.y}
-                  r="16"
-                  fill={theme.bgCardElevated}
+                  r={isLinkedActive ? 19 : 16}
+                  fill={isLinkedActive ? theme.accentSoft : theme.bgCardElevated}
                   stroke={theme.accentBright}
-                  strokeWidth="4"
+                  strokeWidth={isLinkedActive ? 5 : 4}
                 />
                 <text
                   x={c.lx}
                   y={c.ly}
                   textAnchor="middle"
                   dominantBaseline="middle"
-                  fill={theme.textPrimary}
+                  fill={isLinkedActive ? theme.accentBright : theme.textPrimary}
                   fontSize="19"
                   fontWeight="800"
                 >
@@ -127,20 +132,31 @@ export const DependencyChordScene: React.FC<{
 
         {/* 右側依賴摘要 */}
         <div style={{ width: 440, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {links.slice(0, 5).map((lk, idx) => {
+          {visibleLinks.slice(0, 5).map((lk, idx) => {
             const fromName = safeMods[lk.fromIndex % safeMods.length] ?? 'A';
             const toName = safeMods[lk.toIndex % safeMods.length] ?? 'B';
+            const pacing = linkPacings[idx];
+            const activeColor = lk.critical ? theme.danger : theme.accentBright;
             return (
               <div
                 key={idx}
                 style={{
                   padding: '14px 20px',
                   borderRadius: 16,
-                  background: lk.critical ? theme.dangerSoft : theme.bgCard,
-                  border: `1.5px solid ${lk.critical ? theme.danger : theme.borderSubtle}`,
+                  background: lk.critical
+                    ? theme.dangerSoft
+                    : pacing.isActive
+                      ? theme.bgCardElevated
+                      : theme.bgCard,
+                  border: `${pacing.isActive ? 2.5 : 1.5}px solid ${pacing.isActive ? activeColor : lk.critical ? theme.danger : theme.borderSubtle}`,
+                  boxShadow: pacing.isActive
+                    ? `0 0 28px ${lk.critical ? theme.dangerSoft : theme.accentSoft}, ${theme.shadowCard}`
+                    : theme.shadowCard,
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 4,
+                  opacity: pacing.opacity,
+                  transform: `translateX(${interpolate(pacing.reveal, [0, 1], [22, 0])}px) scale(${pacing.focusScale.toFixed(4)})`,
                 }}
               >
                 <div
@@ -148,7 +164,7 @@ export const DependencyChordScene: React.FC<{
                     fontFamily: theme.fontMono,
                     fontSize: 19,
                     fontWeight: 900,
-                    color: lk.critical ? theme.danger : theme.accentBright,
+                    color: activeColor,
                   }}
                 >
                   {fromName} → {toName}
@@ -178,11 +194,10 @@ export const LayerOnionRingsScene: React.FC<{
   rings: OnionRingItem[]; // 由最內層核心到最外層
   theme: ThemeTokens;
 }> = ({ heading, rings = [], theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
   const safeRings = rings.slice(0, 4);
-  const headIn = spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
+  const headIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
   const radii = [74, 130, 186, 240];
 
   return (
@@ -208,29 +223,28 @@ export const LayerOnionRingsScene: React.FC<{
           {[...safeRings].reverse().map((ring, revIdx) => {
             const origIdx = safeRings.length - 1 - revIdx;
             const r = radii[origIdx] ?? 220;
-            const rIn = spring({
-              frame: Math.max(0, frame - (origIdx * 8)),
-              fps,
-              config: { damping: 14, stiffness: 140 },
-            });
-            const fillOpacity = origIdx === 0 ? 0.38 : 0.12 + (3 - origIdx) * 0.05;
+            const pacing = getItemPacing(origIdx, safeRings.length);
+            const baseFillOpacity = origIdx === 0 ? 0.38 : 0.12 + (3 - origIdx) * 0.05;
+            const fillOpacity = pacing.isActive
+              ? Math.min(0.5, baseFillOpacity + 0.14)
+              : baseFillOpacity;
 
             return (
-              <g key={origIdx} opacity={rIn}>
+              <g key={origIdx} opacity={pacing.opacity}>
                 <circle
                   cx="260"
                   cy="260"
-                  r={r * rIn}
+                  r={r * pacing.reveal * (pacing.isActive ? 1.03 : 1)}
                   fill={theme.accent}
                   fillOpacity={fillOpacity}
-                  stroke={origIdx === 0 ? theme.accentBright : theme.accentBorder}
-                  strokeWidth={origIdx === 0 ? 4 : 2.5}
+                  stroke={pacing.isActive || origIdx === 0 ? theme.accentBright : theme.accentBorder}
+                  strokeWidth={pacing.isActive ? 4.5 : origIdx === 0 ? 4 : 2.5}
                 />
                 <text
                   x="260"
                   y={origIdx === 0 ? 266 : 260 - r + 28}
                   textAnchor="middle"
-                  fill={theme.textPrimary}
+                  fill={pacing.isActive ? theme.accentBright : theme.textPrimary}
                   fontSize={origIdx === 0 ? 22 : 18}
                   fontWeight="900"
                 >
@@ -244,11 +258,8 @@ export const LayerOnionRingsScene: React.FC<{
         {/* 右側由內而外分層說明 */}
         <div style={{ width: 540, display: 'flex', flexDirection: 'column', gap: 16 }}>
           {safeRings.map((ring, idx) => {
-            const cIn = spring({
-              frame: Math.max(0, frame - (8 + idx * 7)),
-              fps,
-              config: { damping: 15, stiffness: 150 },
-            });
+            const pacing = getItemPacing(idx, safeRings.length);
+            const highlighted = pacing.isActive || idx === 0;
 
             return (
               <div
@@ -256,14 +267,16 @@ export const LayerOnionRingsScene: React.FC<{
                 style={{
                   padding: '18px 24px',
                   borderRadius: 18,
-                  background: idx === 0 ? theme.bgCardElevated : theme.bgCard,
-                  border: `2px solid ${idx === 0 ? theme.accentBright : theme.borderSubtle}`,
-                  boxShadow: theme.shadowCard,
+                  background: highlighted ? theme.bgCardElevated : theme.bgCard,
+                  border: `${pacing.isActive ? 2.5 : 2}px solid ${pacing.isActive ? theme.accentBright : idx === 0 ? theme.accentBorder : theme.borderSubtle}`,
+                  boxShadow: pacing.isActive
+                    ? `0 0 32px ${theme.accentSoft}, ${theme.shadowCard}`
+                    : theme.shadowCard,
                   display: 'flex',
                   alignItems: 'center',
                   gap: 18,
-                  opacity: cIn,
-                  transform: `translateX(${interpolate(cIn, [0, 1], [24, 0])}px)`,
+                  opacity: pacing.opacity,
+                  transform: `translateX(${interpolate(pacing.reveal, [0, 1], [24, 0])}px) scale(${pacing.focusScale.toFixed(4)})`,
                 }}
               >
                 <div
@@ -271,8 +284,8 @@ export const LayerOnionRingsScene: React.FC<{
                     width: 44,
                     height: 44,
                     borderRadius: '50%',
-                    background: idx === 0 ? theme.accent : theme.accentSoft,
-                    color: idx === 0 ? theme.textOnAccent : theme.accentBright,
+                    background: highlighted ? theme.accent : theme.accentSoft,
+                    color: highlighted ? theme.textOnAccent : theme.accentBright,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
@@ -285,7 +298,7 @@ export const LayerOnionRingsScene: React.FC<{
                   L{idx + 1}
                 </div>
                 <div>
-                  <div style={{ fontSize: 23, fontWeight: 900, color: theme.textPrimary }}>
+                  <div style={{ fontSize: 23, fontWeight: 900, color: pacing.isActive ? theme.accentBright : theme.textPrimary }}>
                     {ring.name}
                   </div>
                   <div style={{ fontSize: 18, color: theme.textSecondary, marginTop: 2 }}>

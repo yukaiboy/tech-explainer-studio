@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 import { IconName, IconResolver } from '../IconResolver';
 
 // ============================================================================
@@ -17,8 +18,7 @@ export const SwimlaneBoardScene: React.FC<{
   lanes: SwimlaneRowItem[];
   theme: ThemeTokens;
 }> = ({ heading, lanes, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { getItemPacing } = useBeatPacing();
 
   const safeLanes = (lanes.length > 0 ? lanes : [
     { actor: '前端介面', icon: 'laptop' as IconName, steps: ['送出表單請求', '即時渲染進度'] },
@@ -50,26 +50,31 @@ export const SwimlaneBoardScene: React.FC<{
         }}
       >
         {safeLanes.map((lane, lIdx) => {
-          const laneIn = spring({
-            frame: Math.max(0, frame - 4 - lIdx * 5),
-            fps,
-            config: { damping: 15, stiffness: 130 },
+          const p = getItemPacing(lIdx, safeLanes.length, {
+            startRatio: 0.06,
+            endRatio: 0.74,
+            damping: 15,
+            stiffness: 130,
           });
           return (
             <div
               key={lIdx}
               style={{
-                opacity: laneIn,
-                transform: `translateX(${interpolate(laneIn, [0, 1], [-24, 0])}px)`,
-                background: theme.bgCard,
-                border: `1.5px solid ${lIdx === 1 ? theme.accentBorder : theme.borderSubtle}`,
+                opacity: p.opacity,
+                transform: `translateX(${interpolate(p.reveal, [0, 1], [-24, 0])}px) scale(${p.focusScale})`,
+                background: p.isActive ? theme.bgCardElevated : theme.bgCard,
+                border: `${p.isActive ? '2px' : '1.5px'} solid ${
+                  p.isActive ? theme.accentBright : lIdx === 1 ? theme.accentBorder : theme.borderSubtle
+                }`,
                 borderRadius: 20,
                 padding: '18px 26px',
                 display: 'grid',
                 gridTemplateColumns: '230px 1fr',
                 alignItems: 'center',
                 gap: 24,
-                boxShadow: theme.shadowCard,
+                boxShadow: p.isActive
+                  ? `${theme.shadowCard}, 0 0 28px ${theme.accentSoft}`
+                  : theme.shadowCard,
               }}
             >
               <div
@@ -142,8 +147,7 @@ export const LoopFlywheelScene: React.FC<{
   nodes: FlywheelNodeItem[];
   theme: ThemeTokens;
 }> = ({ centerTitle, centerSub, nodes, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, getItemPacing } = useBeatPacing();
 
   const safeNodes = (nodes.length >= 3 ? nodes : [
     { title: '收集實況數據', desc: '自動彙整回饋', icon: 'file' as IconName },
@@ -207,10 +211,11 @@ export const LoopFlywheelScene: React.FC<{
 
       {/* 環繞節點 */}
       {safeNodes.map((nd, idx) => {
-        const pop = spring({
-          frame: Math.max(0, frame - 5 - idx * 5),
-          fps,
-          config: { damping: 14, stiffness: 130 },
+        const p = getItemPacing(idx, safeNodes.length, {
+          startRatio: 0.06,
+          endRatio: 0.76,
+          damping: 14,
+          stiffness: 130,
         });
         const angle = -Math.PI / 2 + (idx * 2 * Math.PI) / n;
         const x = Math.cos(angle) * rx;
@@ -221,17 +226,22 @@ export const LoopFlywheelScene: React.FC<{
             key={idx}
             style={{
               position: 'absolute',
-              transform: `translate(${x}px, ${y}px) scale(${pop})`,
+              opacity: p.opacity,
+              transform: `translate(${x}px, ${y}px) scale(${p.reveal * p.focusScale})`,
               width: 280,
-              background: theme.bgCard,
-              border: `1.5px solid ${theme.accentBorder}`,
+              background: p.isActive ? theme.bgCardElevated : theme.bgCard,
+              border: `${p.isActive ? '2px' : '1.5px'} solid ${
+                p.isActive ? theme.accentBright : theme.accentBorder
+              }`,
               borderRadius: 18,
               padding: '16px 20px',
               display: 'flex',
               alignItems: 'center',
               gap: 14,
-              boxShadow: theme.shadowCard,
-              zIndex: 3,
+              boxShadow: p.isActive
+                ? `${theme.shadowCard}, 0 0 30px ${theme.accentSoft}`
+                : theme.shadowCard,
+              zIndex: p.isActive ? 4 : 3,
             }}
           >
             <div
@@ -281,8 +291,7 @@ export const KanbanBoardScene: React.FC<{
   columns: KanbanColumnItem[];
   theme: ThemeTokens;
 }> = ({ heading, columns, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { getItemPacing } = useBeatPacing();
 
   const safeCols = (columns.length > 0 ? columns : [
     { title: '待處理佇列', badge: '2', cards: [{ title: '批次報表匯入', tag: 'QUEUE' }] },
@@ -307,26 +316,31 @@ export const KanbanBoardScene: React.FC<{
 
       <div style={{ width: 1320, display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 24 }}>
         {safeCols.map((col, cIdx) => {
-          const colIn = spring({
-            frame: Math.max(0, frame - 4 - cIdx * 5),
-            fps,
-            config: { damping: 15, stiffness: 130 },
+          const p = getItemPacing(cIdx, safeCols.length, {
+            startRatio: 0.06,
+            endRatio: 0.72,
+            damping: 15,
+            stiffness: 130,
           });
           return (
             <div
               key={cIdx}
               style={{
-                opacity: colIn,
-                transform: `translateY(${interpolate(colIn, [0, 1], [22, 0])}px)`,
-                background: theme.bgCard,
-                border: `1.5px solid ${cIdx === 1 ? theme.accentBorder : theme.borderSubtle}`,
+                opacity: p.opacity,
+                transform: `translateY(${interpolate(p.reveal, [0, 1], [22, 0])}px) scale(${p.focusScale})`,
+                background: p.isActive ? theme.bgCardElevated : theme.bgCard,
+                border: `${p.isActive ? '2px' : '1.5px'} solid ${
+                  p.isActive ? theme.accentBright : cIdx === 1 ? theme.accentBorder : theme.borderSubtle
+                }`,
                 borderRadius: 22,
                 padding: '22px 22px',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 14,
                 minHeight: 340,
-                boxShadow: theme.shadowCard,
+                boxShadow: p.isActive
+                  ? `${theme.shadowCard}, 0 0 28px ${theme.accentSoft}`
+                  : theme.shadowCard,
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 10, borderBottom: `1px solid ${theme.borderSubtle}` }}>
@@ -404,8 +418,7 @@ export const StateMachineScene: React.FC<{
   transitions: StateTransitionItem[];
   theme: ThemeTokens;
 }> = ({ heading, states, transitions, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { getItemPacing } = useBeatPacing();
 
   const safeStates = (states.length >= 2 ? states : [
     { name: 'IDLE 待命', desc: '等待觸發事件', kind: 'initial' as const },
@@ -438,10 +451,11 @@ export const StateMachineScene: React.FC<{
 
       <div style={{ width: 1340, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 18 }}>
         {safeStates.map((st, idx) => {
-          const pop = spring({
-            frame: Math.max(0, frame - 5 - idx * 5),
-            fps,
-            config: { damping: 15, stiffness: 135 },
+          const p = getItemPacing(idx, safeStates.length, {
+            startRatio: 0.06,
+            endRatio: 0.76,
+            damping: 15,
+            stiffness: 135,
           });
           const guardText = transitions.find((t) => t.fromIndex === idx)?.guard || '條件成立';
           const c = kindColor(st.kind);
@@ -449,7 +463,15 @@ export const StateMachineScene: React.FC<{
           return (
             <React.Fragment key={idx}>
               {idx > 0 && (
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: 6,
+                    opacity: p.opacity,
+                  }}
+                >
                   <span
                     style={{
                       padding: '4px 10px',
@@ -469,11 +491,11 @@ export const StateMachineScene: React.FC<{
 
               <div
                 style={{
-                  opacity: pop,
-                  transform: `scale(${pop})`,
+                  opacity: p.opacity,
+                  transform: `scale(${p.reveal * p.focusScale})`,
                   flex: 1,
-                  background: theme.bgCard,
-                  border: `2px solid ${c}`,
+                  background: p.isActive ? theme.bgCardElevated : theme.bgCard,
+                  border: `2px solid ${p.isActive ? theme.accentBright : c}`,
                   borderRadius: 20,
                   padding: '24px 20px',
                   display: 'flex',
@@ -481,7 +503,11 @@ export const StateMachineScene: React.FC<{
                   alignItems: 'center',
                   textAlign: 'center',
                   gap: 10,
-                  boxShadow: st.kind === 'active' ? `0 0 32px ${theme.accentSoft}` : theme.shadowCard,
+                  boxShadow: p.isActive
+                    ? `${theme.shadowCard}, 0 0 36px ${theme.accentSoft}`
+                    : st.kind === 'active'
+                      ? `0 0 24px ${theme.accentSoft}`
+                      : theme.shadowCard,
                 }}
               >
                 <span

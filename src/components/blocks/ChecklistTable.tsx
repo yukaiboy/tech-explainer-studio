@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate, spring } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 import { IconResolver } from '../IconResolver';
 
 export interface ChecklistRow {
@@ -22,14 +23,15 @@ export const ChecklistTable: React.FC<ChecklistTableProps> = ({
   rows,
   theme,
 }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
-  const tableIn = spring({
-    frame,
-    fps,
-    config: { damping: 16, stiffness: 135 },
-  });
+  const tableIn = isPreview
+    ? 1
+    : spring({
+        frame,
+        fps,
+        config: { damping: 16, stiffness: 135 },
+      });
 
   return (
     <div
@@ -93,11 +95,20 @@ export const ChecklistTable: React.FC<ChecklistTableProps> = ({
 
         {/* 逐列彈出內容 */}
         {rows.map((row, idx) => {
-          const rowIn = spring({
-            frame: Math.max(0, frame - (12 + idx * 12)),
-            fps,
-            config: { damping: 15, stiffness: 150 },
+          const pacing = getItemPacing(idx, rows.length, {
+            startRatio: 0.1,
+            endRatio: 0.76,
+            activeScale: 1.015,
+            pastOpacity: 0.9,
           });
+          // 右欄優勢在左欄登場後略晚一點點浮現，凸顯對比節奏
+          const rightReveal = isPreview
+            ? 1
+            : spring({
+                frame: Math.max(0, frame - (pacing.enterFrame + 8)),
+                fps,
+                config: { damping: 15, stiffness: 155 },
+              });
 
           return (
             <div
@@ -109,8 +120,10 @@ export const ChecklistTable: React.FC<ChecklistTableProps> = ({
                 borderBottom:
                   idx < rows.length - 1 ? `1px solid ${theme.borderSubtle}` : 'none',
                 alignItems: 'center',
-                opacity: rowIn,
-                transform: `translateY(${interpolate(rowIn, [0, 1], [20, 0])}px)`,
+                backgroundColor: pacing.isActive ? theme.accentSoft : 'transparent',
+                boxShadow: pacing.isActive ? `inset 4px 0 0 ${theme.accentBright}` : 'none',
+                opacity: pacing.opacity,
+                transform: `translateY(${interpolate(pacing.reveal, [0, 1], [20, 0])}px) scale(${pacing.focusScale})`,
               }}
             >
               <div style={{ fontSize: 32, fontWeight: 800, color: theme.textPrimary }}>
@@ -151,6 +164,8 @@ export const ChecklistTable: React.FC<ChecklistTableProps> = ({
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: 14,
+                  opacity: rightReveal,
+                  transform: `translateX(${interpolate(rightReveal, [0, 1], [14, 0])}px)`,
                 }}
               >
                 <div

@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate, spring } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 import { IconName, IconResolver } from '../IconResolver';
 
 // ============================================================================
@@ -19,11 +20,12 @@ export const CicdPipelineScene: React.FC<{
   stages: CicdStageItem[];
   theme: ThemeTokens;
 }> = ({ heading, triggerLabel = '', stages = [], theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
   const safeStages = stages.slice(0, 5);
-  const headIn = spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
+  const headIn = isPreview
+    ? 1
+    : spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
   const pulse = 0.65 + 0.35 * Math.sin(frame * 0.16);
   const hasTrigger = Boolean(triggerLabel && triggerLabel.trim());
 
@@ -62,10 +64,11 @@ export const CicdPipelineScene: React.FC<{
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 16, maxWidth: 1460 }}>
         {safeStages.map((stage, idx) => {
-          const sIn = spring({
-            frame: Math.max(0, frame - (8 + idx * 8)),
-            fps,
-            config: { damping: 14, stiffness: 150 },
+          const p = getItemPacing(idx, safeStages.length, {
+            startRatio: 0.06,
+            endRatio: 0.76,
+            damping: 14,
+            stiffness: 150,
           });
           const color =
             stage.status === 'pass'
@@ -88,16 +91,17 @@ export const CicdPipelineScene: React.FC<{
                   padding: '24px 22px',
                   borderRadius: 20,
                   background: theme.bgCardElevated,
-                  border: `2px solid ${color}`,
-                  boxShadow:
-                    stage.status === 'running'
+                  border: `2px solid ${p.isActive ? theme.accentBright : color}`,
+                  boxShadow: p.isActive
+                    ? `${theme.shadowCard}, 0 0 34px ${theme.accentSoft}`
+                    : stage.status === 'running'
                       ? `${theme.shadowCard}, 0 0 ${Math.round(30 * pulse)}px ${theme.accentSoft}`
                       : theme.shadowCard,
                   display: 'flex',
                   flexDirection: 'column',
                   gap: 14,
-                  opacity: sIn,
-                  transform: `translateY(${interpolate(sIn, [0, 1], [24, 0])}px)`,
+                  opacity: p.opacity,
+                  transform: `translateY(${interpolate(p.reveal, [0, 1], [24, 0])}px) scale(${p.focusScale})`,
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -146,7 +150,7 @@ export const CicdPipelineScene: React.FC<{
                     fontSize: 28,
                     fontWeight: 900,
                     color: theme.accentBright,
-                    opacity: sIn,
+                    opacity: p.opacity,
                   }}
                 >
                   →
@@ -176,11 +180,13 @@ export const BranchMergeFlowScene: React.FC<{
   nodes: BranchNodeItem[];
   theme: ThemeTokens;
 }> = ({ heading, mainBranchLabel = 'main', nodes = [], theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, rangeProgress, getItemPacing } = useBeatPacing();
 
   const safeNodes = nodes.slice(0, 6);
-  const headIn = spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
+  const headIn = isPreview
+    ? 1
+    : spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
+  const lineProg = rangeProgress(0.03, 0.82);
   const laneY = { main: 190, feature: 90, hotfix: 290 };
   const laneColor = {
     main: theme.accentBright,
@@ -227,7 +233,7 @@ export const BranchMergeFlowScene: React.FC<{
           <line
             x1="70"
             y1={laneY.main}
-            x2={interpolate(headIn, [0, 1], [70, 1210])}
+            x2={interpolate(lineProg, [0, 1], [70, 1210])}
             y2={laneY.main}
             stroke={theme.accentBright}
             strokeWidth="6"
@@ -238,14 +244,15 @@ export const BranchMergeFlowScene: React.FC<{
             const x = 120 + idx * (1040 / Math.max(1, safeNodes.length - 1));
             const y = laneY[node.lane] ?? laneY.main;
             const color = laneColor[node.lane] ?? theme.accentBright;
-            const nIn = spring({
-              frame: Math.max(0, frame - (10 + idx * 8)),
-              fps,
-              config: { damping: 14, stiffness: 155 },
+            const p = getItemPacing(idx, safeNodes.length, {
+              startRatio: 0.06,
+              endRatio: 0.78,
+              damping: 14,
+              stiffness: 155,
             });
 
             return (
-              <g key={idx} opacity={nIn}>
+              <g key={idx} opacity={p.opacity}>
                 {node.lane !== 'main' && (
                   <>
                     <path
@@ -266,7 +273,25 @@ export const BranchMergeFlowScene: React.FC<{
                   </>
                 )}
 
-                <circle cx={x} cy={y} r="18" fill={theme.bgBase} stroke={color} strokeWidth="6" />
+                {p.isActive && (
+                  <circle
+                    cx={x}
+                    cy={y}
+                    r="30"
+                    fill="none"
+                    stroke={theme.accentBright}
+                    strokeWidth="2.5"
+                    opacity={0.5}
+                  />
+                )}
+                <circle
+                  cx={x}
+                  cy={y}
+                  r={p.isActive ? '22' : '18'}
+                  fill={theme.bgBase}
+                  stroke={p.isActive ? theme.accentBright : color}
+                  strokeWidth="6"
+                />
                 <text
                   x={x}
                   y={y - 30}
@@ -313,11 +338,12 @@ export const RetryBackoffLoopScene: React.FC<{
   attempts: RetryAttemptItem[];
   theme: ThemeTokens;
 }> = ({ heading, policyBadge = 'EXPONENTIAL BACKOFF + JITTER', attempts = [], theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
   const safeAttempts = attempts.slice(0, 5);
-  const headIn = spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
+  const headIn = isPreview
+    ? 1
+    : spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
 
   return (
     <div
@@ -367,10 +393,11 @@ export const RetryBackoffLoopScene: React.FC<{
         }}
       >
         {safeAttempts.map((item, idx) => {
-          const aIn = spring({
-            frame: Math.max(0, frame - (8 + idx * 9)),
-            fps,
-            config: { damping: 14, stiffness: 150 },
+          const p = getItemPacing(idx, safeAttempts.length, {
+            startRatio: 0.06,
+            endRatio: 0.76,
+            damping: 14,
+            stiffness: 150,
           });
           const barHeight = Math.min(240, 56 + Math.pow(2, idx) * 18);
           const color = item.result === 'success' ? theme.success : theme.danger;
@@ -384,7 +411,8 @@ export const RetryBackoffLoopScene: React.FC<{
                 flexDirection: 'column',
                 alignItems: 'center',
                 gap: 12,
-                opacity: aIn,
+                opacity: p.opacity,
+                transform: `scale(${p.focusScale})`,
               }}
             >
               <div
@@ -392,6 +420,7 @@ export const RetryBackoffLoopScene: React.FC<{
                   padding: '6px 14px',
                   borderRadius: 999,
                   background: `${color}22`,
+                  border: p.isActive ? `1.5px solid ${theme.accentBright}` : '1.5px solid transparent',
                   color,
                   fontFamily: theme.fontMono,
                   fontSize: 17,
@@ -404,9 +433,11 @@ export const RetryBackoffLoopScene: React.FC<{
               <div
                 style={{
                   width: '100%',
-                  height: barHeight * aIn,
+                  height: barHeight * p.reveal,
                   borderRadius: '16px 16px 8px 8px',
                   background: `linear-gradient(180deg, ${color}, ${color}66)`,
+                  border: p.isActive ? `2px solid ${theme.accentBright}` : '2px solid transparent',
+                  boxShadow: p.isActive ? `0 0 28px ${theme.accentSoft}` : 'none',
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
@@ -457,11 +488,16 @@ export const EventBusStreamScene: React.FC<{
   eventPayload = 'order.created',
   theme,
 }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, rangeProgress, getItemPacing } = useBeatPacing();
 
-  const inAnim = spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
-  const packetProgress = (frame % 48) / 48;
+  const inAnim = isPreview
+    ? 1
+    : spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
+  const safePubs = publishers.slice(0, 4);
+  const safeSubs = subscribers.slice(0, 4);
+  const busP = getItemPacing(1, 3, { startRatio: 0.05, endRatio: 0.72, damping: 15, stiffness: 145 });
+  const streamProg = rangeProgress(0.26, 0.86);
+  const packetProgress = isPreview ? 0.52 : (streamProg * 2.2) % 1;
 
   return (
     <div
@@ -494,26 +530,39 @@ export const EventBusStreamScene: React.FC<{
           <div style={{ fontSize: 18, fontWeight: 800, color: theme.textMuted, fontFamily: theme.fontMono }}>
             PUBLISHERS
           </div>
-          {publishers.slice(0, 4).map((pub, idx) => (
-            <div
-              key={idx}
-              style={{
-                padding: '18px 22px',
-                borderRadius: 16,
-                background: theme.bgCardElevated,
-                border: `1.5px solid ${theme.borderSubtle}`,
-                fontSize: 22,
-                fontWeight: 800,
-                color: theme.textPrimary,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 12,
-              }}
-            >
-              <IconResolver name="zap" size={22} color={theme.accentBright} />
-              <span>{pub}</span>
-            </div>
-          ))}
+          {safePubs.map((pub, idx) => {
+            const p = getItemPacing(idx, safePubs.length, {
+              startRatio: 0.05,
+              endRatio: 0.34,
+              damping: 15,
+              stiffness: 145,
+            });
+            return (
+              <div
+                key={idx}
+                style={{
+                  padding: '18px 22px',
+                  borderRadius: 16,
+                  background: theme.bgCardElevated,
+                  border: `${p.isActive ? '2px' : '1.5px'} solid ${
+                    p.isActive ? theme.accentBright : theme.borderSubtle
+                  }`,
+                  boxShadow: p.isActive ? `${theme.shadowCard}, 0 0 24px ${theme.accentSoft}` : 'none',
+                  fontSize: 22,
+                  fontWeight: 800,
+                  color: theme.textPrimary,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 12,
+                  opacity: p.opacity,
+                  transform: `translateX(${interpolate(p.reveal, [0, 1], [-22, 0])}px) scale(${p.focusScale})`,
+                }}
+              >
+                <IconResolver name="zap" size={22} color={theme.accentBright} />
+                <span>{pub}</span>
+              </div>
+            );
+          })}
         </div>
 
         {/* 中央事件匯流排與流動封包 */}
@@ -522,12 +571,16 @@ export const EventBusStreamScene: React.FC<{
             padding: '34px 28px',
             borderRadius: 24,
             background: theme.bgCardElevated,
-            border: `2.5px solid ${theme.accentBright}`,
-            boxShadow: `${theme.shadowCard}, 0 0 36px ${theme.accentSoft}`,
+            border: `2.5px solid ${busP.isActive ? theme.accentBright : theme.accentBorder}`,
+            boxShadow: busP.isActive
+              ? `${theme.shadowCard}, 0 0 42px ${theme.accentSoft}`
+              : `${theme.shadowCard}, 0 0 24px ${theme.accentSoft}`,
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             gap: 20,
+            opacity: busP.opacity,
+            transform: `scale(${interpolate(busP.reveal, [0, 1], [0.9, 1]) * busP.focusScale})`,
           }}
         >
           <span
@@ -586,26 +639,39 @@ export const EventBusStreamScene: React.FC<{
           <div style={{ fontSize: 18, fontWeight: 800, color: theme.textMuted, fontFamily: theme.fontMono }}>
             SUBSCRIBERS
           </div>
-          {subscribers.slice(0, 4).map((sub, idx) => (
-            <div
-              key={idx}
-              style={{
-                padding: '18px 22px',
-                borderRadius: 16,
-                background: theme.bgCardElevated,
-                border: `1.5px solid ${theme.success}`,
-                fontSize: 22,
-                fontWeight: 800,
-                color: theme.textPrimary,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 12,
-              }}
-            >
-              <IconResolver name="layers" size={22} color={theme.success} />
-              <span>{sub}</span>
-            </div>
-          ))}
+          {safeSubs.map((sub, idx) => {
+            const p = getItemPacing(idx, safeSubs.length, {
+              startRatio: 0.5,
+              endRatio: 0.78,
+              damping: 15,
+              stiffness: 145,
+            });
+            return (
+              <div
+                key={idx}
+                style={{
+                  padding: '18px 22px',
+                  borderRadius: 16,
+                  background: theme.bgCardElevated,
+                  border: `${p.isActive ? '2px' : '1.5px'} solid ${
+                    p.isActive ? theme.accentBright : theme.success
+                  }`,
+                  boxShadow: p.isActive ? `${theme.shadowCard}, 0 0 24px ${theme.accentSoft}` : 'none',
+                  fontSize: 22,
+                  fontWeight: 800,
+                  color: theme.textPrimary,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 12,
+                  opacity: p.opacity,
+                  transform: `translateX(${interpolate(p.reveal, [0, 1], [22, 0])}px) scale(${p.focusScale})`,
+                }}
+              >
+                <IconResolver name="layers" size={22} color={theme.success} />
+                <span>{sub}</span>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>

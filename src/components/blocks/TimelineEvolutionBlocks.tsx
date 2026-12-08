@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 import { IconName, IconResolver } from '../IconResolver';
 
 export interface MilestoneNodeItem {
@@ -15,9 +16,8 @@ export const MilestoneTimelineScene: React.FC<{
   milestones: MilestoneNodeItem[];
   theme: ThemeTokens;
 }> = ({ heading, milestones, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const lineProg = spring({ frame: Math.max(0, frame - 4), fps, config: { damping: 20, stiffness: 90 } });
+  const { rangeProgress, getItemPacing } = useBeatPacing();
+  const lineProg = rangeProgress(0.04, 0.82);
   const items = milestones.slice(0, 5);
 
   return (
@@ -71,10 +71,11 @@ export const MilestoneTimelineScene: React.FC<{
           }}
         >
           {items.map((ms, idx) => {
-            const nodeIn = spring({
-              frame: Math.max(0, frame - 6 - idx * 7),
-              fps,
-              config: { damping: 14, stiffness: 135 },
+            const p = getItemPacing(idx, items.length, {
+              startRatio: 0.06,
+              endRatio: 0.76,
+              damping: 14,
+              stiffness: 135,
             });
             const isTop = idx % 2 === 0;
 
@@ -98,12 +99,16 @@ export const MilestoneTimelineScene: React.FC<{
                     bottom: isTop ? undefined : 12,
                     width: '94%',
                     background: theme.bgCardElevated,
-                    border: `1.5px solid ${theme.accentBorder}`,
+                    border: `${p.isActive ? '2px' : '1.5px'} solid ${
+                      p.isActive ? theme.accentBright : theme.accentBorder
+                    }`,
                     borderRadius: 18,
                     padding: '16px 18px',
-                    opacity: nodeIn,
-                    transform: `translateY(${interpolate(nodeIn, [0, 1], [isTop ? -22 : 22, 0])}px)`,
-                    boxShadow: theme.shadowCard,
+                    opacity: p.opacity,
+                    transform: `translateY(${interpolate(p.reveal, [0, 1], [isTop ? -22 : 22, 0])}px) scale(${p.focusScale})`,
+                    boxShadow: p.isActive
+                      ? `${theme.shadowCard}, 0 0 28px ${theme.accentSoft}`
+                      : theme.shadowCard,
                   }}
                 >
                   <div
@@ -132,13 +137,14 @@ export const MilestoneTimelineScene: React.FC<{
                     height: 54,
                     borderRadius: '50%',
                     background: theme.bgBase,
-                    border: `3px solid ${theme.accentBright}`,
+                    border: `3px solid ${p.isActive ? theme.accentBright : theme.accentBorder}`,
                     color: theme.accentBright,
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    transform: `scale(${nodeIn})`,
-                    boxShadow: `0 0 24px ${theme.accentSoft}`,
+                    opacity: p.opacity,
+                    transform: `scale(${p.reveal * p.focusScale})`,
+                    boxShadow: p.isActive ? `0 0 32px ${theme.accent}` : `0 0 20px ${theme.accentSoft}`,
                   }}
                 >
                   <IconResolver name={ms.icon} size={24} />
@@ -169,11 +175,10 @@ export const BeforeAfterScene: React.FC<{
   impactBadge = '全面升級',
   theme,
 }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const leftIn = spring({ frame: Math.max(0, frame - 4), fps, config: { damping: 15, stiffness: 130 } });
-  const arrowIn = spring({ frame: Math.max(0, frame - 14), fps, config: { damping: 13, stiffness: 150 } });
-  const rightIn = spring({ frame: Math.max(0, frame - 20), fps, config: { damping: 15, stiffness: 130 } });
+  const { getItemPacing } = useBeatPacing();
+  const leftP = getItemPacing(0, 3, { startRatio: 0.05, endRatio: 0.62, damping: 15, stiffness: 130 });
+  const arrowP = getItemPacing(1, 3, { startRatio: 0.05, endRatio: 0.62, damping: 13, stiffness: 150 });
+  const rightP = getItemPacing(2, 3, { startRatio: 0.05, endRatio: 0.62, damping: 15, stiffness: 130 });
 
   return (
     <div
@@ -199,14 +204,17 @@ export const BeforeAfterScene: React.FC<{
             width: 560,
             minHeight: 370,
             background: theme.bgCard,
-            border: `2px solid rgba(255, 92, 119, 0.38)`,
+            border: `2px solid ${leftP.isActive ? theme.danger : 'rgba(255, 92, 119, 0.38)'}`,
             borderRadius: 24,
             padding: '32px 34px',
             display: 'flex',
             flexDirection: 'column',
             gap: 18,
-            opacity: leftIn,
-            transform: `translateX(${interpolate(leftIn, [0, 1], [-30, 0])}px)`,
+            opacity: leftP.opacity,
+            transform: `translateX(${interpolate(leftP.reveal, [0, 1], [-30, 0])}px) scale(${leftP.focusScale})`,
+            boxShadow: leftP.isActive
+              ? `${theme.shadowCard}, 0 0 30px ${theme.dangerSoft}`
+              : theme.shadowCard,
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
@@ -243,8 +251,8 @@ export const BeforeAfterScene: React.FC<{
             flexDirection: 'column',
             alignItems: 'center',
             gap: 12,
-            opacity: arrowIn,
-            transform: `scale(${arrowIn})`,
+            opacity: arrowP.opacity,
+            transform: `scale(${arrowP.reveal * arrowP.focusScale})`,
           }}
         >
           <div
@@ -288,15 +296,21 @@ export const BeforeAfterScene: React.FC<{
             width: 560,
             minHeight: 370,
             background: theme.bgCardElevated,
-            border: `2px solid ${theme.accent}`,
+            border: `2px solid ${rightP.isActive ? theme.accentBright : theme.accent}`,
             borderRadius: 24,
             padding: '32px 34px',
             display: 'flex',
             flexDirection: 'column',
             gap: 18,
-            opacity: rightIn,
-            transform: `translateX(${interpolate(rightIn, [0, 1], [30, 0])}px)`,
-            boxShadow: (theme.isLight ? theme.shadowCard : `0 22px 58px rgba(0,0,0,0.5), 0 0 36px ${theme.accentSoft}`),
+            opacity: rightP.opacity,
+            transform: `translateX(${interpolate(rightP.reveal, [0, 1], [30, 0])}px) scale(${rightP.focusScale})`,
+            boxShadow: rightP.isActive
+              ? (theme.isLight
+                  ? `${theme.shadowCard}, 0 0 30px ${theme.accentSoft}`
+                  : `0 22px 58px rgba(0,0,0,0.5), 0 0 42px ${theme.accentSoft}`)
+              : (theme.isLight
+                  ? theme.shadowCard
+                  : `0 22px 58px rgba(0,0,0,0.5), 0 0 28px ${theme.accentSoft}`),
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>

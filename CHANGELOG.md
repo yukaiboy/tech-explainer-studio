@@ -2,6 +2,17 @@
 
 本檔案記錄各版本的重要變更。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號遵循[語意化版本](https://semver.org/lang/zh-TW/)。
 
+## [1.2.0] - 2026-12-08
+
+### 新增與核心節奏升級
+
+- **語音節奏引擎 `BeatPacingContext` 與「一邊講說一邊動」全積木升級**（[BeatPacingContext.tsx](src/components/BeatPacingContext.tsx)、[EpisodePlayer.tsx](src/components/EpisodePlayer.tsx)）：
+  - 建立共用節奏引擎 `BeatPacingProvider` 與 `useBeatPacing()` Hook（提供 `getItemPacing`、`getItemDelay`、`rangeProgress`、`progress`、`isPreview`），無需改動既有 102 種積木的外部 Props 簽名與劇本 JSON，即可直接驅動所有舊片與新片。
+  - **自動語音與字幕句段對齊**：優先對齊 `timeline.json` 內建的逐句 `subtitles` 起始影格；若項目數與句數差距較大，則自動在有效語音區間（`5%`～`76%` `audioDurationFrames`）均勻展開，並保留最後約 12%～20% 時間完整展示全貌。
+  - **柔和焦點接力**：當前旁白講解的項目自動亮起主題邊框與柔和光暈並微幅放大（`~1.03x`），已講過的項目退回正常邊框並維持清晰可讀（不透明度 `~0.9`）；在工作台積木挑選器縮圖（`SingleBlockPreview`）自動啟用 `isPreview: true` 維持全展開狀態。
+- **全量改造 34 個積木元件檔（全部 102 種積木）**：
+  - 全面涵蓋流程／時間軸／破題、對比／決策／重點、數據／圖表／動態排印、系統／程式碼／架構、結構／根因／互動介面與圖影解說全數 34 個元件檔，徹底解決積木只在前 1～2 秒跑完動畫後靜止的問題，實現從頭到尾跟著旁白推進的動態敘事體驗。
+
 ## [1.1.4] - 2026-12-08
 
 ### 新增

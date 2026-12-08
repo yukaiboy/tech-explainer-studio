@@ -109,7 +109,7 @@ from workbench.server.models import (
 from workbench.server.routes.renders import api_render_episode, router as renders_router
 from workbench.server.routes.sources import api_clear_sources, router as sources_router
 
-app = FastAPI(title="Tech Explainer Studio Workbench", version="1.1.4")
+app = FastAPI(title="Tech Explainer Studio Workbench", version="1.2.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],

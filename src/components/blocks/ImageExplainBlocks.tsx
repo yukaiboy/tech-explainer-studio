@@ -10,6 +10,7 @@ import {
   ImageStepTransition,
 } from '../../types/episode';
 import { IconName, IconResolver } from '../IconResolver';
+import { useBeatPacing } from '../BeatPacingContext';
 
 /** 縮圖預覽或尚未指定圖片時的示範架構圖（內嵌 SVG Data URI，免依賴外部檔案） */
 const DEMO_PLACEHOLDER_SVG =
@@ -76,28 +77,30 @@ export const ImageSpotlightScene: React.FC<{
   focuses: ImageSpotlightFocus[];
   durationInFrames: number;
   theme: ThemeTokens;
-}> = ({ heading, imagePath, caption, zoomScale = 1.45, frameStyle = 'plain', focuses, durationInFrames, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+}> = ({ heading, imagePath, caption, zoomScale = 1.45, frameStyle = 'plain', focuses, durationInFrames: _durationInFrames, theme }) => {
+  const { frame, fps, isPreview, getItemDelay, getItemPacing } = useBeatPacing();
 
   const safeFocuses = (focuses || []).map(clampFocus);
   const hasFocuses = safeFocuses.length > 0;
   const maxZoom = Math.max(1.0, Math.min(2.4, Number(zoomScale) || 1.45));
 
-  // 前 14 格先顯示全景，之後均分剩餘時間輪播各焦點區域
-  const introFrames = Math.min(14, Math.floor(durationInFrames * 0.2));
+  // 依據語音節奏與字幕句段分配各焦點區域的輪播進場時機；縮圖預覽時全展開顯示全景
   const focusCount = safeFocuses.length;
-  const perFocusFrames =
-    focusCount > 0 ? Math.max(18, (durationInFrames - introFrames) / focusCount) : durationInFrames;
+  const focusEnterFrames = safeFocuses.map((_, i) =>
+    getItemDelay(i, focusCount, { startRatio: 0.1, endRatio: 0.76 })
+  );
 
   let activeIdx = -1;
   let localFocusFrame = 0;
-  if (hasFocuses && frame >= introFrames) {
-    activeIdx = Math.min(
-      focusCount - 1,
-      Math.floor((frame - introFrames) / perFocusFrames)
-    );
-    localFocusFrame = frame - introFrames - activeIdx * perFocusFrames;
+  if (!isPreview && hasFocuses) {
+    for (let i = 0; i < focusCount; i++) {
+      if (frame >= focusEnterFrames[i]) {
+        activeIdx = i;
+      }
+    }
+    if (activeIdx >= 0) {
+      localFocusFrame = Math.max(0, frame - focusEnterFrames[activeIdx]);
+    }
   }
 
   // 計算當前平滑運鏡目標（從上一個狀態 spring 到目前焦點）
@@ -140,7 +143,7 @@ export const ImageSpotlightScene: React.FC<{
   const shiftX = Math.max(-maxShiftPct, Math.min(maxShiftPct, rawShiftX));
   const shiftY = Math.max(-maxShiftPct, Math.min(maxShiftPct, rawShiftY));
 
-  const enterIn = spring({ frame, fps, config: { damping: 16, stiffness: 130 } });
+  const enterIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 130 } });
   const maskOpacity = activeFocus ? interpolate(camProgress, [0, 0.5, 1], [0, 0.52, 0.62]) : 0;
 
   // 決定說明標籤卡放在焦點框上方或下方
@@ -177,6 +180,7 @@ export const ImageSpotlightScene: React.FC<{
           {focusCount > 0 && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               {safeFocuses.map((f, idx) => {
+                const pacing = getItemPacing(idx, focusCount, { startRatio: 0.1, endRatio: 0.76 });
                 const isActive = idx === activeIdx;
                 return (
                   <div
@@ -187,8 +191,11 @@ export const ImageSpotlightScene: React.FC<{
                       fontSize: 15,
                       fontWeight: 800,
                       background: isActive ? theme.accentSoft : theme.bgCard,
-                      border: `1.5px solid ${isActive ? theme.accentBright : theme.borderSubtle}`,
+                      border: `${isActive ? 2 : 1.5}px solid ${isActive ? theme.accentBright : theme.borderSubtle}`,
                       color: isActive ? theme.accentBright : theme.textMuted,
+                      opacity: isPreview ? 1 : Math.max(0.45, pacing.opacity),
+                      transform: `scale(${(isActive ? pacing.focusScale : 1).toFixed(4)})`,
+                      boxShadow: isActive ? `0 0 18px ${theme.accentSoft}` : undefined,
                     }}
                   >
                     {idx + 1}. {f.label}
@@ -422,11 +429,11 @@ export const ImageSplitScene: React.FC<{
   }>;
   theme: ThemeTokens;
 }> = ({ heading, imagePath, imageCaption, badge, layout = 'left', frameStyle = 'plain', points, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
-  const imgIn = spring({ frame, fps, config: { damping: 16, stiffness: 130 } });
-  const headIn = spring({ frame: Math.max(0, frame - 6), fps, config: { damping: 16, stiffness: 130 } });
+  const imgIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 130 } });
+  const headIn = isPreview ? 1 : spring({ frame: Math.max(0, frame - 6), fps, config: { damping: 16, stiffness: 130 } });
+  const safePoints = points || [];
 
   const imageColumn = (
     <div
@@ -544,13 +551,9 @@ export const ImageSplitScene: React.FC<{
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        {(points || []).map((pt, idx) => {
-          const itemIn = spring({
-            frame: Math.max(0, frame - 12 - idx * 10),
-            fps,
-            config: { damping: 16, stiffness: 135 },
-          });
-          const hl = Boolean(pt.highlight);
+        {safePoints.map((pt, idx) => {
+          const pacing = getItemPacing(idx, safePoints.length);
+          const hl = Boolean(pt.highlight) || pacing.isActive;
           return (
             <div
               key={`${pt.title}-${idx}`}
@@ -558,12 +561,13 @@ export const ImageSplitScene: React.FC<{
                 padding: '16px 20px',
                 borderRadius: 16,
                 background: hl ? theme.accentSoft : theme.bgCard,
-                border: `1.5px solid ${hl ? theme.accentBorder : theme.borderSubtle}`,
+                border: `${pacing.isActive ? 2.5 : 1.5}px solid ${pacing.isActive ? theme.accentBright : hl ? theme.accentBorder : theme.borderSubtle}`,
+                boxShadow: pacing.isActive ? `0 0 28px ${theme.accentSoft}, ${theme.shadowCard}` : undefined,
                 display: 'flex',
                 alignItems: 'flex-start',
                 gap: 14,
-                opacity: itemIn,
-                transform: `translateX(${interpolate(itemIn, [0, 1], [layout === 'left' ? 24 : -24, 0])}px)`,
+                opacity: pacing.opacity,
+                transform: `translateX(${interpolate(pacing.reveal, [0, 1], [layout === 'left' ? 24 : -24, 0])}px) scale(${pacing.focusScale.toFixed(4)})`,
               }}
             >
               <div
@@ -571,7 +575,7 @@ export const ImageSplitScene: React.FC<{
                   width: 38,
                   height: 38,
                   borderRadius: 11,
-                  background: hl ? theme.accentSoft : theme.bgCardElevated,
+                  background: pacing.isActive ? theme.accent : hl ? theme.accentSoft : theme.bgCardElevated,
                   border: `1px solid ${hl ? theme.accentBorder : theme.borderSubtle}`,
                   display: 'flex',
                   alignItems: 'center',
@@ -583,11 +587,11 @@ export const ImageSplitScene: React.FC<{
                 <IconResolver
                   name={pt.icon || 'check'}
                   size={20}
-                  color={hl ? theme.accentBright : theme.textSecondary}
+                  color={pacing.isActive ? theme.textOnAccent : hl ? theme.accentBright : theme.textSecondary}
                 />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <div style={{ fontSize: 21, fontWeight: 800, color: theme.textPrimary }}>
+                <div style={{ fontSize: 21, fontWeight: 800, color: pacing.isActive ? theme.accentBright : theme.textPrimary }}>
                   {pt.title}
                 </div>
                 {pt.desc && (
@@ -1092,19 +1096,16 @@ export const ImageCalloutPinsScene: React.FC<{
   pins: ImageCalloutPin[];
   durationInFrames: number;
   theme: ThemeTokens;
-}> = ({ heading, imagePath, caption, frameStyle = 'macos', pins = [], durationInFrames, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+}> = ({ heading, imagePath, caption, frameStyle = 'macos', pins = [], durationInFrames: _durationInFrames, theme }) => {
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
-  const safeDur = Math.max(36, durationInFrames || 120);
-  const enterIn = spring({ frame, fps, config: { damping: 18, stiffness: 150 } });
+  const enterIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 18, stiffness: 150 } });
   const safePins = (pins || []).slice(0, 6).map((p) => ({
     ...p,
     x: Math.max(4, Math.min(96, Number(p.x) || 50)),
     y: Math.max(4, Math.min(96, Number(p.y) || 50)),
   }));
 
-  const stagger = Math.max(8, Math.floor((safeDur * 0.45) / Math.max(1, safePins.length)));
   const src = resolveImageSrc(imagePath);
 
   return (
@@ -1153,12 +1154,11 @@ export const ImageCalloutPinsScene: React.FC<{
           <ImageFrameShell frameStyle={frameStyle} titleBarText={heading || 'Annotated View'} theme={theme}>
             <TightImageStage src={src}>
               {safePins.map((pin, idx) => {
-                const sp = spring({
-                  frame: Math.max(0, frame - 8 - idx * stagger),
-                  fps,
-                  config: { damping: 12, stiffness: 180 },
-                });
-                const pulse = 1 + Math.sin((frame / fps) * Math.PI * 2 + idx) * 0.08;
+                const pacing = getItemPacing(idx, safePins.length, { damping: 12, stiffness: 180 });
+                const pulse = isPreview
+                  ? 1
+                  : 1 + Math.sin((frame / fps) * Math.PI * 2 + idx) * (pacing.isActive ? 0.12 : 0.06);
+                const pinScale = pacing.reveal * pulse * (pacing.isActive ? 1.12 : 1);
                 return (
                   <div
                     key={idx}
@@ -1166,11 +1166,12 @@ export const ImageCalloutPinsScene: React.FC<{
                       position: 'absolute',
                       left: `${pin.x}%`,
                       top: `${pin.y}%`,
-                      transform: `translate(-50%, -50%) scale(${sp * pulse})`,
+                      opacity: pacing.opacity,
+                      transform: `translate(-50%, -50%) scale(${pinScale.toFixed(4)})`,
                       width: 42,
                       height: 42,
                       borderRadius: '50%',
-                      backgroundColor: theme.accent,
+                      backgroundColor: pacing.isActive ? theme.accentBright : theme.accent,
                       border: '3px solid #ffffff',
                       color: theme.textOnAccent,
                       fontSize: 20,
@@ -1178,8 +1179,10 @@ export const ImageCalloutPinsScene: React.FC<{
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
-                      boxShadow: `0 6px 20px ${theme.accentSoft}, 0 4px 12px rgba(0,0,0,0.45)`,
-                      zIndex: 5,
+                      boxShadow: pacing.isActive
+                        ? `0 0 28px ${theme.accentBright}, 0 4px 14px rgba(0,0,0,0.45)`
+                        : `0 6px 20px ${theme.accentSoft}, 0 4px 12px rgba(0,0,0,0.45)`,
+                      zIndex: pacing.isActive ? 8 : 5,
                     }}
                   >
                     {idx + 1}
@@ -1201,24 +1204,21 @@ export const ImageCalloutPinsScene: React.FC<{
           }}
         >
           {safePins.map((pin, idx) => {
-            const sp = spring({
-              frame: Math.max(0, frame - 8 - idx * stagger),
-              fps,
-              config: { damping: 16, stiffness: 150 },
-            });
+            const pacing = getItemPacing(idx, safePins.length);
             return (
               <div
                 key={idx}
                 style={{
                   padding: '14px 18px',
                   borderRadius: 16,
-                  background: theme.bgCard,
-                  border: `1.5px solid ${theme.borderSubtle}`,
+                  background: pacing.isActive ? theme.bgCardElevated : theme.bgCard,
+                  border: `${pacing.isActive ? 2.5 : 1.5}px solid ${pacing.isActive ? theme.accentBright : theme.borderSubtle}`,
+                  boxShadow: pacing.isActive ? `0 0 28px ${theme.accentSoft}, ${theme.shadowCard}` : undefined,
                   display: 'flex',
                   alignItems: 'flex-start',
                   gap: 14,
-                  opacity: sp,
-                  transform: `translateX(${interpolate(sp, [0, 1], [24, 0])}px)`,
+                  opacity: pacing.opacity,
+                  transform: `translateX(${interpolate(pacing.reveal, [0, 1], [24, 0])}px) scale(${pacing.focusScale.toFixed(4)})`,
                 }}
               >
                 <div
@@ -1226,7 +1226,7 @@ export const ImageCalloutPinsScene: React.FC<{
                     width: 32,
                     height: 32,
                     borderRadius: '50%',
-                    background: theme.accent,
+                    background: pacing.isActive ? theme.accentBright : theme.accent,
                     color: theme.textOnAccent,
                     fontSize: 16,
                     fontWeight: 900,
@@ -1240,7 +1240,7 @@ export const ImageCalloutPinsScene: React.FC<{
                   {idx + 1}
                 </div>
                 <div>
-                  <div style={{ fontSize: 20, fontWeight: 800, color: theme.textPrimary }}>
+                  <div style={{ fontSize: 20, fontWeight: 800, color: pacing.isActive ? theme.accentBright : theme.textPrimary }}>
                     {pin.label}
                   </div>
                   {pin.desc && (

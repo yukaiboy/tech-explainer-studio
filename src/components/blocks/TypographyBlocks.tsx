@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate, spring } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 import { IconName, IconResolver } from '../IconResolver';
 
 // ============================================================================
@@ -66,47 +67,37 @@ export const KineticTextScene: React.FC<{
   align = 'center',
   theme,
 }) => {
-  const frame = useCurrentFrame();
-  const { fps, durationInFrames } = useVideoConfig();
+  const { frame, fps, audioDurationFrames, isPreview, rangeProgress } = useBeatPacing();
 
-  const safeDur = Math.max(30, durationInFrames || 120);
-  const kickerIn = spring({ frame, fps, config: { damping: 18, stiffness: 150 } });
-  const subIn = spring({
-    frame: Math.max(0, frame - Math.round(safeDur * 0.28)),
-    fps,
-    config: { damping: 18, stiffness: 130 },
-  });
+  const safeDur = Math.max(30, audioDurationFrames);
+  const kickerIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 18, stiffness: 150 } });
+  const subIn = rangeProgress(0.45, 0.72);
 
   const lines = text.split('\n');
   const totalChars = Math.max(1, text.replace(/\n/g, '').length);
   const fontSize = totalChars <= 8 ? 108 : totalChars <= 18 ? 82 : totalChars <= 34 ? 64 : 50;
 
-  // 打字機模式進度（依該幕長度自適應）
-  const typeEndFrame = Math.min(safeDur * 0.55, Math.max(18, totalChars * 2.2));
-  const typedCount = Math.floor(
-    interpolate(frame, [4, Math.max(10, typeEndFrame)], [0, totalChars + 0.5], {
-      extrapolateLeft: 'clamp',
-      extrapolateRight: 'clamp',
-    })
-  );
-  const cursorVisible = Math.floor(frame / 10) % 2 === 0;
+  // 打字機模式進度（順著整幕語音節奏推進）
+  const typeProg = rangeProgress(0.05, 0.76);
+  const typedCount = isPreview ? totalChars : Math.floor(typeProg * (totalChars + 0.5));
+  const cursorVisible = !isPreview && Math.floor(frame / 10) % 2 === 0;
 
   // 故障模式決定論震盪
   const glitchIntensity =
-    effect === 'glitch'
-      ? interpolate(frame, [0, 10, Math.min(40, safeDur * 0.35)], [1, 0.85, 0.12], {
+    effect === 'glitch' && !isPreview
+      ? interpolate(rangeProgress(0, 0.35), [0, 0.25, 1], [1, 0.85, 0.12], {
           extrapolateLeft: 'clamp',
           extrapolateRight: 'clamp',
         })
       : 0;
   const burstPulse =
-    effect === 'glitch' && frame % 38 < 4 ? 0.85 : glitchIntensity;
+    effect === 'glitch' && !isPreview && frame % 38 < 4 ? 0.85 : glitchIntensity;
   const rgbShift = burstPulse * 9 * deterministicJitter(frame + 1);
   const skewX = burstPulse * 6 * deterministicJitter(frame + 7);
 
   // 呼吸脈動模式
   const pulseScale =
-    effect === 'pulse'
+    effect === 'pulse' && !isPreview
       ? 1 + Math.sin((frame / fps) * Math.PI * 1.6) * 0.032
       : 1;
 
@@ -210,8 +201,9 @@ export const KineticTextScene: React.FC<{
       );
     }
 
-    // bounce / reveal / pulse / wave：逐字單位動畫
-    const staggerStep = Math.max(1, Math.min(2.5, (safeDur * 0.38) / totalChars));
+    // bounce / reveal / pulse / wave：逐字單位順著語音節奏推進
+    const charStart = Math.round(safeDur * 0.04);
+    const charSpan = Math.max(12, safeDur * 0.62);
     return (
       <div
         key={lineIdx}
@@ -226,16 +218,18 @@ export const KineticTextScene: React.FC<{
           const units = splitAnimUnits(tok.text);
           return units.map((ch, cIdx) => {
             const idx = globalCharCursor++;
-            const delay = Math.round(idx * staggerStep);
+            const delay = Math.round(charStart + (idx / Math.max(1, totalChars - 1)) * charSpan);
             const localFrame = Math.max(0, frame - delay);
-            const sp = spring({
-              frame: localFrame,
-              fps,
-              config:
-                effect === 'bounce'
-                  ? { damping: 10, stiffness: 180, mass: 0.85 }
-                  : { damping: 18, stiffness: 150 },
-            });
+            const sp = isPreview
+              ? 1
+              : spring({
+                  frame: localFrame,
+                  fps,
+                  config:
+                    effect === 'bounce'
+                      ? { damping: 10, stiffness: 180, mass: 0.85 }
+                      : { damping: 18, stiffness: 150 },
+                });
 
             let transform = 'none';
             let opacity = sp;
@@ -248,7 +242,7 @@ export const KineticTextScene: React.FC<{
               const y = interpolate(sp, [0, 1], [54, 0]);
               transform = `translateY(${y}px)`;
             } else if (effect === 'wave') {
-              const waveY = Math.sin((frame / fps) * Math.PI * 2.4 - idx * 0.45) * 9;
+              const waveY = isPreview ? 0 : Math.sin((frame / fps) * Math.PI * 2.4 - idx * 0.45) * 9;
               const enterY = interpolate(sp, [0, 1], [28, 0]);
               transform = `translateY(${enterY + waveY}px)`;
             } else if (effect === 'pulse') {
@@ -352,22 +346,21 @@ export const BigWordImpactScene: React.FC<{
   badge?: string;
   theme: ThemeTokens;
 }> = ({ word = '', kicker, subline, watermark, badge, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps, durationInFrames } = useVideoConfig();
+  const { frame, fps, isPreview, rangeProgress, getItemPacing } = useBeatPacing();
 
-  const safeDur = Math.max(30, durationInFrames || 120);
-  const popIn = spring({
-    frame,
-    fps,
-    config: { damping: 11, stiffness: 165, mass: 0.9 },
-  });
-  const subIn = spring({
-    frame: Math.max(0, frame - Math.round(safeDur * 0.22)),
-    fps,
-    config: { damping: 18, stiffness: 140 },
-  });
+  const popIn = isPreview
+    ? 1
+    : spring({
+        frame,
+        fps,
+        config: { damping: 11, stiffness: 165, mass: 0.9 },
+      });
+  const underlineProg = rangeProgress(0.08, 0.56);
+  const subPacing = getItemPacing(0, badge ? 2 : 1, { startRatio: 0.28, endRatio: 0.62 });
+  const badgePacing = getItemPacing(1, 2, { startRatio: 0.28, endRatio: 0.62 });
+  const subIn = subPacing.reveal;
 
-  const breathScale = 1 + Math.sin((frame / fps) * Math.PI * 1.1) * 0.018;
+  const breathScale = isPreview ? 1 : 1 + Math.sin((frame / fps) * Math.PI * 1.1) * 0.018;
   const wordLen = Math.max(1, word.length);
   const wordFontSize = wordLen <= 3 ? 196 : wordLen <= 6 ? 148 : wordLen <= 10 ? 112 : 84;
   const bgWatermark = watermark || word;
@@ -456,7 +449,7 @@ export const BigWordImpactScene: React.FC<{
       <div
         style={{
           position: 'relative',
-          width: interpolate(popIn, [0, 1], [0, 260]),
+          width: interpolate(underlineProg, [0, 1], [0, 260]),
           height: 6,
           borderRadius: 999,
           backgroundColor: theme.accent,
@@ -474,7 +467,7 @@ export const BigWordImpactScene: React.FC<{
             textAlign: 'center',
             maxWidth: 1060,
             lineHeight: 1.5,
-            opacity: subIn,
+            opacity: subPacing.opacity,
             transform: `translateY(${interpolate(subIn, [0, 1], [16, 0])}px)`,
           }}
         >
@@ -490,11 +483,12 @@ export const BigWordImpactScene: React.FC<{
             padding: '10px 26px',
             borderRadius: 999,
             backgroundColor: theme.bgCard,
-            border: `1.5px solid ${theme.borderSubtle}`,
+            border: `1.5px solid ${badgePacing.isActive ? theme.accentBright : theme.borderSubtle}`,
             color: theme.textPrimary,
             fontSize: 22,
             fontWeight: 700,
-            opacity: subIn,
+            opacity: badgePacing.opacity,
+            transform: `scale(${badgePacing.focusScale})`,
           }}
         >
           {badge}
@@ -522,30 +516,18 @@ export const TypewriterHighlightScene: React.FC<{
   showCursor = true,
   theme,
 }) => {
-  const frame = useCurrentFrame();
-  const { fps, durationInFrames } = useVideoConfig();
+  const { frame, fps, isPreview, rangeProgress } = useBeatPacing();
 
-  const safeDur = Math.max(36, durationInFrames || 120);
-  const cardIn = spring({ frame, fps, config: { damping: 18, stiffness: 140 } });
+  const cardIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 18, stiffness: 140 } });
 
   const totalChars = Math.max(1, text.length);
-  const typingEnd = Math.min(safeDur * 0.56, Math.max(22, totalChars * 2.1));
-  const typedCount = Math.floor(
-    interpolate(frame, [6, Math.max(12, typingEnd)], [0, totalChars + 0.5], {
-      extrapolateLeft: 'clamp',
-      extrapolateRight: 'clamp',
-    })
-  );
+  const typeProg = rangeProgress(0.05, 0.68);
+  const typedCount = isPreview ? totalChars : Math.floor(typeProg * (totalChars + 0.5));
 
-  // 打字接近完成後，展開螢光筆劃線進度（0 -> 1）
-  const highlightSweep = interpolate(
-    frame,
-    [typingEnd * 0.72, Math.min(safeDur * 0.8, typingEnd + 18)],
-    [0, 1],
-    { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }
-  );
+  // 打字接近完成後，順著語音展開螢光筆劃線進度（0 -> 1）
+  const highlightSweep = rangeProgress(0.56, 0.82);
 
-  const cursorBlink = Math.floor(frame / 9) % 2 === 0;
+  const cursorBlink = !isPreview && Math.floor(frame / 9) % 2 === 0;
   const tokens = tokenizeWithHighlights(text, highlights);
   const fontSize = totalChars <= 22 ? 56 : totalChars <= 42 ? 46 : 38;
 
@@ -697,19 +679,20 @@ export const GlitchAlertTextScene: React.FC<{
   severity?: 'danger' | 'accent';
   theme: ThemeTokens;
 }> = ({ headline = '', tag = 'WARNING', subline, severity = 'danger', theme }) => {
-  const frame = useCurrentFrame();
-  const { fps, durationInFrames } = useVideoConfig();
+  const { frame, fps, isPreview, rangeProgress } = useBeatPacing();
 
-  const safeDur = Math.max(30, durationInFrames || 120);
   const mainColor = severity === 'accent' ? theme.accent : theme.danger;
 
-  const enterSp = spring({ frame, fps, config: { damping: 14, stiffness: 170 } });
-  // 前 30% 影格強烈故障，之後每隔一段時間短促閃爍
-  const baseDecay = interpolate(frame, [0, 8, Math.round(safeDur * 0.3)], [1, 0.8, 0.08], {
-    extrapolateLeft: 'clamp',
-    extrapolateRight: 'clamp',
-  });
-  const periodicBurst = frame % 34 < 3 ? 0.78 : baseDecay;
+  const enterSp = isPreview ? 1 : spring({ frame, fps, config: { damping: 14, stiffness: 170 } });
+  const subIn = rangeProgress(0.22, 0.48);
+  // 前 35% 語音強烈故障，之後每隔一段時間短促閃爍
+  const baseDecay = isPreview
+    ? 0
+    : interpolate(rangeProgress(0, 0.35), [0, 0.25, 1], [1, 0.8, 0.08], {
+        extrapolateLeft: 'clamp',
+        extrapolateRight: 'clamp',
+      });
+  const periodicBurst = !isPreview && frame % 34 < 3 ? 0.78 : baseDecay;
 
   const shiftX = periodicBurst * 12 * deterministicJitter(frame + 3);
   const shiftY = periodicBurst * 3 * deterministicJitter(frame + 11);
@@ -818,10 +801,8 @@ export const GlitchAlertTextScene: React.FC<{
             textAlign: 'center',
             maxWidth: 1080,
             lineHeight: 1.5,
-            opacity: interpolate(enterSp, [0.4, 1], [0, 1], {
-              extrapolateLeft: 'clamp',
-              extrapolateRight: 'clamp',
-            }),
+            opacity: subIn,
+            transform: `translateY(${interpolate(subIn, [0, 1], [14, 0])}px)`,
           }}
         >
           {subline}
@@ -846,13 +827,10 @@ export const FloatingWordCloudScene: React.FC<{
   chips: FloatingWordChip[];
   theme: ThemeTokens;
 }> = ({ heading, centerWord, chips = [], theme }) => {
-  const frame = useCurrentFrame();
-  const { fps, durationInFrames } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
-  const safeDur = Math.max(30, durationInFrames || 120);
-  const headIn = spring({ frame, fps, config: { damping: 18, stiffness: 150 } });
+  const headIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 18, stiffness: 150 } });
   const safeChips = chips.slice(0, 10);
-  const stagger = Math.max(2, Math.floor((safeDur * 0.35) / Math.max(1, safeChips.length)));
 
   return (
     <div
@@ -909,14 +887,17 @@ export const FloatingWordCloudScene: React.FC<{
         }}
       >
         {safeChips.map((chip, idx) => {
-          const sp = spring({
-            frame: Math.max(0, frame - idx * stagger),
-            fps,
-            config: { damping: 12, stiffness: 165, mass: 0.85 },
+          const pacing = getItemPacing(idx, safeChips.length, {
+            startRatio: 0.06,
+            endRatio: 0.76,
+            damping: 12,
+            stiffness: 165,
+            activeScale: 1.07,
           });
-          const floatY = Math.sin((frame / fps) * Math.PI * 1.4 + idx * 1.1) * 7;
-          const floatX = Math.cos((frame / fps) * Math.PI * 0.9 + idx * 0.7) * 4;
-          const isHl = Boolean(chip.highlight);
+          const sp = pacing.reveal;
+          const floatY = isPreview ? 0 : Math.sin((frame / fps) * Math.PI * 1.4 + idx * 1.1) * 7;
+          const floatX = isPreview ? 0 : Math.cos((frame / fps) * Math.PI * 0.9 + idx * 0.7) * 4;
+          const isHl = Boolean(chip.highlight) || pacing.isActive;
 
           return (
             <div
@@ -928,15 +909,15 @@ export const FloatingWordCloudScene: React.FC<{
                 padding: isHl ? '18px 34px' : '15px 28px',
                 borderRadius: 999,
                 backgroundColor: isHl ? theme.accentSoft : theme.bgCard,
-                border: `2px solid ${isHl ? theme.accent : theme.borderSubtle}`,
+                border: `2px solid ${pacing.isActive ? theme.accentBright : isHl ? theme.accent : theme.borderSubtle}`,
                 color: isHl ? theme.accent : theme.textPrimary,
                 fontSize: isHl ? 32 : 27,
                 fontWeight: isHl ? 900 : 700,
                 boxShadow: isHl
                   ? `0 12px 32px ${theme.accentSoft}`
                   : '0 10px 26px rgba(0,0,0,0.16)',
-                opacity: sp,
-                transform: `translate(${floatX}px, ${interpolate(sp, [0, 1], [28, 0]) + floatY}px) scale(${interpolate(sp, [0, 1], [0.75, 1])})`,
+                opacity: pacing.opacity,
+                transform: `translate(${floatX}px, ${interpolate(sp, [0, 1], [28, 0]) + floatY}px) scale(${interpolate(sp, [0, 1], [0.75, 1]) * pacing.focusScale})`,
               }}
             >
               {chip.icon && (

@@ -1,6 +1,7 @@
 import React from 'react';
-import { Img, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { Img, interpolate, spring } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 import { IconName, IconResolver } from '../IconResolver';
 import { resolveImageSrc } from './ImageExplainBlocks';
 
@@ -16,13 +17,12 @@ export const LowerThirdCardScene: React.FC<{
   imagePath?: string;
   theme: ThemeTokens;
 }> = ({ kicker = 'FEATURE SPOTLIGHT', title, subtitle, badge, icon = 'star', imagePath = '', theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { progress, getItemPacing } = useBeatPacing();
 
-  const barSp = spring({ frame, fps, config: { damping: 16, stiffness: 150 } });
-  const cardSp = spring({ frame: Math.max(0, frame - 6), fps, config: { damping: 15, stiffness: 130 } });
-  const badgeSp = spring({ frame: Math.max(0, frame - 14), fps, config: { damping: 12, stiffness: 180 } });
-  const bgScale = interpolate(frame, [0, 180], [1.02, 1.09], {
+  const barSp = getItemPacing(0, 3, { startRatio: 0.04, endRatio: 0.36, damping: 16, stiffness: 150 }).reveal;
+  const cardSp = getItemPacing(1, 3, { startRatio: 0.04, endRatio: 0.36, damping: 15, stiffness: 130 }).reveal;
+  const badgeSp = getItemPacing(2, 3, { startRatio: 0.04, endRatio: 0.36, damping: 12, stiffness: 180 }).reveal;
+  const bgScale = interpolate(progress, [0, 1], [1.02, 1.09], {
     extrapolateLeft: 'clamp',
     extrapolateRight: 'clamp',
   });
@@ -178,16 +178,18 @@ export const FlipCardRevealScene: React.FC<{
   durationInFrames,
   theme,
 }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemDelay } = useBeatPacing();
+  void durationInFrames;
 
-  const enterSp = spring({ frame, fps, config: { damping: 16, stiffness: 140 } });
-  const flipStart = Math.max(24, Math.round(durationInFrames * 0.42));
-  const flipSp = spring({
-    frame: Math.max(0, frame - flipStart),
-    fps,
-    config: { damping: 14, stiffness: 110 },
-  });
+  const enterSp = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 140 } });
+  const flipStart = getItemDelay(1, 2, { startRatio: 0.05, endRatio: 0.48 });
+  const flipSp = isPreview
+    ? 1
+    : spring({
+        frame: Math.max(0, frame - flipStart),
+        fps,
+        config: { damping: 14, stiffness: 110 },
+      });
   const angle = interpolate(flipSp, [0, 1], [0, 180]);
   const showBack = angle >= 90;
 
@@ -275,15 +277,17 @@ export const MarqueeRibbonScene: React.FC<{
   bottomItems?: string[];
   theme: ThemeTokens;
 }> = ({ heading, centerHighlight, topItems, bottomItems = [], theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const enterSp = spring({ frame, fps, config: { damping: 16, stiffness: 130 } });
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
+  const enterSp = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 130 } });
+  const topTrackPacing = getItemPacing(0, 3, { startRatio: 0.05, endRatio: 0.48 });
+  const centerPacing = getItemPacing(1, 3, { startRatio: 0.05, endRatio: 0.48, activeScale: 1.05 });
+  const bottomTrackPacing = getItemPacing(2, 3, { startRatio: 0.05, endRatio: 0.48 });
 
   const row1 = topItems.length > 0 ? topItems : ['TypeScript', 'Remotion', 'FastAPI', 'React'];
   const row2 = bottomItems.length > 0 ? bottomItems : row1.slice().reverse();
 
-  const shift1 = -((frame * 2.2) % 900);
-  const shift2 = ((frame * 1.9) % 900) - 450;
+  const shift1 = isPreview ? 0 : -((frame * 2.2) % 900);
+  const shift2 = isPreview ? -240 : ((frame * 1.9) % 900) - 450;
 
   const renderTrack = (items: string[], offsetPx: number, accentRow: boolean) => {
     const repeated = [...items, ...items, ...items, ...items];
@@ -337,7 +341,9 @@ export const MarqueeRibbonScene: React.FC<{
           {heading}
         </div>
       )}
-      {renderTrack(row1, shift1, true)}
+      <div style={{ width: '100%', opacity: topTrackPacing.opacity }}>
+        {renderTrack(row1, shift1, true)}
+      </div>
       {centerHighlight && (
         <div
           style={{
@@ -348,12 +354,16 @@ export const MarqueeRibbonScene: React.FC<{
             fontSize: 38,
             fontWeight: 900,
             boxShadow: `0 16px 48px ${theme.accentSoft}`,
+            opacity: centerPacing.opacity,
+            transform: `scale(${interpolate(centerPacing.reveal, [0, 1], [0.88, 1]) * centerPacing.focusScale})`,
           }}
         >
           {centerHighlight}
         </div>
       )}
-      {renderTrack(row2, shift2, false)}
+      <div style={{ width: '100%', opacity: bottomTrackPacing.opacity }}>
+        {renderTrack(row2, shift2, false)}
+      </div>
     </div>
   );
 };
@@ -380,21 +390,19 @@ export const CountdownTimerHookScene: React.FC<{
   durationInFrames,
   theme,
 }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, rangeProgress } = useBeatPacing();
+  void durationInFrames;
 
-  const enterSp = spring({ frame, fps, config: { damping: 14, stiffness: 150 } });
-  const countDur = Math.max(24, Math.min(75, Math.round(durationInFrames * 0.55)));
-  const progress = interpolate(frame, [6, countDur], [0, 1], {
-    extrapolateLeft: 'clamp',
-    extrapolateRight: 'clamp',
-  });
-  const eased = 1 - Math.pow(1 - progress, 3);
+  const enterSp = isPreview ? 1 : spring({ frame, fps, config: { damping: 14, stiffness: 150 } });
+  const countProgress = rangeProgress(0.06, 0.72);
+  const eased = 1 - Math.pow(1 - countProgress, 3);
   const currentVal = fromNum + (toNum - fromNum) * eased;
   const formatted =
     Number.isInteger(fromNum) && Number.isInteger(toNum)
       ? Math.round(currentVal).toString()
       : currentVal.toFixed(1);
+  const headlineIn = rangeProgress(0.18, 0.42);
+  const sublineIn = rangeProgress(0.38, 0.62);
 
   return (
     <div
@@ -438,11 +446,29 @@ export const CountdownTimerHookScene: React.FC<{
         {formatted}
         <span style={{ fontSize: 64, marginLeft: 8, color: theme.textSecondary }}>{unit}</span>
       </div>
-      <div style={{ fontSize: 52, fontWeight: 900, color: theme.textPrimary, maxWidth: 1100 }}>
+      <div
+        style={{
+          fontSize: 52,
+          fontWeight: 900,
+          color: theme.textPrimary,
+          maxWidth: 1100,
+          opacity: headlineIn,
+          transform: `translateY(${interpolate(headlineIn, [0, 1], [16, 0])}px)`,
+        }}
+      >
         {headline}
       </div>
       {subline && (
-        <div style={{ fontSize: 26, fontWeight: 600, color: theme.textSecondary, maxWidth: 960 }}>
+        <div
+          style={{
+            fontSize: 26,
+            fontWeight: 600,
+            color: theme.textSecondary,
+            maxWidth: 960,
+            opacity: sublineIn,
+            transform: `translateY(${interpolate(sublineIn, [0, 1], [14, 0])}px)`,
+          }}
+        >
           {subline}
         </div>
       )}
@@ -464,8 +490,7 @@ export const CircularProgressRingsScene: React.FC<{
   }>;
   theme: ThemeTokens;
 }> = ({ heading, rings, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { getItemPacing } = useBeatPacing();
   const safeRings = rings.slice(0, 4);
   const r = 74;
   const circ = 2 * Math.PI * r;
@@ -488,14 +513,18 @@ export const CircularProgressRingsScene: React.FC<{
       )}
       <div style={{ display: 'flex', gap: 32, justifyContent: 'center', flexWrap: 'wrap' }}>
         {safeRings.map((ring, idx) => {
-          const sp = spring({
-            frame: Math.max(0, frame - idx * 5),
-            fps,
-            config: { damping: 16, stiffness: 120 },
+          const pacing = getItemPacing(idx, safeRings.length, {
+            startRatio: 0.06,
+            endRatio: 0.74,
+            damping: 16,
+            stiffness: 120,
+            activeScale: 1.04,
           });
+          const sp = pacing.reveal;
+          const isFocus = pacing.isActive;
           const pct = Math.max(0, Math.min(100, Number(ring.value) || 0));
           const dashOffset = circ * (1 - (pct / 100) * sp);
-          const strokeColor = ring.highlight ? theme.accentBright : theme.accent;
+          const strokeColor = ring.highlight || isFocus ? theme.accentBright : theme.accent;
 
           return (
             <div
@@ -505,13 +534,14 @@ export const CircularProgressRingsScene: React.FC<{
                 padding: '28px 22px',
                 borderRadius: 24,
                 background: theme.bgCardElevated,
-                border: `2px solid ${ring.highlight ? theme.accentBorder : theme.borderSubtle}`,
+                border: `2px solid ${isFocus ? theme.accentBright : ring.highlight ? theme.accentBorder : theme.borderSubtle}`,
+                boxShadow: isFocus ? `0 18px 44px ${theme.accentSoft}` : theme.shadowCard,
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
                 gap: 14,
-                opacity: sp,
-                transform: `translateY(${interpolate(sp, [0, 1], [24, 0])}px)`,
+                opacity: pacing.opacity,
+                transform: `translateY(${interpolate(sp, [0, 1], [24, 0])}px) scale(${pacing.focusScale})`,
               }}
             >
               <div style={{ position: 'relative', width: 176, height: 176 }}>
@@ -584,8 +614,7 @@ export const ProgressBarRaceScene: React.FC<{
   }>;
   theme: ThemeTokens;
 }> = ({ heading, unit = '%', items, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { getItemPacing } = useBeatPacing();
   const safeItems = items.slice(0, 6);
   const globalMax = Math.max(
     1,
@@ -610,19 +639,33 @@ export const ProgressBarRaceScene: React.FC<{
         </div>
       )}
       {safeItems.map((item, idx) => {
-        const sp = spring({
-          frame: Math.max(0, frame - idx * 5),
-          fps,
-          config: { damping: 16, stiffness: 110 },
+        const pacing = getItemPacing(idx, safeItems.length, {
+          startRatio: 0.06,
+          endRatio: 0.76,
+          damping: 16,
+          stiffness: 115,
+          activeScale: 1.025,
         });
+        const sp = pacing.reveal;
+        const isHi = Boolean(item.highlight) || pacing.isActive;
         const maxV = item.maxValue && item.maxValue > 0 ? item.maxValue : globalMax;
         const pct = Math.max(0, Math.min(100, (item.value / maxV) * 100));
 
         return (
-          <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: 8, opacity: sp }}>
+          <div
+            key={idx}
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+              opacity: pacing.opacity,
+              transform: `scale(${pacing.focusScale})`,
+              transformOrigin: 'left center',
+            }}
+          >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <span style={{ fontSize: 24, fontWeight: 800, color: theme.textPrimary }}>
+                <span style={{ fontSize: 24, fontWeight: 800, color: isHi ? theme.accentBright : theme.textPrimary }}>
                   {item.label}
                 </span>
                 {item.badge && (
@@ -632,15 +675,15 @@ export const ProgressBarRaceScene: React.FC<{
                       fontWeight: 800,
                       padding: '3px 10px',
                       borderRadius: 999,
-                      background: item.highlight ? theme.accent : theme.bgCardElevated,
-                      color: item.highlight ? theme.textOnAccent : theme.textMuted,
+                      background: isHi ? theme.accent : theme.bgCardElevated,
+                      color: isHi ? theme.textOnAccent : theme.textMuted,
                     }}
                   >
                     {item.badge}
                   </span>
                 )}
               </div>
-              <span style={{ fontSize: 24, fontWeight: 900, color: item.highlight ? theme.accentBright : theme.textSecondary }}>
+              <span style={{ fontSize: 24, fontWeight: 900, color: isHi ? theme.accentBright : theme.textSecondary }}>
                 {Math.round(item.value * sp)}
                 {unit}
               </span>
@@ -651,7 +694,7 @@ export const ProgressBarRaceScene: React.FC<{
                 height: 26,
                 borderRadius: 999,
                 background: theme.bgCard,
-                border: `1px solid ${theme.borderSubtle}`,
+                border: `1.5px solid ${pacing.isActive ? theme.accentBright : theme.borderSubtle}`,
                 overflow: 'hidden',
               }}
             >
@@ -660,7 +703,8 @@ export const ProgressBarRaceScene: React.FC<{
                   width: `${pct * sp}%`,
                   height: '100%',
                   borderRadius: 999,
-                  background: item.highlight ? theme.accentBright : theme.accent,
+                  background: isHi ? theme.accentBright : theme.accent,
+                  boxShadow: pacing.isActive ? `0 0 20px ${theme.accentSoft}` : 'none',
                 }}
               />
             </div>
@@ -681,12 +725,14 @@ export const AreaStackChartScene: React.FC<{
   series: Array<{ name: string; values: number[]; highlight?: boolean }>;
   theme: ThemeTokens;
 }> = ({ heading, unit = '', labels, series, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const revealSp = spring({ frame, fps, config: { damping: 18, stiffness: 90 } });
+  const { rangeProgress, getItemPacing } = useBeatPacing();
+  const revealSp = rangeProgress(0.06, 0.78);
 
   const safeLabels = labels.length > 1 ? labels : ['Q1', 'Q2', 'Q3', 'Q4'];
   const nPts = safeLabels.length;
+  const labelPacings = safeLabels.map((_, i) =>
+    getItemPacing(i, nPts, { startRatio: 0.06, endRatio: 0.78 })
+  );
   const safeSeries = series.slice(0, 3);
   const maxVal = Math.max(
     1,
@@ -770,17 +816,41 @@ export const AreaStackChartScene: React.FC<{
                 <g key={sIdx}>
                   <path d={areaPath} fill={col} fillOpacity={0.18} />
                   <path d={linePath} fill="none" stroke={col} strokeWidth={4} strokeLinejoin="round" />
-                  {pts.map((p, i) => (
-                    <circle key={i} cx={p.x} cy={p.y} r={6} fill={col} stroke={theme.bgCardElevated} strokeWidth={2.5} />
-                  ))}
+                  {pts.map((p, i) => {
+                    const isFocus = labelPacings[i]?.isActive;
+                    return (
+                      <g key={i}>
+                        {isFocus && (
+                          <circle cx={p.x} cy={p.y} r={14} fill={col} fillOpacity={0.22} />
+                        )}
+                        <circle
+                          cx={p.x}
+                          cy={p.y}
+                          r={isFocus ? 8 : 6}
+                          fill={col}
+                          stroke={theme.bgCardElevated}
+                          strokeWidth={2.5}
+                        />
+                      </g>
+                    );
+                  })}
                 </g>
               );
             })}
           </g>
           {safeLabels.map((lbl, i) => {
             const x = padX + (innerW * i) / Math.max(1, nPts - 1);
+            const isFocus = labelPacings[i]?.isActive;
             return (
-              <text key={i} x={x} y={H - 4} textAnchor="middle" fill={theme.textMuted} fontSize="18" fontWeight="700">
+              <text
+                key={i}
+                x={x}
+                y={H - 4}
+                textAnchor="middle"
+                fill={isFocus ? theme.accentBright : theme.textMuted}
+                fontSize={isFocus ? '20' : '18'}
+                fontWeight={isFocus ? '900' : '700'}
+              >
                 {lbl}
               </text>
             );
@@ -803,8 +873,7 @@ export const AnimatedChecklistScene: React.FC<{
   items: Array<{ text: string; note?: string; checked?: boolean }>;
   theme: ThemeTokens;
 }> = ({ heading, badge = 'CHECKLIST', items, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
   const safeItems = items.slice(0, 6);
 
   return (
@@ -840,16 +909,21 @@ export const AnimatedChecklistScene: React.FC<{
       </div>
       <div style={{ width: 1120, display: 'flex', flexDirection: 'column', gap: 14 }}>
         {safeItems.map((it, idx) => {
-          const sp = spring({
-            frame: Math.max(0, frame - idx * 8),
-            fps,
-            config: { damping: 14, stiffness: 150 },
+          const pacing = getItemPacing(idx, safeItems.length, {
+            startRatio: 0.06,
+            endRatio: 0.76,
+            damping: 14,
+            stiffness: 150,
+            activeScale: 1.025,
           });
-          const checkSp = spring({
-            frame: Math.max(0, frame - idx * 8 - 8),
-            fps,
-            config: { damping: 10, stiffness: 220 },
-          });
+          const sp = pacing.reveal;
+          const checkSp = isPreview
+            ? 1
+            : spring({
+                frame: Math.max(0, frame - pacing.enterFrame - 6),
+                fps,
+                config: { damping: 10, stiffness: 220 },
+              });
           const isChecked = it.checked !== false;
 
           return (
@@ -859,12 +933,13 @@ export const AnimatedChecklistScene: React.FC<{
                 padding: '18px 24px',
                 borderRadius: 18,
                 background: theme.bgCardElevated,
-                border: `2px solid ${isChecked ? theme.accentBorder : theme.borderSubtle}`,
+                border: `2px solid ${pacing.isActive ? theme.accentBright : isChecked ? theme.accentBorder : theme.borderSubtle}`,
+                boxShadow: pacing.isActive ? `0 12px 32px ${theme.accentSoft}` : 'none',
                 display: 'flex',
                 alignItems: 'center',
                 gap: 18,
-                opacity: sp,
-                transform: `translateX(${interpolate(sp, [0, 1], [-36, 0])}px)`,
+                opacity: pacing.opacity,
+                transform: `translateX(${interpolate(sp, [0, 1], [-36, 0])}px) scale(${pacing.focusScale})`,
               }}
             >
               <div
@@ -913,9 +988,9 @@ export const BubblePopCalloutScene: React.FC<{
   subline?: string;
   theme: ThemeTokens;
 }> = ({ kicker, mainWord, bubbles, subline, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const mainSp = spring({ frame, fps, config: { damping: 14, stiffness: 150 } });
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
+  const mainSp = isPreview ? 1 : spring({ frame, fps, config: { damping: 14, stiffness: 150 } });
+  const visibleBubbles = bubbles.slice(0, 6);
 
   return (
     <div
@@ -948,37 +1023,41 @@ export const BubblePopCalloutScene: React.FC<{
         {mainWord}
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, justifyContent: 'center', maxWidth: 1120 }}>
-        {bubbles.slice(0, 6).map((b, idx) => {
-          const sp = spring({
-            frame: Math.max(0, frame - 8 - idx * 5),
-            fps,
-            config: { damping: 10, stiffness: 200 },
+        {visibleBubbles.map((b, idx) => {
+          const pacing = getItemPacing(idx, visibleBubbles.length, {
+            startRatio: 0.08,
+            endRatio: 0.74,
+            damping: 11,
+            stiffness: 190,
+            activeScale: 1.07,
           });
-          const bob = Math.sin((frame / fps) * 2.4 + idx) * 5;
+          const sp = pacing.reveal;
+          const isEmph = Boolean(b.highlight) || pacing.isActive;
+          const bob = isPreview ? 0 : Math.sin((frame / fps) * 2.4 + idx) * 5;
           return (
             <div
               key={idx}
               style={{
                 padding: '16px 28px',
                 borderRadius: 999,
-                background: b.highlight ? theme.accent : theme.bgCardElevated,
-                border: `2px solid ${b.highlight ? theme.accent : theme.accentBorder}`,
-                color: b.highlight ? theme.textOnAccent : theme.textPrimary,
+                background: isEmph ? theme.accent : theme.bgCardElevated,
+                border: `2px solid ${isEmph ? theme.accentBright : theme.accentBorder}`,
+                color: isEmph ? theme.textOnAccent : theme.textPrimary,
                 fontSize: 26,
                 fontWeight: 800,
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 10,
-                boxShadow: b.highlight ? `0 12px 32px ${theme.accentSoft}` : theme.shadowCard,
-                opacity: sp,
-                transform: `scale(${sp}) translateY(${bob}px)`,
+                boxShadow: isEmph ? `0 12px 32px ${theme.accentSoft}` : theme.shadowCard,
+                opacity: pacing.opacity,
+                transform: `scale(${sp * pacing.focusScale}) translateY(${bob}px)`,
               }}
             >
               {b.icon && (
                 <IconResolver
                   name={b.icon}
                   size={22}
-                  color={b.highlight ? theme.textOnAccent : theme.accentBright}
+                  color={isEmph ? theme.textOnAccent : theme.accentBright}
                 />
               )}
               {b.text}
@@ -1007,15 +1086,17 @@ export const SplitFlapBoardScene: React.FC<{
   durationInFrames: number;
   theme: ThemeTokens;
 }> = ({ heading, fromText, toText, tag = 'UPGRADE', subline, durationInFrames, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const enterSp = spring({ frame, fps, config: { damping: 16, stiffness: 140 } });
-  const flapAt = Math.max(22, Math.round(durationInFrames * 0.4));
-  const flapSp = spring({
-    frame: Math.max(0, frame - flapAt),
-    fps,
-    config: { damping: 12, stiffness: 170 },
-  });
+  const { frame, fps, isPreview, getItemDelay } = useBeatPacing();
+  void durationInFrames;
+  const enterSp = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 140 } });
+  const flapAt = getItemDelay(1, 2, { startRatio: 0.05, endRatio: 0.46 });
+  const flapSp = isPreview
+    ? 1
+    : spring({
+        frame: Math.max(0, frame - flapAt),
+        fps,
+        config: { damping: 12, stiffness: 170 },
+      });
   const showTo = flapSp >= 0.45;
   const tilt = interpolate(flapSp, [0, 0.5, 1], [0, -75, 0]);
 

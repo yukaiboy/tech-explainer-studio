@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate, spring } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 import { IconName, IconResolver } from '../IconResolver';
 
 export interface MindMapBranchItem {
@@ -15,9 +16,8 @@ export const MindMapScene: React.FC<{
   branches: MindMapBranchItem[];
   theme: ThemeTokens;
 }> = ({ centerTitle, centerSub, branches, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const hubIn = spring({ frame, fps, config: { damping: 14, stiffness: 135 } });
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
+  const hubIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 14, stiffness: 135 } });
   const list = branches.slice(0, 6);
 
   // 左右對稱放射座標
@@ -37,21 +37,17 @@ export const MindMapScene: React.FC<{
       <svg width={1920} height={1080} style={{ position: 'absolute', inset: 0 }}>
         {list.map((_, i) => {
           const slot = slots[i];
-          const bIn = spring({
-            frame: Math.max(0, frame - 8 - i * 4),
-            fps,
-            config: { damping: 15, stiffness: 125 },
-          });
+          const pacing = getItemPacing(i, list.length);
           const ctrlX = (cx + slot.x) / 2;
           return (
             <path
               key={i}
               d={`M ${cx} ${cy} C ${ctrlX} ${cy}, ${ctrlX} ${slot.y}, ${slot.x} ${slot.y}`}
               fill="none"
-              stroke={theme.accentBorder}
-              strokeWidth={3}
+              stroke={pacing.isActive ? theme.accentBright : theme.accentBorder}
+              strokeWidth={pacing.isActive ? 4.5 : 3}
               strokeDasharray="8 6"
-              opacity={bIn}
+              opacity={pacing.opacity}
             />
           );
         })}
@@ -88,11 +84,8 @@ export const MindMapScene: React.FC<{
       {/* 放射分支卡片 */}
       {list.map((br, i) => {
         const slot = slots[i];
-        const bIn = spring({
-          frame: Math.max(0, frame - 8 - i * 4),
-          fps,
-          config: { damping: 15, stiffness: 130 },
-        });
+        const pacing = getItemPacing(i, list.length);
+        const cardScale = interpolate(pacing.reveal, [0, 1], [0.88, 1]) * pacing.focusScale;
         return (
           <div
             key={i}
@@ -101,16 +94,16 @@ export const MindMapScene: React.FC<{
               left: slot.x - 190,
               top: slot.y - 64,
               width: 380,
-              background: theme.bgCard,
-              border: `1.5px solid ${theme.accentBorder}`,
+              background: pacing.isActive ? theme.bgCardElevated : theme.bgCard,
+              border: `${pacing.isActive ? 2.5 : 1.5}px solid ${pacing.isActive ? theme.accentBright : theme.accentBorder}`,
               borderRadius: 20,
               padding: '18px 22px',
               display: 'flex',
               alignItems: 'center',
               gap: 16,
-              opacity: bIn,
-              transform: `scale(${interpolate(bIn, [0, 1], [0.88, 1])})`,
-              boxShadow: theme.shadowCard,
+              opacity: pacing.opacity,
+              transform: `scale(${cardScale.toFixed(4)})`,
+              boxShadow: pacing.isActive ? `0 0 32px ${theme.accentSoft}, ${theme.shadowCard}` : theme.shadowCard,
             }}
           >
             <div
@@ -118,8 +111,8 @@ export const MindMapScene: React.FC<{
                 width: 48,
                 height: 48,
                 borderRadius: 14,
-                background: theme.accentSoft,
-                color: theme.accentBright,
+                background: pacing.isActive ? theme.accent : theme.accentSoft,
+                color: pacing.isActive ? theme.textOnAccent : theme.accentBright,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -129,7 +122,9 @@ export const MindMapScene: React.FC<{
               <IconResolver name={br.icon} size={24} />
             </div>
             <div>
-              <div style={{ fontSize: 22, fontWeight: 800, color: theme.textPrimary }}>{br.title}</div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: pacing.isActive ? theme.accentBright : theme.textPrimary }}>
+                {br.title}
+              </div>
               {br.desc && (
                 <div style={{ fontSize: 16, color: theme.textSecondary, marginTop: 3 }}>{br.desc}</div>
               )}
@@ -152,8 +147,7 @@ export const PyramidLayersScene: React.FC<{
   layers: PyramidLayerItem[];
   theme: ThemeTokens;
 }> = ({ heading, layers, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { getItemPacing } = useBeatPacing();
   // 陣列第 0 項為金字塔頂端，最後一項為底層地基；動畫由底層往上堆疊
   const items = layers.slice(0, 5);
   const count = items.length;
@@ -178,38 +172,39 @@ export const PyramidLayersScene: React.FC<{
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14 }}>
         {items.map((ly, idx) => {
           const reverseIdx = count - 1 - idx;
-          const rowIn = spring({
-            frame: Math.max(0, frame - 4 - reverseIdx * 6),
-            fps,
-            config: { damping: 15, stiffness: 135 },
-          });
+          const pacing = getItemPacing(reverseIdx, count);
           const widthPx = 560 + idx * (680 / Math.max(1, count - 1));
           const isTop = idx === 0;
+          const highlighted = pacing.isActive || isTop;
 
           return (
             <div
               key={idx}
               style={{
                 width: widthPx,
-                background: isTop ? theme.bgCardElevated : theme.bgCard,
-                border: `2px solid ${isTop ? theme.accent : theme.accentBorder}`,
+                background: highlighted ? theme.bgCardElevated : theme.bgCard,
+                border: `${pacing.isActive ? 2.5 : 2}px solid ${pacing.isActive ? theme.accentBright : isTop ? theme.accent : theme.accentBorder}`,
                 borderRadius: 18,
                 padding: '18px 28px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 gap: 20,
-                opacity: rowIn,
-                transform: `translateY(${interpolate(rowIn, [0, 1], [20, 0])}px)`,
-                boxShadow: isTop ? `0 0 34px ${theme.accentSoft}` : theme.shadowCard,
+                opacity: pacing.opacity,
+                transform: `translateY(${interpolate(pacing.reveal, [0, 1], [20, 0])}px) scale(${pacing.focusScale.toFixed(4)})`,
+                boxShadow: pacing.isActive
+                  ? `0 0 38px ${theme.accentSoft}, ${theme.shadowCard}`
+                  : isTop
+                    ? `0 0 34px ${theme.accentSoft}`
+                    : theme.shadowCard,
               }}
             >
               <span
                 style={{
                   padding: '4px 12px',
                   borderRadius: 8,
-                  background: isTop ? theme.accent : theme.accentSoft,
-                  color: isTop ? theme.textOnAccent : theme.accentBright,
+                  background: highlighted ? theme.accent : theme.accentSoft,
+                  color: highlighted ? theme.textOnAccent : theme.accentBright,
                   fontFamily: theme.fontMono,
                   fontWeight: 900,
                   fontSize: 16,
@@ -218,7 +213,7 @@ export const PyramidLayersScene: React.FC<{
               >
                 {ly.levelLabel}
               </span>
-              <span style={{ fontSize: 24, fontWeight: 900, color: theme.textPrimary }}>
+              <span style={{ fontSize: 24, fontWeight: 900, color: pacing.isActive ? theme.accentBright : theme.textPrimary }}>
                 {ly.title}
               </span>
               <span style={{ fontSize: 18, color: theme.textSecondary, textAlign: 'right' }}>
@@ -243,8 +238,7 @@ export const FunnelFlowScene: React.FC<{
   stages: FunnelStageItem[];
   theme: ThemeTokens;
 }> = ({ heading, stages, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { getItemPacing } = useBeatPacing();
   const items = stages.slice(0, 5);
   const count = items.length;
 
@@ -265,33 +259,35 @@ export const FunnelFlowScene: React.FC<{
 
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18 }}>
         {items.map((st, idx) => {
-          const rowIn = spring({
-            frame: Math.max(0, frame - 4 - idx * 6),
-            fps,
-            config: { damping: 15, stiffness: 135 },
-          });
+          const pacing = getItemPacing(idx, count);
           // 由上（最寬）至下（最精煉核心）收斂，底層保底寬度 960px 避免文字過度擠壓換行
           const widthPx = 1440 - idx * (480 / Math.max(1, count - 1));
           const isBottom = idx === count - 1;
+          const highlighted = pacing.isActive || isBottom;
+          const rowScale = interpolate(pacing.reveal, [0, 1], [0.92, 1]) * pacing.focusScale;
 
           return (
             <div
               key={idx}
               style={{
                 width: widthPx,
-                background: isBottom
+                background: highlighted
                   ? `linear-gradient(90deg, ${theme.accentSoft}, ${theme.bgCardElevated})`
                   : theme.bgCard,
-                border: `2px solid ${isBottom ? theme.accent : theme.borderSubtle}`,
+                border: `${pacing.isActive ? 2.5 : 2}px solid ${pacing.isActive ? theme.accentBright : isBottom ? theme.accent : theme.borderSubtle}`,
                 borderRadius: 20,
                 padding: '22px 34px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 gap: 24,
-                opacity: rowIn,
-                transform: `scale(${interpolate(rowIn, [0, 1], [0.92, 1])})`,
-                boxShadow: isBottom ? `0 0 34px ${theme.accentSoft}` : theme.shadowCard,
+                opacity: pacing.opacity,
+                transform: `scale(${rowScale.toFixed(4)})`,
+                boxShadow: pacing.isActive
+                  ? `0 0 38px ${theme.accentSoft}, ${theme.shadowCard}`
+                  : isBottom
+                    ? `0 0 34px ${theme.accentSoft}`
+                    : theme.shadowCard,
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexShrink: 0 }}>
@@ -305,7 +301,7 @@ export const FunnelFlowScene: React.FC<{
                 >
                   0{idx + 1}
                 </span>
-                <span style={{ fontSize: 28, fontWeight: 900, color: theme.textPrimary, whiteSpace: 'nowrap' }}>
+                <span style={{ fontSize: 28, fontWeight: 900, color: pacing.isActive ? theme.accentBright : theme.textPrimary, whiteSpace: 'nowrap' }}>
                   {st.label}
                 </span>
               </div>
@@ -319,8 +315,8 @@ export const FunnelFlowScene: React.FC<{
                   style={{
                     padding: '6px 18px',
                     borderRadius: 999,
-                    background: isBottom ? theme.accent : theme.borderSubtle,
-                    color: isBottom ? theme.textOnAccent : theme.accentBright,
+                    background: highlighted ? theme.accent : theme.borderSubtle,
+                    color: highlighted ? theme.textOnAccent : theme.accentBright,
                     fontFamily: theme.fontMono,
                     fontWeight: 900,
                     fontSize: 20,

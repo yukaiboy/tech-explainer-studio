@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { THEMES, THEME_NAMES, ThemeName } from '../theme/tokens';
 import { BGM_TRACK_IDS, BgmTrackId } from '../theme/bgm';
 import { ChapterInfo, StageCanvas } from './StageCanvas';
+import { BeatPacingProvider } from './BeatPacingContext';
 import { KineticSubtitle, SubtitleCue } from './KineticSubtitle';
 import { VideoProgressBar } from './VideoProgressBar';
 import {
@@ -1104,7 +1105,16 @@ export const SingleBlockPreview: React.FC<{
   const theme = THEMES[themeName];
   return (
     <StageCanvas theme={theme} channelName="" showBranding={false}>
-      <VisualBlockDispatcher visual={visual} durationInFrames={90} themeName={themeName} />
+      <BeatPacingProvider
+        value={{
+          durationInFrames: 90,
+          audioDurationFrames: 90,
+          subtitles: [],
+          isPreview: true,
+        }}
+      >
+        <VisualBlockDispatcher visual={visual} durationInFrames={90} themeName={themeName} />
+      </BeatPacingProvider>
     </StageCanvas>
   );
 };
@@ -1527,15 +1537,28 @@ export const EpisodePlayer: React.FC<EpisodePlayerProps> = ({
             from={beat.startFrame}
             durationInFrames={beat.durationInFrames}
           >
-            <BeatVisualRenderer
-              durationInFrames={beat.durationInFrames}
-              visual={beat.visual}
-              themeName={themeName}
-              beatIndex={beatIndex}
-              transition={beat.transition}
-              visualScale={beat.visualScale}
-              fontScale={beat.fontScale}
-            />
+            <BeatPacingProvider
+              value={{
+                durationInFrames: beat.durationInFrames,
+                audioDurationFrames: beat.audioDurationFrames || beat.durationInFrames,
+                subtitles: (beat.subtitles || []).map((s) => ({
+                  startFrame: Math.max(0, s.startFrame - beat.startFrame),
+                  endFrame: Math.max(0, s.endFrame - beat.startFrame),
+                  text: s.text,
+                })),
+                isPreview: false,
+              }}
+            >
+              <BeatVisualRenderer
+                durationInFrames={beat.durationInFrames}
+                visual={beat.visual}
+                themeName={themeName}
+                beatIndex={beatIndex}
+                transition={beat.transition}
+                visualScale={beat.visualScale}
+                fontScale={beat.fontScale}
+              />
+            </BeatPacingProvider>
 
             {enableVoiceover && <Audio src={staticFile(beat.audioFile)} volume={1} />}
 

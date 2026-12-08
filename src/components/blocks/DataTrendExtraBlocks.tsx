@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate, spring } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 
 // ============================================================================
 // 66. flamegraph-profile — 效能火焰圖耗時分析
@@ -20,11 +21,16 @@ export const FlamegraphProfileScene: React.FC<{
   spans: FlameSpanItem[];
   theme: ThemeTokens;
 }> = ({ heading, totalDurationLabel = 'Total: 100%', spans = [], theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
-  const headIn = spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
+  const headIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
   const maxDepth = Math.min(4, Math.max(2, ...spans.map((s) => s.depth + 1)));
+  // 依層級由上而下建立全域索引，讓火焰圖區塊順著語音陸續展開與高亮接力
+  const orderedSpans = Array.from({ length: maxDepth }).flatMap((_, d) =>
+    spans.filter((s) => s.depth === d)
+  );
+  const totalSpans = Math.max(1, orderedSpans.length);
+  let spanCursor = 0;
 
   return (
     <div
@@ -84,11 +90,15 @@ export const FlamegraphProfileScene: React.FC<{
               }}
             >
               {rowSpans.map((sp, sIdx) => {
-                const spIn = spring({
-                  frame: Math.max(0, frame - (6 + depthIdx * 8 + sIdx * 4)),
-                  fps,
-                  config: { damping: 15, stiffness: 150 },
+                const globalIdx = spanCursor++;
+                const pacing = getItemPacing(globalIdx, totalSpans, {
+                  startRatio: 0.06,
+                  endRatio: 0.76,
+                  damping: 15,
+                  stiffness: 145,
+                  activeScale: 1.03,
                 });
+                const spIn = pacing.reveal;
                 const left = Math.max(0, Math.min(95, sp.startPct));
                 const width = Math.max(8, Math.min(100 - left, sp.widthPct));
                 const bg = sp.isBottleneck
@@ -116,7 +126,14 @@ export const FlamegraphProfileScene: React.FC<{
                       whiteSpace: 'nowrap',
                       color: '#FFFFFF',
                       fontWeight: 800,
-                      boxShadow: sp.isBottleneck ? `0 0 22px ${theme.dangerSoft}` : 'none',
+                      opacity: pacing.opacity,
+                      transform: `scale(${pacing.focusScale})`,
+                      transformOrigin: 'left center',
+                      boxShadow: pacing.isActive
+                        ? `0 0 0 2px #FFFFFF, 0 0 26px ${sp.isBottleneck ? theme.dangerSoft : theme.accentSoft}`
+                        : sp.isBottleneck
+                          ? `0 0 22px ${theme.dangerSoft}`
+                          : 'none',
                     }}
                   >
                     <span style={{ fontFamily: theme.fontMono, fontSize: 18 }}>{sp.label}</span>
@@ -148,12 +165,11 @@ export const CohortRetentionScene: React.FC<{
   rows: CohortRowItem[];
   theme: ThemeTokens;
 }> = ({ heading, periods = [], rows = [], theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
   const safePeriods = periods.slice(0, 6);
   const safeRows = rows.slice(0, 5);
-  const headIn = spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
+  const headIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
 
   return (
     <div
@@ -212,52 +228,75 @@ export const CohortRetentionScene: React.FC<{
           ))}
         </div>
 
-        {safeRows.map((row, rIdx) => (
-          <div
-            key={rIdx}
-            style={{
-              display: 'grid',
-              gridTemplateColumns: `200px repeat(${Math.max(1, safePeriods.length)}, 1fr)`,
-              gap: 10,
-              alignItems: 'center',
-            }}
-          >
-            <div style={{ fontSize: 20, fontWeight: 800, color: theme.textPrimary, padding: '8px 10px' }}>
-              {row.cohortLabel}
-            </div>
-            {safePeriods.map((_, cIdx) => {
-              const val = row.values[cIdx];
-              const hasVal = typeof val === 'number';
-              const cellIn = spring({
-                frame: Math.max(0, frame - (6 + rIdx * 4 + cIdx * 3)),
-                fps,
-                config: { damping: 16, stiffness: 160 },
-              });
-              const alpha = hasVal ? Math.max(0.14, Math.min(0.95, val / 100)) : 0;
+        {safeRows.map((row, rIdx) => {
+          const rowPacing = getItemPacing(rIdx, safeRows.length, {
+            startRatio: 0.06,
+            endRatio: 0.72,
+            damping: 16,
+            stiffness: 150,
+            activeScale: 1.02,
+          });
+          return (
+            <div
+              key={rIdx}
+              style={{
+                display: 'grid',
+                gridTemplateColumns: `200px repeat(${Math.max(1, safePeriods.length)}, 1fr)`,
+                gap: 10,
+                alignItems: 'center',
+                opacity: rowPacing.opacity,
+                transform: `scale(${rowPacing.focusScale})`,
+                transformOrigin: 'left center',
+              }}
+            >
+              <div
+                style={{
+                  fontSize: 20,
+                  fontWeight: 800,
+                  color: rowPacing.isActive ? theme.accentBright : theme.textPrimary,
+                  padding: '8px 10px',
+                }}
+              >
+                {row.cohortLabel}
+              </div>
+              {safePeriods.map((_, cIdx) => {
+                const val = row.values[cIdx];
+                const hasVal = typeof val === 'number';
+                const cellIn = isPreview
+                  ? 1
+                  : spring({
+                      frame: Math.max(0, frame - rowPacing.enterFrame - cIdx * 3),
+                      fps,
+                      config: { damping: 16, stiffness: 160 },
+                    });
+                const alpha = hasVal ? Math.max(0.14, Math.min(0.95, val / 100)) : 0;
 
-              return (
-                <div
-                  key={cIdx}
-                  style={{
-                    height: 58,
-                    borderRadius: 12,
-                    background: hasVal ? theme.accent : 'transparent',
-                    opacity: hasVal ? alpha * cellIn : 0,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontFamily: theme.fontMono,
-                    fontSize: 20,
-                    fontWeight: 900,
-                    color: '#FFFFFF',
-                  }}
-                >
-                  {hasVal ? `${val}%` : ''}
-                </div>
-              );
-            })}
-          </div>
-        ))}
+                return (
+                  <div
+                    key={cIdx}
+                    style={{
+                      height: 58,
+                      borderRadius: 12,
+                      background: hasVal ? theme.accent : 'transparent',
+                      opacity: hasVal ? alpha * cellIn : 0,
+                      border: hasVal && rowPacing.isActive ? `1.5px solid ${theme.accentBright}` : 'none',
+                      boxShadow: hasVal && rowPacing.isActive ? `0 0 14px ${theme.accentSoft}` : 'none',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontFamily: theme.fontMono,
+                      fontSize: 20,
+                      fontWeight: 900,
+                      color: '#FFFFFF',
+                    }}
+                  >
+                    {hasVal ? `${val}%` : ''}
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
       </div>
     </div>
   );
@@ -279,11 +318,10 @@ export const SparklineKpiStripScene: React.FC<{
   items: SparklineKpiItem[];
   theme: ThemeTokens;
 }> = ({ heading, items = [], theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
   const safeItems = items.slice(0, 4);
-  const headIn = spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
+  const headIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
 
   return (
     <div
@@ -311,11 +349,14 @@ export const SparklineKpiStripScene: React.FC<{
         }}
       >
         {safeItems.map((item, idx) => {
-          const cIn = spring({
-            frame: Math.max(0, frame - (8 + idx * 7)),
-            fps,
-            config: { damping: 15, stiffness: 145 },
+          const pacing = getItemPacing(idx, safeItems.length, {
+            startRatio: 0.06,
+            endRatio: 0.74,
+            damping: 15,
+            stiffness: 145,
+            activeScale: 1.035,
           });
+          const cIn = pacing.reveal;
           const pts = item.series.length >= 2 ? item.series : [20, 35, 30, 50, 65];
           const minV = Math.min(...pts);
           const maxV = Math.max(...pts);
@@ -336,13 +377,15 @@ export const SparklineKpiStripScene: React.FC<{
                 padding: '28px 26px',
                 borderRadius: 22,
                 background: theme.bgCardElevated,
-                border: `1.5px solid ${theme.borderSubtle}`,
-                boxShadow: theme.shadowCard,
+                border: `1.5px solid ${pacing.isActive ? theme.accentBright : theme.borderSubtle}`,
+                boxShadow: pacing.isActive
+                  ? `${theme.shadowCard}, 0 0 32px ${theme.accentSoft}`
+                  : theme.shadowCard,
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 14,
-                opacity: cIn,
-                transform: `translateY(${interpolate(cIn, [0, 1], [24, 0])}px)`,
+                opacity: pacing.opacity,
+                transform: `translateY(${interpolate(cIn, [0, 1], [24, 0])}px) scale(${pacing.focusScale})`,
               }}
             >
               <div style={{ fontSize: 20, fontWeight: 700, color: theme.textSecondary }}>
@@ -409,12 +452,11 @@ export const LatencyPercentileScene: React.FC<{
   buckets: LatencyBucketItem[];
   theme: ThemeTokens;
 }> = ({ heading, slaTargetMs = 200, buckets = [], theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
   const safeBuckets = buckets.slice(0, 5);
   const maxMs = Math.max(slaTargetMs * 1.2, ...safeBuckets.map((b) => b.valueMs), 100);
-  const headIn = spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
+  const headIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
   const slaPct = Math.min(95, (slaTargetMs / maxMs) * 100);
 
   return (
@@ -463,11 +505,14 @@ export const LatencyPercentileScene: React.FC<{
         }}
       >
         {safeBuckets.map((b, idx) => {
-          const bIn = spring({
-            frame: Math.max(0, frame - (8 + idx * 7)),
-            fps,
-            config: { damping: 15, stiffness: 145 },
+          const pacing = getItemPacing(idx, safeBuckets.length, {
+            startRatio: 0.06,
+            endRatio: 0.76,
+            damping: 15,
+            stiffness: 145,
+            activeScale: 1.025,
           });
+          const bIn = pacing.reveal;
           const pct = Math.max(6, Math.min(100, (b.valueMs / maxMs) * 100)) * bIn;
           const color =
             b.status === 'critical'
@@ -484,7 +529,9 @@ export const LatencyPercentileScene: React.FC<{
                 gridTemplateColumns: '110px 1fr 160px',
                 alignItems: 'center',
                 gap: 20,
-                opacity: bIn,
+                opacity: pacing.opacity,
+                transform: `scale(${pacing.focusScale})`,
+                transformOrigin: 'left center',
               }}
             >
               <div
@@ -492,7 +539,7 @@ export const LatencyPercentileScene: React.FC<{
                   fontFamily: theme.fontMono,
                   fontSize: 28,
                   fontWeight: 900,
-                  color: theme.textPrimary,
+                  color: pacing.isActive ? theme.accentBright : theme.textPrimary,
                 }}
               >
                 {b.percentile}
@@ -505,6 +552,7 @@ export const LatencyPercentileScene: React.FC<{
                   borderRadius: 12,
                   background: theme.surfaceMuted,
                   overflow: 'hidden',
+                  boxShadow: pacing.isActive ? `0 0 0 1.5px ${theme.accentBorder}` : 'none',
                 }}
               >
                 <div
@@ -537,7 +585,7 @@ export const LatencyPercentileScene: React.FC<{
                     color,
                   }}
                 >
-                  {b.valueMs} ms
+                  {Math.round(b.valueMs * bIn)} ms
                 </div>
                 {b.note && (
                   <div style={{ fontSize: 14, color: theme.textMuted }}>{b.note}</div>

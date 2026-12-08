@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate, spring } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 import { IconName, IconResolver } from '../IconResolver';
 
 // ============================================================================
@@ -16,11 +17,10 @@ export const MythVsRealityScene: React.FC<{
   pairs: MythRealityPairItem[];
   theme: ThemeTokens;
 }> = ({ heading, pairs = [], theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
   const safePairs = pairs.slice(0, 4);
-  const headIn = spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
+  const headIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
 
   return (
     <div
@@ -41,11 +41,20 @@ export const MythVsRealityScene: React.FC<{
 
       <div style={{ width: 1320, display: 'flex', flexDirection: 'column', gap: 16 }}>
         {safePairs.map((pair, idx) => {
-          const pIn = spring({
-            frame: Math.max(0, frame - (8 + idx * 8)),
-            fps,
-            config: { damping: 15, stiffness: 150 },
+          const pacing = getItemPacing(idx, safePairs.length, {
+            startRatio: 0.08,
+            endRatio: 0.72,
+            activeScale: 1.02,
+            pastOpacity: 0.9,
           });
+          // 先亮迷思，再略晚揭露右側真相，強化反轉對比感
+          const realityReveal = isPreview
+            ? 1
+            : spring({
+                frame: Math.max(0, frame - (pacing.enterFrame + 10)),
+                fps,
+                config: { damping: 15, stiffness: 150 },
+              });
 
           return (
             <div
@@ -55,8 +64,8 @@ export const MythVsRealityScene: React.FC<{
                 gridTemplateColumns: '1fr 56px 1fr',
                 alignItems: 'center',
                 gap: 16,
-                opacity: pIn,
-                transform: `translateY(${interpolate(pIn, [0, 1], [18, 0])}px)`,
+                opacity: pacing.opacity,
+                transform: `translateY(${interpolate(pacing.reveal, [0, 1], [18, 0])}px) scale(${pacing.focusScale})`,
               }}
             >
               {/* 迷思卡 */}
@@ -82,7 +91,16 @@ export const MythVsRealityScene: React.FC<{
                 </div>
               </div>
 
-              <div style={{ textAlign: 'center', fontSize: 28, fontWeight: 900, color: theme.accentBright }}>
+              <div
+                style={{
+                  textAlign: 'center',
+                  fontSize: 28,
+                  fontWeight: 900,
+                  color: theme.accentBright,
+                  opacity: realityReveal,
+                  transform: `scale(${interpolate(realityReveal, [0, 1], [0.7, 1])})`,
+                }}
+              >
                 →
               </div>
 
@@ -92,10 +110,13 @@ export const MythVsRealityScene: React.FC<{
                   padding: '20px 26px',
                   borderRadius: 18,
                   background: theme.successSoft,
-                  border: `1.5px solid ${theme.success}`,
+                  border: `1.5px solid ${pacing.isActive ? theme.accentBright : theme.success}`,
+                  boxShadow: pacing.isActive ? `0 0 24px ${theme.accentSoft}` : 'none',
                   display: 'flex',
                   alignItems: 'center',
                   gap: 16,
+                  opacity: realityReveal,
+                  transform: `translateX(${interpolate(realityReveal, [0, 1], [18, 0])}px)`,
                 }}
               >
                 <IconResolver name="check" size={26} color={theme.success} />
@@ -126,14 +147,18 @@ export const TldrBannerScene: React.FC<{
   icon?: IconName;
   theme: ThemeTokens;
 }> = ({ badge = 'TL;DR · 核心結論', statement, supportingLine, icon = 'zap', theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, audioDurationFrames, rangeProgress } = useBeatPacing();
 
-  const pop = spring({ frame, fps, config: { damping: 14, stiffness: 135 } });
-  const lineWidth = interpolate(frame, [6, 26], [0, 100], {
-    extrapolateLeft: 'clamp',
-    extrapolateRight: 'clamp',
-  });
+  const pop = isPreview ? 1 : spring({ frame, fps, config: { damping: 14, stiffness: 135 } });
+  const lineWidth = rangeProgress(0.08, 0.55) * 100;
+  const subDelay = Math.round(audioDurationFrames * 0.38);
+  const subIn = isPreview
+    ? 1
+    : spring({
+        frame: Math.max(0, frame - subDelay),
+        fps,
+        config: { damping: 15, stiffness: 135 },
+      });
 
   return (
     <div
@@ -207,7 +232,16 @@ export const TldrBannerScene: React.FC<{
         />
 
         {supportingLine && (
-          <div style={{ fontSize: 28, color: theme.textSecondary, maxWidth: 1000, lineHeight: 1.45 }}>
+          <div
+            style={{
+              fontSize: 28,
+              color: theme.textSecondary,
+              maxWidth: 1000,
+              lineHeight: 1.45,
+              opacity: subIn,
+              transform: `translateY(${interpolate(subIn, [0, 1], [14, 0])}px)`,
+            }}
+          >
             {supportingLine}
           </div>
         )}
@@ -231,11 +265,10 @@ export const GlossaryCardsScene: React.FC<{
   terms: GlossaryTermItem[];
   theme: ThemeTokens;
 }> = ({ heading, terms = [], theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
   const safeTerms = terms.slice(0, 4);
-  const headIn = spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
+  const headIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
 
   return (
     <div
@@ -263,10 +296,11 @@ export const GlossaryCardsScene: React.FC<{
         }}
       >
         {safeTerms.map((item, idx) => {
-          const cIn = spring({
-            frame: Math.max(0, frame - (8 + idx * 7)),
-            fps,
-            config: { damping: 15, stiffness: 150 },
+          const pacing = getItemPacing(idx, safeTerms.length, {
+            startRatio: 0.08,
+            endRatio: 0.74,
+            activeScale: 1.03,
+            pastOpacity: 0.9,
           });
 
           return (
@@ -276,13 +310,15 @@ export const GlossaryCardsScene: React.FC<{
                 padding: '26px 28px',
                 borderRadius: 22,
                 background: theme.bgCardElevated,
-                border: `1.5px solid ${theme.accentBorder}`,
-                boxShadow: theme.shadowCard,
+                border: `1.5px solid ${pacing.isActive ? theme.accentBright : theme.accentBorder}`,
+                boxShadow: pacing.isActive
+                  ? `${theme.shadowCard}, 0 0 28px ${theme.accentSoft}`
+                  : theme.shadowCard,
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 12,
-                opacity: cIn,
-                transform: `translateY(${interpolate(cIn, [0, 1], [22, 0])}px)`,
+                opacity: pacing.opacity,
+                transform: `translateY(${interpolate(pacing.reveal, [0, 1], [22, 0])}px) scale(${pacing.focusScale})`,
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>

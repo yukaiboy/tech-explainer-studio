@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate, spring } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 
 export type CustomSvgMotion = 'stagger-up' | 'zoom-in' | 'float';
 
@@ -46,10 +47,9 @@ export const CustomSvgScene: React.FC<{
   motion = 'stagger-up',
   theme,
 }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
-  const headerIn = spring({ frame, fps, config: { damping: 16, stiffness: 140 } });
+  const headerIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 140 } });
   const safeViewBox = /^\s*-?\d+(?:\.\d+)?(?:\s+-?\d+(?:\.\d+)?){3}\s*$/.test(viewBox)
     ? viewBox.trim()
     : '0 0 1600 760';
@@ -114,27 +114,34 @@ export const CustomSvgScene: React.FC<{
           }}
         >
           {safeLayers.map((layerMarkup, idx) => {
-            const layerIn = spring({
-              frame: Math.max(0, frame - idx * 7),
-              fps,
-              config: { damping: 15, stiffness: 145 },
+            const pacing = getItemPacing(idx, safeLayers.length, {
+              startRatio: 0.06,
+              endRatio: 0.76,
+              damping: 15,
+              stiffness: 145,
+              activeScale: 1.03,
             });
-            const floatY = Math.sin(frame * 0.04 + idx * 1.1) * (motion === 'float' ? 6 : 3);
+            const layerIn = pacing.reveal;
+            const floatY = isPreview
+              ? 0
+              : Math.sin(frame * 0.04 + idx * 1.1) * (motion === 'float' ? 6 : 3);
             const translateY =
               motion === 'stagger-up'
                 ? interpolate(layerIn, [0, 1], [34, 0]) + floatY
                 : floatY;
             const scale =
-              motion === 'zoom-in' ? interpolate(layerIn, [0, 1], [0.88, 1]) : 1;
+              (motion === 'zoom-in' ? interpolate(layerIn, [0, 1], [0.88, 1]) : 1) *
+              pacing.focusScale;
 
             return (
               <g
                 key={idx}
-                opacity={layerIn}
+                opacity={pacing.opacity}
                 style={{
                   transform: `translateY(${translateY.toFixed(2)}px) scale(${scale.toFixed(4)})`,
                   transformOrigin: 'center center',
                   transformBox: 'fill-box',
+                  filter: pacing.isActive ? `drop-shadow(0 0 12px ${theme.accentSoft})` : undefined,
                 }}
                 dangerouslySetInnerHTML={{ __html: layerMarkup }}
               />

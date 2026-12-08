@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate, spring } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { ItemPacingState, useBeatPacing } from '../BeatPacingContext';
 import { IconName, IconResolver } from '../IconResolver';
 
 export interface SplitCardData {
@@ -25,29 +26,35 @@ export const ComparisonSplit: React.FC<ComparisonSplitProps> = ({
   right,
   theme,
 }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
-  const headIn = spring({ frame, fps, config: { damping: 16, stiffness: 140 } });
-  const leftIn = spring({
-    frame: Math.max(0, frame - 6),
-    fps,
-    config: { damping: 15, stiffness: 135 },
+  const headIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 140 } });
+  const leftPacing = getItemPacing(0, 2, {
+    startRatio: 0.06,
+    endRatio: 0.46,
+    activeScale: 1.03,
+    pastOpacity: 0.92,
   });
-  const rightIn = spring({
-    frame: Math.max(0, frame - 18),
-    fps,
-    config: { damping: 15, stiffness: 135 },
+  const rightPacing = getItemPacing(1, 2, {
+    startRatio: 0.06,
+    endRatio: 0.46,
+    activeScale: 1.03,
+    pastOpacity: 0.92,
   });
 
-  const renderCard = (card: SplitCardData, progress: number) => {
+  const renderCard = (card: SplitCardData, pacing: ItemPacingState) => {
     const isHighlight = card.highlight;
-    const borderCol =
+    const baseBorderCol =
       card.statusType === 'negative'
         ? 'rgba(255, 92, 119, 0.45)'
         : isHighlight
         ? theme.accentBorder
         : theme.borderSubtle;
+    const borderCol = pacing.isActive
+      ? card.statusType === 'negative'
+        ? theme.danger
+        : theme.accentBright
+      : baseBorderCol;
 
     const pillBg =
       card.statusType === 'negative'
@@ -71,21 +78,20 @@ export const ComparisonSplit: React.FC<ComparisonSplitProps> = ({
           borderRadius: 24,
           backgroundColor: isHighlight ? theme.bgCardElevated : theme.bgCard,
           border: `2px solid ${borderCol}`,
-          boxShadow: isHighlight
-            ? (theme.isLight ? theme.shadowCard : `0 20px 56px rgba(0,0,0,0.6), 0 0 38px ${theme.accentSoft}`)
-            : theme.shadowCard,
+          boxShadow:
+            pacing.isActive || isHighlight
+              ? (theme.isLight ? theme.shadowCard : `0 20px 56px rgba(0,0,0,0.6), 0 0 38px ${theme.accentSoft}`)
+              : theme.shadowCard,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
           padding: 40,
           gap: 24,
-          opacity: progress,
-          transform: `translateY(${interpolate(progress, [0, 1], [32, 0])}px) scale(${interpolate(
-            progress,
-            [0, 1],
-            [0.92, 1]
-          )})`,
+          opacity: pacing.opacity,
+          transform: `translateY(${interpolate(pacing.reveal, [0, 1], [32, 0])}px) scale(${
+            interpolate(pacing.reveal, [0, 1], [0.92, 1]) * pacing.focusScale
+          })`,
         }}
       >
         <div
@@ -179,7 +185,7 @@ export const ComparisonSplit: React.FC<ComparisonSplitProps> = ({
           gap: 54,
         }}
       >
-        {renderCard(left, leftIn)}
+        {renderCard(left, leftPacing)}
 
         <div
           style={{
@@ -187,14 +193,15 @@ export const ComparisonSplit: React.FC<ComparisonSplitProps> = ({
             fontWeight: 900,
             fontStyle: 'italic',
             color: theme.accentBright,
-            opacity: rightIn,
+            opacity: rightPacing.reveal,
+            transform: `scale(${interpolate(rightPacing.reveal, [0, 1], [0.75, 1])})`,
             textShadow: `0 0 20px ${theme.accentSoft}`,
           }}
         >
           VS
         </div>
 
-        {renderCard(right, rightIn)}
+        {renderCard(right, rightPacing)}
       </div>
     </div>
   );

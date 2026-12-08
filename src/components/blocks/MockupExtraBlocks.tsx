@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate, spring } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 import { IconName, IconResolver } from '../IconResolver';
 
 // ============================================================================
@@ -23,16 +24,13 @@ export const IdeInlineDiffScene: React.FC<{
   acceptLabel = 'Tab 接受建議',
   theme,
 }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
-  const winIn = spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
-  const bubbleIn = spring({
-    frame: Math.max(0, frame - 14),
-    fps,
-    config: { damping: 14, stiffness: 155 },
-  });
-  const accepted = frame >= 48;
+  const winIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
+  const diffPacing = getItemPacing(0, 3, { startRatio: 0.05, endRatio: 0.68 });
+  const bubblePacing = getItemPacing(1, 3, { startRatio: 0.05, endRatio: 0.68 });
+  const applyPacing = getItemPacing(2, 3, { startRatio: 0.05, endRatio: 0.68 });
+  const accepted = isPreview ? false : !applyPacing.isPending;
 
   return (
     <div
@@ -103,6 +101,8 @@ export const IdeInlineDiffScene: React.FC<{
                 borderLeft: `4px solid ${theme.danger}`,
                 color: '#FF9A9C',
                 textDecoration: 'line-through',
+                opacity: diffPacing.opacity,
+                transform: `translateY(${interpolate(diffPacing.reveal, [0, 1], [10, 0])}px)`,
               }}
             >
               - {removedLine}
@@ -117,6 +117,9 @@ export const IdeInlineDiffScene: React.FC<{
               borderLeft: `4px solid ${accepted ? theme.success : theme.accentBright}`,
               color: accepted ? '#8DF57A' : '#A5D6FF',
               fontWeight: 700,
+              opacity: diffPacing.opacity,
+              transform: `translateY(${interpolate(diffPacing.reveal, [0, 1], [12, 0])}px) scale(${(accepted ? applyPacing.focusScale : diffPacing.focusScale).toFixed(4)})`,
+              transformOrigin: 'left center',
             }}
           >
             + {suggestedLine}
@@ -129,13 +132,14 @@ export const IdeInlineDiffScene: React.FC<{
               padding: '18px 24px',
               borderRadius: 16,
               background: '#1C2430',
-              border: `1.5px solid ${theme.accentBorder}`,
+              border: `${bubblePacing.isActive ? 2.5 : 1.5}px solid ${accepted ? theme.success : bubblePacing.isActive ? theme.accentBright : theme.accentBorder}`,
+              boxShadow: bubblePacing.isActive ? `0 0 28px ${theme.accentSoft}` : undefined,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               gap: 20,
-              opacity: bubbleIn,
-              transform: `translateY(${interpolate(bubbleIn, [0, 1], [16, 0])}px)`,
+              opacity: bubblePacing.opacity,
+              transform: `translateY(${interpolate(bubblePacing.reveal, [0, 1], [16, 0])}px) scale(${bubblePacing.focusScale.toFixed(4)})`,
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 14, fontFamily: theme.fontSans }}>
@@ -181,11 +185,10 @@ export const ToastAlertStackScene: React.FC<{
   toasts: ToastAlertItem[];
   theme: ThemeTokens;
 }> = ({ heading, toasts = [], theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
   const safeToasts = toasts.slice(0, 5);
-  const headIn = spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
+  const headIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
 
   const levelMeta: Record<ToastAlertItem['level'], { color: string; bg: string; icon: IconName; label: string }> = {
     info: { color: theme.accentBright, bg: theme.accentSoft, icon: 'zap', label: 'INFO' },
@@ -214,11 +217,7 @@ export const ToastAlertStackScene: React.FC<{
       <div style={{ width: 1080, display: 'flex', flexDirection: 'column', gap: 16 }}>
         {safeToasts.map((t, idx) => {
           const meta = levelMeta[t.level] ?? levelMeta.info;
-          const tIn = spring({
-            frame: Math.max(0, frame - (6 + idx * 8)),
-            fps,
-            config: { damping: 14, stiffness: 160 },
-          });
+          const pacing = getItemPacing(idx, safeToasts.length);
 
           return (
             <div
@@ -227,15 +226,17 @@ export const ToastAlertStackScene: React.FC<{
                 padding: '20px 26px',
                 borderRadius: 18,
                 background: theme.bgCardElevated,
-                border: `1.5px solid ${meta.color}`,
+                border: `${pacing.isActive ? 2.5 : 1.5}px solid ${meta.color}`,
                 borderLeft: `8px solid ${meta.color}`,
-                boxShadow: theme.shadowCard,
+                boxShadow: pacing.isActive
+                  ? `0 0 32px ${meta.bg}, ${theme.shadowCard}`
+                  : theme.shadowCard,
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 gap: 20,
-                opacity: tIn,
-                transform: `translateX(${interpolate(tIn, [0, 1], [48, 0])}px)`,
+                opacity: pacing.opacity,
+                transform: `translateX(${interpolate(pacing.reveal, [0, 1], [48, 0])}px) scale(${pacing.focusScale.toFixed(4)})`,
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>

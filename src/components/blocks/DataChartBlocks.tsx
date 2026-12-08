@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate, spring } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 import { IconName, IconResolver } from '../IconResolver';
 
 export interface BarChartItem {
@@ -16,10 +17,10 @@ export const BarChartScene: React.FC<{
   bars: BarChartItem[];
   theme: ThemeTokens;
 }> = ({ heading, unit = '', bars, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const headIn = spring({ frame, fps, config: { damping: 16, stiffness: 140 } });
-  const maxVal = Math.max(1, ...bars.map((b) => Math.abs(b.value)));
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
+  const headIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 140 } });
+  const visibleBars = bars.slice(0, 6);
+  const maxVal = Math.max(1, ...visibleBars.map((b) => Math.abs(b.value)));
 
   return (
     <div
@@ -60,12 +61,16 @@ export const BarChartScene: React.FC<{
           boxShadow: theme.shadowCard,
         }}
       >
-        {bars.slice(0, 6).map((bar, idx) => {
-          const itemIn = spring({
-            frame: Math.max(0, frame - 6 - idx * 5),
-            fps,
-            config: { damping: 15, stiffness: 120 },
+        {visibleBars.map((bar, idx) => {
+          const pacing = getItemPacing(idx, visibleBars.length, {
+            startRatio: 0.06,
+            endRatio: 0.76,
+            damping: 15,
+            stiffness: 120,
+            activeScale: 1.025,
           });
+          const itemIn = pacing.reveal;
+          const isEmphasized = Boolean(bar.highlight) || pacing.isActive;
           const ratio = Math.max(0.06, Math.min(1, Math.abs(bar.value) / maxVal));
           const displayNum =
             Number.isInteger(bar.value)
@@ -73,14 +78,24 @@ export const BarChartScene: React.FC<{
               : (bar.value * itemIn).toFixed(1);
 
           return (
-            <div key={idx} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <div
+              key={idx}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+                opacity: pacing.opacity,
+                transform: `scale(${pacing.focusScale})`,
+                transformOrigin: 'left center',
+              }}
+            >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
                   <span
                     style={{
                       fontSize: 25,
                       fontWeight: 800,
-                      color: bar.highlight ? theme.accentBright : theme.textPrimary,
+                      color: isEmphasized ? theme.accentBright : theme.textPrimary,
                     }}
                   >
                     {bar.label}
@@ -94,7 +109,7 @@ export const BarChartScene: React.FC<{
                     fontFamily: theme.fontMono,
                     fontSize: 28,
                     fontWeight: 900,
-                    color: bar.highlight ? theme.accentBright : theme.textSecondary,
+                    color: isEmphasized ? theme.accentBright : theme.textSecondary,
                   }}
                 >
                   {displayNum}
@@ -110,6 +125,7 @@ export const BarChartScene: React.FC<{
                   background: theme.surfaceMuted,
                   overflow: 'hidden',
                   padding: 3,
+                  boxShadow: pacing.isActive ? `0 0 0 1.5px ${theme.accentBorder}` : 'none',
                 }}
               >
                 <div
@@ -117,12 +133,12 @@ export const BarChartScene: React.FC<{
                     width: `${ratio * 100 * itemIn}%`,
                     height: '100%',
                     borderRadius: 999,
-                    background: bar.highlight
+                    background: isEmphasized
                       ? `linear-gradient(90deg, ${theme.accent}, ${theme.accentBright})`
                       : theme.isLight
                         ? 'linear-gradient(90deg, rgba(82, 80, 81, 0.35), rgba(82, 80, 81, 0.55))'
                         : 'linear-gradient(90deg, rgba(255,255,255,0.22), rgba(255,255,255,0.42))',
-                    boxShadow: bar.highlight ? `0 0 22px ${theme.accentSoft}` : 'none',
+                    boxShadow: isEmphasized ? `0 0 22px ${theme.accentSoft}` : 'none',
                   }}
                 />
               </div>
@@ -159,9 +175,8 @@ export const StatCounterScene: React.FC<{
   stats: StatMetricItem[];
   theme: ThemeTokens;
 }> = ({ heading, stats, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const headIn = spring({ frame, fps, config: { damping: 16, stiffness: 140 } });
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
+  const headIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 140 } });
   const list = stats.slice(0, 4);
 
   return (
@@ -198,19 +213,22 @@ export const StatCounterScene: React.FC<{
         }}
       >
         {list.map((st, idx) => {
-          const cardIn = spring({
-            frame: Math.max(0, frame - 5 - idx * 6),
-            fps,
-            config: { damping: 14, stiffness: 130 },
+          const pacing = getItemPacing(idx, list.length, {
+            startRatio: 0.06,
+            endRatio: 0.74,
+            damping: 14,
+            stiffness: 130,
+            activeScale: 1.04,
           });
-          const isHi = st.highlight ?? idx === 0;
+          const cardIn = pacing.reveal;
+          const isHi = (st.highlight ?? idx === 0) || pacing.isActive;
 
           return (
             <div
               key={idx}
               style={{
                 background: isHi ? theme.bgCardElevated : theme.bgCard,
-                border: `2px solid ${isHi ? theme.accent : theme.borderSubtle}`,
+                border: `2px solid ${pacing.isActive ? theme.accentBright : isHi ? theme.accent : theme.borderSubtle}`,
                 borderRadius: 24,
                 padding: '36px 28px',
                 display: 'flex',
@@ -218,8 +236,8 @@ export const StatCounterScene: React.FC<{
                 alignItems: 'center',
                 textAlign: 'center',
                 gap: 16,
-                opacity: cardIn,
-                transform: `translateY(${interpolate(cardIn, [0, 1], [28, 0])}px) scale(${interpolate(cardIn, [0, 1], [0.92, 1])})`,
+                opacity: pacing.opacity,
+                transform: `translateY(${interpolate(cardIn, [0, 1], [28, 0])}px) scale(${interpolate(cardIn, [0, 1], [0.92, 1]) * pacing.focusScale})`,
                 boxShadow: isHi
                   ? (theme.isLight ? theme.shadowCard : `0 20px 55px rgba(0,0,0,0.5), 0 0 36px ${theme.accentSoft}`)
                   : theme.shadowCard,
@@ -292,11 +310,19 @@ export const DonutChartScene: React.FC<{
   segments: DonutSegmentItem[];
   theme: ThemeTokens;
 }> = ({ heading, centerValue, centerLabel, segments, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const sweep = spring({ frame: Math.max(0, frame - 4), fps, config: { damping: 18, stiffness: 95 } });
+  const { rangeProgress, getItemPacing } = useBeatPacing();
+  const sweep = rangeProgress(0.06, 0.78);
 
   const items = segments.slice(0, 5);
+  const itemPacings = items.map((_, i) =>
+    getItemPacing(i, items.length, {
+      startRatio: 0.06,
+      endRatio: 0.76,
+      damping: 15,
+      stiffness: 135,
+      activeScale: 1.03,
+    })
+  );
   const total = Math.max(1, items.reduce((acc, s) => acc + Math.max(0.1, s.value), 0));
   const radius = 148;
   const circumference = 2 * Math.PI * radius;
@@ -338,11 +364,13 @@ export const DonutChartScene: React.FC<{
               strokeWidth={40}
             />
             {items.map((seg, i) => {
+              const pacing = itemPacings[i];
               const frac = Math.max(0.01, seg.value) / total;
               const segLen = circumference * frac * sweep;
               const dashOffset = -accOffset * sweep;
               accOffset += circumference * frac;
-              const col = seg.highlight ? theme.accentBright : palette[i % palette.length];
+              const isFocus = pacing.isActive;
+              const col = seg.highlight || isFocus ? theme.accentBright : palette[i % palette.length];
               return (
                 <circle
                   key={i}
@@ -351,10 +379,11 @@ export const DonutChartScene: React.FC<{
                   r={radius}
                   fill="none"
                   stroke={col}
-                  strokeWidth={seg.highlight ? 44 : 38}
+                  strokeWidth={isFocus ? 48 : seg.highlight ? 44 : 38}
                   strokeDasharray={`${Math.max(0, segLen - 4)} ${circumference}`}
                   strokeDashoffset={dashOffset}
                   strokeLinecap="round"
+                  opacity={pacing.isPending ? 0.4 : 1}
                 />
               );
             })}
@@ -389,27 +418,26 @@ export const DonutChartScene: React.FC<{
         {/* 右側圖例卡片 */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16, width: 580 }}>
           {items.map((seg, i) => {
-            const rowIn = spring({
-              frame: Math.max(0, frame - 8 - i * 5),
-              fps,
-              config: { damping: 15, stiffness: 135 },
-            });
-            const col = seg.highlight ? theme.accentBright : palette[i % palette.length];
+            const pacing = itemPacings[i];
+            const rowIn = pacing.reveal;
+            const isFocus = pacing.isActive;
+            const col = seg.highlight || isFocus ? theme.accentBright : palette[i % palette.length];
             const pct = Math.round((Math.max(0, seg.value) / total) * 100);
             return (
               <div
                 key={i}
                 style={{
-                  background: theme.bgCard,
-                  border: `1.5px solid ${seg.highlight ? theme.accentBorder : theme.borderSubtle}`,
+                  background: isFocus ? theme.bgCardElevated : theme.bgCard,
+                  border: `1.5px solid ${isFocus ? theme.accentBright : seg.highlight ? theme.accentBorder : theme.borderSubtle}`,
                   borderRadius: 16,
                   padding: '16px 22px',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   gap: 18,
-                  opacity: rowIn,
-                  transform: `translateX(${interpolate(rowIn, [0, 1], [26, 0])}px)`,
+                  opacity: pacing.opacity,
+                  transform: `translateX(${interpolate(rowIn, [0, 1], [26, 0])}px) scale(${pacing.focusScale})`,
+                  boxShadow: isFocus ? `0 12px 32px ${theme.accentSoft}` : 'none',
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>

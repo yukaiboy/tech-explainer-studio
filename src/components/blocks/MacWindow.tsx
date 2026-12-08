@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate, spring } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 import { IconName, IconResolver } from '../IconResolver';
 
 interface MacWindowProps {
@@ -22,14 +23,15 @@ export const MacWindow: React.FC<MacWindowProps> = ({
   delayFrames = 0,
   children,
 }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview } = useBeatPacing();
 
-  const enter = spring({
-    frame: Math.max(0, frame - delayFrames),
-    fps,
-    config: { damping: 16, stiffness: 130 },
-  });
+  const enter = isPreview
+    ? 1
+    : spring({
+        frame: Math.max(0, frame - delayFrames),
+        fps,
+        config: { damping: 16, stiffness: 130 },
+      });
 
   return (
     <div
@@ -149,18 +151,26 @@ export const ModeToggleScene: React.FC<ModeToggleSceneProps> = ({
   rightLabel,
   leftDesc,
   rightDesc,
-  switchAtFrame = 45,
+  switchAtFrame,
   theme,
 }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, audioDurationFrames } = useBeatPacing();
 
-  const toggleProgress = spring({
-    frame: Math.max(0, frame - switchAtFrame),
-    fps,
-    config: { damping: 15, stiffness: 150 },
-  });
-  const isSwitched = frame >= switchAtFrame;
+  // 若未手動指定 switchAtFrame，則依語音進度中段（約 45%）自動切換
+  const effectiveSwitchFrame = switchAtFrame ?? Math.round(audioDurationFrames * 0.45);
+  const toggleProgress = isPreview
+    ? 1
+    : spring({
+        frame: Math.max(0, frame - effectiveSwitchFrame),
+        fps,
+        config: { damping: 15, stiffness: 150 },
+      });
+  const isSwitched = isPreview ? true : frame >= effectiveSwitchFrame;
+  const cardScale = isPreview
+    ? 1
+    : isSwitched
+      ? interpolate(toggleProgress, [0, 0.5, 1], [0.96, 1.03, 1])
+      : 1;
 
   return (
     <div
@@ -235,10 +245,12 @@ export const ModeToggleScene: React.FC<ModeToggleSceneProps> = ({
             padding: '22px 38px',
             borderRadius: 16,
             backgroundColor: isSwitched ? theme.accentSoft : theme.surfaceMuted,
-            border: `1.5px solid ${isSwitched ? theme.accentBorder : theme.borderSubtle}`,
+            border: `1.5px solid ${isSwitched ? theme.accentBright : theme.borderSubtle}`,
+            boxShadow: isSwitched ? `0 0 28px ${theme.accentSoft}` : 'none',
             display: 'flex',
             alignItems: 'center',
             gap: 18,
+            transform: `scale(${cardScale})`,
           }}
         >
           <IconResolver

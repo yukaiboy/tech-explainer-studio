@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 import { IconName, IconResolver } from '../IconResolver';
 import { MacWindow } from './MacWindow';
 
@@ -23,8 +24,7 @@ export const PromptTemplateScene: React.FC<PromptTemplateSceneProps> = ({
   rules,
   theme,
 }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { getItemPacing } = useBeatPacing();
 
   return (
     <div
@@ -72,11 +72,15 @@ export const PromptTemplateScene: React.FC<PromptTemplateSceneProps> = ({
           {/* 結構化提示詞三要素卡片 */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             {rules.map((rule, idx) => {
-              const itemIn = spring({
-                frame: Math.max(0, frame - (12 + idx * 12)),
-                fps,
-                config: { damping: 15, stiffness: 155 },
+              const itemPacing = getItemPacing(idx, rules.length, {
+                startRatio: 0.06,
+                endRatio: 0.76,
+                damping: 15,
+                stiffness: 155,
+                activeScale: 1.025,
+                pastOpacity: 0.9,
               });
+              const isLast = idx === rules.length - 1;
 
               return (
                 <div
@@ -87,16 +91,21 @@ export const PromptTemplateScene: React.FC<PromptTemplateSceneProps> = ({
                     gap: 22,
                     padding: '20px 28px',
                     borderRadius: 18,
-                    backgroundColor: theme.surfaceMuted,
-                    border: `1.5px solid ${
-                      idx === rules.length - 1
-                        ? theme.accentBorder
-                        : theme.borderSubtle
+                    backgroundColor: itemPacing.isActive ? theme.bgCardElevated : theme.surfaceMuted,
+                    border: `${itemPacing.isActive ? 2 : 1.5}px solid ${
+                      itemPacing.isActive
+                        ? theme.accentBright
+                        : isLast
+                          ? theme.accentBorder
+                          : theme.borderSubtle
                     }`,
-                    boxShadow:
-                      idx === rules.length - 1 ? `0 0 26px ${theme.accentSoft}` : 'none',
-                    opacity: itemIn,
-                    transform: `translateX(${interpolate(itemIn, [0, 1], [36, 0])}px)`,
+                    boxShadow: itemPacing.isActive
+                      ? `0 0 30px ${theme.accentSoft}`
+                      : isLast
+                        ? `0 0 20px ${theme.accentSoft}`
+                        : 'none',
+                    opacity: itemPacing.opacity,
+                    transform: `translateX(${interpolate(itemPacing.reveal, [0, 1], [36, 0])}px) scale(${itemPacing.focusScale})`,
                   }}
                 >
                   <div

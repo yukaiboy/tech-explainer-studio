@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate, spring } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 import { IconName, IconResolver } from '../IconResolver';
 import { MacWindow } from './MacWindow';
 
@@ -15,8 +16,8 @@ export const ChatBubblesScene: React.FC<{
   messages: ChatBubbleMessage[];
   theme: ThemeTokens;
 }> = ({ windowTitle, messages, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { getItemPacing } = useBeatPacing();
+  const visibleMessages = messages.slice(0, 4);
 
   return (
     <div
@@ -41,12 +42,8 @@ export const ChatBubblesScene: React.FC<{
             padding: '0 14px',
           }}
         >
-          {messages.slice(0, 4).map((msg, i) => {
-            const popIn = spring({
-              frame: Math.max(0, frame - 5 - i * 8),
-              fps,
-              config: { damping: 15, stiffness: 135 },
-            });
+          {visibleMessages.map((msg, i) => {
+            const pacing = getItemPacing(i, visibleMessages.length);
             const isUser = msg.sender === 'user';
 
             return (
@@ -57,8 +54,9 @@ export const ChatBubblesScene: React.FC<{
                   justifyContent: isUser ? 'flex-end' : 'flex-start',
                   alignItems: 'flex-end',
                   gap: 14,
-                  opacity: popIn,
-                  transform: `translateY(${interpolate(popIn, [0, 1], [18, 0])}px)`,
+                  opacity: pacing.opacity,
+                  transform: `translateY(${interpolate(pacing.reveal, [0, 1], [18, 0])}px) scale(${pacing.focusScale.toFixed(4)})`,
+                  transformOrigin: isUser ? 'right center' : 'left center',
                 }}
               >
                 {!isUser && (
@@ -67,9 +65,9 @@ export const ChatBubblesScene: React.FC<{
                       width: 46,
                       height: 46,
                       borderRadius: 14,
-                      background: theme.accentSoft,
-                      border: `1.5px solid ${theme.accentBorder}`,
-                      color: theme.accentBright,
+                      background: pacing.isActive ? theme.accent : theme.accentSoft,
+                      border: `1.5px solid ${pacing.isActive ? theme.accentBright : theme.accentBorder}`,
+                      color: pacing.isActive ? theme.textOnAccent : theme.accentBright,
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -85,8 +83,13 @@ export const ChatBubblesScene: React.FC<{
                     maxWidth: '76%',
                     padding: '16px 22px',
                     borderRadius: isUser ? '20px 20px 4px 20px' : '20px 20px 20px 4px',
-                    background: isUser ? theme.accent : theme.surfaceMuted,
-                    border: isUser ? 'none' : `1px solid ${theme.accentBorder}`,
+                    background: isUser ? theme.accent : pacing.isActive ? theme.bgCardElevated : theme.surfaceMuted,
+                    border: isUser
+                      ? pacing.isActive
+                        ? `2px solid ${theme.accentBright}`
+                        : 'none'
+                      : `${pacing.isActive ? 2 : 1}px solid ${pacing.isActive ? theme.accentBright : theme.accentBorder}`,
+                    boxShadow: pacing.isActive ? `0 0 28px ${theme.accentSoft}` : undefined,
                     color: isUser ? theme.textOnAccent : theme.textPrimary,
                     fontWeight: isUser ? 800 : 600,
                     fontSize: 21,
@@ -131,9 +134,9 @@ export const BrowserMockupScene: React.FC<{
   cards: BrowserCardItem[];
   theme: ThemeTokens;
 }> = ({ url, pageTitle, statusBadge, cards, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const winIn = spring({ frame, fps, config: { damping: 16, stiffness: 130 } });
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
+  const winIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 130 } });
+  const visibleCards = cards.slice(0, 3);
 
   return (
     <div
@@ -218,30 +221,28 @@ export const BrowserMockupScene: React.FC<{
           <div
             style={{
               display: 'grid',
-              gridTemplateColumns: `repeat(${Math.min(3, Math.max(2, cards.length))}, 1fr)`,
+              gridTemplateColumns: `repeat(${Math.min(3, Math.max(2, visibleCards.length))}, 1fr)`,
               gap: 22,
               flex: 1,
             }}
           >
-            {cards.slice(0, 3).map((c, idx) => {
-              const cIn = spring({
-                frame: Math.max(0, frame - 8 - idx * 6),
-                fps,
-                config: { damping: 15, stiffness: 135 },
-              });
+            {visibleCards.map((c, idx) => {
+              const pacing = getItemPacing(idx, visibleCards.length);
+              const highlighted = pacing.isActive || idx === 0;
               return (
                 <div
                   key={idx}
                   style={{
-                    background: theme.surfaceMuted,
-                    border: `1.5px solid ${idx === 0 ? theme.accent : theme.borderSubtle}`,
+                    background: pacing.isActive ? theme.bgCard : theme.surfaceMuted,
+                    border: `${pacing.isActive ? 2.5 : 1.5}px solid ${pacing.isActive ? theme.accentBright : idx === 0 ? theme.accent : theme.borderSubtle}`,
+                    boxShadow: pacing.isActive ? `0 0 28px ${theme.accentSoft}` : undefined,
                     borderRadius: 20,
                     padding: '26px 26px',
                     display: 'flex',
                     flexDirection: 'column',
                     justifyContent: 'space-between',
-                    opacity: cIn,
-                    transform: `translateY(${interpolate(cIn, [0, 1], [20, 0])}px)`,
+                    opacity: pacing.opacity,
+                    transform: `translateY(${interpolate(pacing.reveal, [0, 1], [20, 0])}px) scale(${pacing.focusScale.toFixed(4)})`,
                   }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -257,7 +258,7 @@ export const BrowserMockupScene: React.FC<{
                       fontFamily: theme.fontMono,
                       fontSize: 42,
                       fontWeight: 900,
-                      color: idx === 0 ? theme.accentBright : theme.textPrimary,
+                      color: highlighted ? theme.accentBright : theme.textPrimary,
                     }}
                   >
                     {c.value}
@@ -293,9 +294,10 @@ export const PhoneMockupScene: React.FC<{
   sidePoints: PhoneSidePoint[];
   theme: ThemeTokens;
 }> = ({ appTitle, screenSubtitle, screenItems, sidePoints, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const phoneIn = spring({ frame, fps, config: { damping: 15, stiffness: 130 } });
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
+  const phoneIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 15, stiffness: 130 } });
+  const visibleScreenItems = screenItems.slice(0, 4);
+  const visibleSidePoints = sidePoints.slice(0, 3);
 
   return (
     <div
@@ -344,54 +346,60 @@ export const PhoneMockupScene: React.FC<{
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, flex: 1 }}>
-          {screenItems.slice(0, 4).map((si, idx) => (
-            <div
-              key={idx}
-              style={{
-                background: theme.surfaceMuted,
-                border: `1px solid ${theme.borderSubtle}`,
-                borderRadius: 16,
-                padding: '14px 16px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 10,
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <div style={{ color: theme.accentBright }}>
-                  <IconResolver name={si.icon} size={20} />
+          {visibleScreenItems.map((si, idx) => {
+            const siPacing = getItemPacing(idx, visibleScreenItems.length, {
+              startRatio: 0.06,
+              endRatio: 0.72,
+            });
+            return (
+              <div
+                key={idx}
+                style={{
+                  background: siPacing.isActive ? theme.bgCard : theme.surfaceMuted,
+                  border: `${siPacing.isActive ? 2 : 1}px solid ${siPacing.isActive ? theme.accentBright : theme.borderSubtle}`,
+                  boxShadow: siPacing.isActive ? `0 0 18px ${theme.accentSoft}` : undefined,
+                  borderRadius: 16,
+                  padding: '14px 16px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  opacity: siPacing.opacity,
+                  transform: `translateY(${interpolate(siPacing.reveal, [0, 1], [12, 0])}px) scale(${siPacing.focusScale.toFixed(4)})`,
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div style={{ color: theme.accentBright }}>
+                    <IconResolver name={si.icon} size={20} />
+                  </div>
+                  <span style={{ fontSize: 17.5, fontWeight: 700, color: theme.textPrimary }}>
+                    {si.title}
+                  </span>
                 </div>
-                <span style={{ fontSize: 17.5, fontWeight: 700, color: theme.textPrimary }}>
-                  {si.title}
+                <span style={{ fontSize: 14, fontWeight: 800, color: theme.success }}>
+                  {si.status}
                 </span>
               </div>
-              <span style={{ fontSize: 14, fontWeight: 800, color: theme.success }}>
-                {si.status}
-              </span>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
       {/* 右側重點說明清單 */}
       <div style={{ width: 640, display: 'flex', flexDirection: 'column', gap: 24 }}>
-        {sidePoints.slice(0, 3).map((pt, idx) => {
-          const pIn = spring({
-            frame: Math.max(0, frame - 8 - idx * 6),
-            fps,
-            config: { damping: 15, stiffness: 135 },
-          });
+        {visibleSidePoints.map((pt, idx) => {
+          const ptPacing = getItemPacing(idx, visibleSidePoints.length);
           return (
             <div
               key={idx}
               style={{
-                background: theme.bgCard,
-                border: `1.5px solid ${idx === 0 ? theme.accent : theme.borderSubtle}`,
+                background: ptPacing.isActive ? theme.bgCardElevated : theme.bgCard,
+                border: `${ptPacing.isActive ? 2.5 : 1.5}px solid ${ptPacing.isActive ? theme.accentBright : idx === 0 ? theme.accent : theme.borderSubtle}`,
+                boxShadow: ptPacing.isActive ? `0 0 30px ${theme.accentSoft}, ${theme.shadowCard}` : theme.shadowCard,
                 borderRadius: 20,
                 padding: '24px 28px',
-                opacity: pIn,
-                transform: `translateX(${interpolate(pIn, [0, 1], [26, 0])}px)`,
+                opacity: ptPacing.opacity,
+                transform: `translateX(${interpolate(ptPacing.reveal, [0, 1], [26, 0])}px) scale(${ptPacing.focusScale.toFixed(4)})`,
               }}
             >
               <div style={{ fontSize: 25, fontWeight: 900, color: theme.accentBright, marginBottom: 6 }}>

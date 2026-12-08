@@ -1,6 +1,6 @@
 {
   "name": "tech-explainer-studio",
-  "version": "1.1.4",
+  "version": "1.2.0",
   "description": "程式化 2D 向量 UI 動態圖解科技解說影片工作室（Remotion + Edge TTS）",
   "private": true,
   "scripts": {

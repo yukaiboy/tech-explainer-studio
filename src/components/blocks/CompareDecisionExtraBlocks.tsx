@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate, spring } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 import { IconResolver } from '../IconResolver';
 
 // ============================================================================
@@ -20,10 +21,9 @@ export const SliderSpectrumScene: React.FC<{
   markers: SpectrumMarkerItem[];
   theme: ThemeTokens;
 }> = ({ heading, leftPole, rightPole, markers = [], theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
-  const barIn = spring({ frame, fps, config: { damping: 16, stiffness: 130 } });
+  const barIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 130 } });
   const safeMarkers = markers.slice(0, 5);
 
   return (
@@ -76,13 +76,15 @@ export const SliderSpectrumScene: React.FC<{
         {/* 光譜定位標記點（上下交錯避免文字重疊） */}
         {safeMarkers.map((m, idx) => {
           const clampedPos = Math.max(4, Math.min(96, m.position));
-          const mIn = spring({
-            frame: Math.max(0, frame - (12 + idx * 7)),
-            fps,
-            config: { damping: 14, stiffness: 155 },
+          const pacing = getItemPacing(idx, safeMarkers.length, {
+            startRatio: 0.12,
+            endRatio: 0.74,
+            activeScale: 1.05,
+            pastOpacity: 0.9,
           });
           const isTop = idx % 2 === 0;
-          const floatY = Math.sin(frame * 0.05 + idx) * 3;
+          const floatY = isPreview ? 0 : Math.sin(frame * 0.05 + idx) * 3;
+          const isLit = pacing.isActive || m.highlight;
 
           return (
             <div
@@ -92,9 +94,9 @@ export const SliderSpectrumScene: React.FC<{
                 left: `${clampedPos}%`,
                 top: isTop ? 24 : 236,
                 transform: `translateX(-50%) translateY(${
-                  interpolate(mIn, [0, 1], [isTop ? -22 : 22, 0]) + floatY
-                }px)`,
-                opacity: mIn,
+                  interpolate(pacing.reveal, [0, 1], [isTop ? -22 : 22, 0]) + floatY
+                }px) scale(${pacing.focusScale})`,
+                opacity: pacing.opacity,
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
@@ -108,7 +110,7 @@ export const SliderSpectrumScene: React.FC<{
                   style={{
                     width: 3,
                     height: 36,
-                    background: m.highlight ? theme.accentBright : theme.borderSubtle,
+                    background: isLit ? theme.accentBright : theme.borderSubtle,
                   }}
                 />
               )}
@@ -116,9 +118,9 @@ export const SliderSpectrumScene: React.FC<{
                 style={{
                   padding: '14px 18px',
                   borderRadius: 16,
-                  background: m.highlight ? theme.bgCardElevated : theme.bgCard,
-                  border: `2px solid ${m.highlight ? theme.accentBright : theme.borderSubtle}`,
-                  boxShadow: m.highlight
+                  background: isLit ? theme.bgCardElevated : theme.bgCard,
+                  border: `2px solid ${isLit ? theme.accentBright : theme.borderSubtle}`,
+                  boxShadow: isLit
                     ? `${theme.shadowCard}, 0 0 26px ${theme.accentSoft}`
                     : theme.shadowCard,
                   width: '100%',
@@ -128,7 +130,7 @@ export const SliderSpectrumScene: React.FC<{
                   style={{
                     fontSize: 22,
                     fontWeight: 900,
-                    color: m.highlight ? theme.accentBright : theme.textPrimary,
+                    color: isLit ? theme.accentBright : theme.textPrimary,
                   }}
                 >
                   {m.label}
@@ -144,7 +146,7 @@ export const SliderSpectrumScene: React.FC<{
                   style={{
                     width: 3,
                     height: 36,
-                    background: m.highlight ? theme.accentBright : theme.borderSubtle,
+                    background: isLit ? theme.accentBright : theme.borderSubtle,
                   }}
                 />
               )}
@@ -171,10 +173,17 @@ export const TradeoffTriangleScene: React.FC<{
   focusNote: string;
   theme: ThemeTokens;
 }> = ({ heading, vertices = [], focusEdge = 'top-left', focusNote, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, audioDurationFrames, getItemPacing } = useBeatPacing();
 
-  const triIn = spring({ frame, fps, config: { damping: 15, stiffness: 125 } });
+  const triIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 15, stiffness: 125 } });
+  const decisionDelay = Math.round(audioDurationFrames * 0.6);
+  const decisionIn = isPreview
+    ? 1
+    : spring({
+        frame: Math.max(0, frame - decisionDelay),
+        fps,
+        config: { damping: 15, stiffness: 140 },
+      });
   const v0 = vertices[0] ?? { label: '一致性', desc: '強資料保證' };
   const v1 = vertices[1] ?? { label: '可用性', desc: '低延遲不斷線' };
   const v2 = vertices[2] ?? { label: '分區容錯', desc: '跨節點韌性' };
@@ -187,7 +196,7 @@ export const TradeoffTriangleScene: React.FC<{
         : focusEdge === 'bottom'
           ? { x: 320, y: 375 }
           : { x: 320, y: 270 };
-  const pulse = 1 + 0.12 * Math.sin(frame * 0.12);
+  const pulse = isPreview ? 1 : 1 + 0.12 * Math.sin(frame * 0.12);
 
   return (
     <div
@@ -252,43 +261,57 @@ export const TradeoffTriangleScene: React.FC<{
             <circle
               cx={dotPos.x}
               cy={dotPos.y}
-              r={18 * pulse}
+              r={18 * pulse * decisionIn}
               fill={theme.success}
-              opacity={0.28}
+              opacity={0.28 * decisionIn}
             />
-            <circle cx={dotPos.x} cy={dotPos.y} r="10" fill={theme.success} />
+            <circle cx={dotPos.x} cy={dotPos.y} r={10 * decisionIn} fill={theme.success} opacity={decisionIn} />
           </svg>
 
           {/* 三頂點卡片 */}
           {[
-            { item: v0, style: { top: 0, left: '50%', transform: 'translateX(-50%)' } },
-            { item: v1, style: { bottom: 6, left: 0 } },
-            { item: v2, style: { bottom: 6, right: 0 } },
-          ].map(({ item, style }, idx) => (
-            <div
-              key={idx}
-              style={{
-                position: 'absolute',
-                ...style,
-                padding: '12px 22px',
-                borderRadius: 16,
-                background: theme.bgCardElevated,
-                border: `2px solid ${theme.accentBorder}`,
-                boxShadow: theme.shadowCard,
-                textAlign: 'center',
-                minWidth: 190,
-              }}
-            >
-              <div style={{ fontSize: 24, fontWeight: 900, color: theme.textPrimary }}>
-                {item.label}
-              </div>
-              {item.desc && (
-                <div style={{ fontSize: 15, color: theme.textSecondary, marginTop: 2 }}>
-                  {item.desc}
+            { item: v0, style: { top: 0, left: '50%' as const }, baseTransform: 'translateX(-50%) ' },
+            { item: v1, style: { bottom: 6, left: 0 }, baseTransform: '' },
+            { item: v2, style: { bottom: 6, right: 0 }, baseTransform: '' },
+          ].map(({ item, style, baseTransform }, idx) => {
+            const pacing = getItemPacing(idx, 3, {
+              startRatio: 0.08,
+              endRatio: 0.54,
+              activeScale: 1.05,
+              pastOpacity: 0.92,
+            });
+            return (
+              <div
+                key={idx}
+                style={{
+                  position: 'absolute',
+                  ...style,
+                  padding: '12px 22px',
+                  borderRadius: 16,
+                  background: theme.bgCardElevated,
+                  border: `2px solid ${pacing.isActive ? theme.accentBright : theme.accentBorder}`,
+                  boxShadow: pacing.isActive
+                    ? `${theme.shadowCard}, 0 0 24px ${theme.accentSoft}`
+                    : theme.shadowCard,
+                  textAlign: 'center',
+                  minWidth: 190,
+                  opacity: pacing.opacity,
+                  transform: `${baseTransform}scale(${
+                    interpolate(pacing.reveal, [0, 1], [0.85, 1]) * pacing.focusScale
+                  })`,
+                }}
+              >
+                <div style={{ fontSize: 24, fontWeight: 900, color: theme.textPrimary }}>
+                  {item.label}
                 </div>
-              )}
-            </div>
-          ))}
+                {item.desc && (
+                  <div style={{ fontSize: 15, color: theme.textSecondary, marginTop: 2 }}>
+                    {item.desc}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
 
         {/* 右側取捨結論卡 */}
@@ -303,7 +326,12 @@ export const TradeoffTriangleScene: React.FC<{
             display: 'flex',
             flexDirection: 'column',
             gap: 16,
-            opacity: triIn,
+            opacity: decisionIn,
+            transform: `translateX(${interpolate(decisionIn, [0, 1], [28, 0])}px) scale(${interpolate(
+              decisionIn,
+              [0, 1],
+              [0.95, 1]
+            )})`,
           }}
         >
           <span
@@ -344,12 +372,11 @@ export const MatrixFeatureMapScene: React.FC<{
   rows: MatrixFeatureRow[];
   theme: ThemeTokens;
 }> = ({ heading, columns = [], highlightColIndex = -1, rows = [], theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
   const safeCols = columns.slice(0, 4);
   const safeRows = rows.slice(0, 6);
-  const tableIn = spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
+  const tableIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
 
   return (
     <div
@@ -413,10 +440,11 @@ export const MatrixFeatureMapScene: React.FC<{
 
         {/* 資料列 */}
         {safeRows.map((row, rIdx) => {
-          const rowIn = spring({
-            frame: Math.max(0, frame - (8 + rIdx * 5)),
-            fps,
-            config: { damping: 16, stiffness: 155 },
+          const pacing = getItemPacing(rIdx, safeRows.length, {
+            startRatio: 0.1,
+            endRatio: 0.76,
+            activeScale: 1.01,
+            pastOpacity: 0.9,
           });
           return (
             <div
@@ -426,8 +454,10 @@ export const MatrixFeatureMapScene: React.FC<{
                 gridTemplateColumns: `2.1fr repeat(${Math.max(1, safeCols.length)}, 1fr)`,
                 borderBottom:
                   rIdx < safeRows.length - 1 ? `1px solid ${theme.borderSubtle}` : 'none',
-                opacity: rowIn,
-                transform: `translateY(${interpolate(rowIn, [0, 1], [14, 0])}px)`,
+                background: pacing.isActive ? theme.accentSoft : 'transparent',
+                boxShadow: pacing.isActive ? `inset 4px 0 0 ${theme.accentBright}` : 'none',
+                opacity: pacing.opacity,
+                transform: `translateY(${interpolate(pacing.reveal, [0, 1], [14, 0])}px) scale(${pacing.focusScale})`,
               }}
             >
               <div
@@ -527,13 +557,35 @@ export const VersusScoreboardScene: React.FC<{
   verdictBadge?: string;
   theme: ThemeTokens;
 }> = ({ heading, leftName, rightName, rounds = [], verdictBadge, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, audioDurationFrames, getItemPacing } = useBeatPacing();
 
   const safeRounds = rounds.slice(0, 5);
-  const leftTotal = safeRounds.reduce((acc, r) => acc + r.leftScore, 0);
-  const rightTotal = safeRounds.reduce((acc, r) => acc + r.rightScore, 0);
-  const topIn = spring({ frame, fps, config: { damping: 15, stiffness: 135 } });
+  const roundPacings = safeRounds.map((_, idx) =>
+    getItemPacing(idx, safeRounds.length, {
+      startRatio: 0.1,
+      endRatio: 0.72,
+      activeScale: 1.02,
+      pastOpacity: 0.9,
+    })
+  );
+  // 頂部總分隨已登場的回合即時累加
+  const leftTotal = safeRounds.reduce(
+    (acc, r, idx) => acc + Math.round(r.leftScore * (isPreview ? 1 : roundPacings[idx].reveal)),
+    0
+  );
+  const rightTotal = safeRounds.reduce(
+    (acc, r, idx) => acc + Math.round(r.rightScore * (isPreview ? 1 : roundPacings[idx].reveal)),
+    0
+  );
+  const topIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 15, stiffness: 135 } });
+  const verdictDelay = Math.round(audioDurationFrames * 0.76);
+  const verdictIn = isPreview
+    ? 1
+    : spring({
+        frame: Math.max(0, frame - verdictDelay),
+        fps,
+        config: { damping: 15, stiffness: 145 },
+      });
 
   return (
     <div
@@ -618,13 +670,9 @@ export const VersusScoreboardScene: React.FC<{
       {/* 各回合對決條 */}
       <div style={{ width: 1260, display: 'flex', flexDirection: 'column', gap: 14 }}>
         {safeRounds.map((r, idx) => {
-          const rIn = spring({
-            frame: Math.max(0, frame - (10 + idx * 6)),
-            fps,
-            config: { damping: 16, stiffness: 150 },
-          });
-          const lPct = Math.max(8, Math.min(100, r.leftScore * 10)) * rIn;
-          const rPct = Math.max(8, Math.min(100, r.rightScore * 10)) * rIn;
+          const pacing = roundPacings[idx];
+          const lPct = Math.max(8, Math.min(100, r.leftScore * 10)) * pacing.reveal;
+          const rPct = Math.max(8, Math.min(100, r.rightScore * 10)) * pacing.reveal;
 
           return (
             <div
@@ -636,9 +684,11 @@ export const VersusScoreboardScene: React.FC<{
                 gap: 20,
                 padding: '14px 24px',
                 borderRadius: 16,
-                background: theme.bgCard,
-                border: `1px solid ${theme.borderSubtle}`,
-                opacity: rIn,
+                background: pacing.isActive ? theme.bgCardElevated : theme.bgCard,
+                border: `1.5px solid ${pacing.isActive ? theme.accentBright : theme.borderSubtle}`,
+                boxShadow: pacing.isActive ? `0 0 24px ${theme.accentSoft}` : 'none',
+                opacity: pacing.opacity,
+                transform: `translateY(${interpolate(pacing.reveal, [0, 1], [14, 0])}px) scale(${pacing.focusScale})`,
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, justifyContent: 'flex-end' }}>
@@ -714,6 +764,12 @@ export const VersusScoreboardScene: React.FC<{
             color: theme.accentBright,
             fontSize: 22,
             fontWeight: 900,
+            opacity: verdictIn,
+            transform: `translateY(${interpolate(verdictIn, [0, 1], [16, 0])}px) scale(${interpolate(
+              verdictIn,
+              [0, 1],
+              [0.92, 1]
+            )})`,
           }}
         >
           {verdictBadge}

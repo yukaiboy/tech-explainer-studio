@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate, spring } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 import { IconName, IconResolver } from '../IconResolver';
 
 // ============================================================================
@@ -20,11 +21,10 @@ export const JsonPayloadInspectorScene: React.FC<{
   fields: JsonFieldItem[];
   theme: ThemeTokens;
 }> = ({ heading, endpointBadge = 'application/json', fields = [], theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
   const safeFields = fields.slice(0, 7);
-  const winIn = spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
+  const winIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
 
   return (
     <div
@@ -73,12 +73,16 @@ export const JsonPayloadInspectorScene: React.FC<{
       >
         <div style={{ color: '#8B949E', fontSize: 20 }}>{'{'}</div>
         {safeFields.map((f, idx) => {
-          const rIn = spring({
-            frame: Math.max(0, frame - (6 + idx * 5)),
-            fps,
-            config: { damping: 16, stiffness: 160 },
+          const rPacing = getItemPacing(idx, safeFields.length, {
+            startRatio: 0.06,
+            endRatio: 0.78,
+            damping: 16,
+            stiffness: 160,
+            activeScale: 1.02,
+            pastOpacity: 0.88,
           });
           const indent = Math.max(0, Math.min(3, f.depth ?? 0)) * 28 + 20;
+          const isLit = rPacing.isActive || Boolean(f.highlight);
 
           return (
             <div
@@ -90,10 +94,17 @@ export const JsonPayloadInspectorScene: React.FC<{
                 padding: '10px 18px',
                 paddingLeft: indent,
                 borderRadius: 12,
-                background: f.highlight ? 'rgba(71, 168, 245, 0.16)' : 'rgba(255,255,255,0.03)',
-                borderLeft: `4px solid ${f.highlight ? theme.accentBright : 'transparent'}`,
-                opacity: rIn,
-                transform: `translateX(${interpolate(rIn, [0, 1], [-16, 0])}px)`,
+                background: rPacing.isActive
+                  ? 'rgba(71, 168, 245, 0.22)'
+                  : f.highlight
+                    ? 'rgba(71, 168, 245, 0.14)'
+                    : 'rgba(255,255,255,0.03)',
+                borderLeft: `4px solid ${isLit ? theme.accentBright : 'transparent'}`,
+                boxShadow: rPacing.isActive
+                  ? `0 0 0 1.5px ${theme.accentBright}, 0 6px 20px ${theme.accentSoft}`
+                  : 'none',
+                opacity: rPacing.opacity,
+                transform: `translateX(${interpolate(rPacing.reveal, [0, 1], [-16, 0])}px) scale(${rPacing.focusScale})`,
               }}
             >
               <div style={{ fontSize: 21 }}>
@@ -144,11 +155,10 @@ export const DnsTlsHandshakeScene: React.FC<{
   totalLatencyBadge?: string;
   theme: ThemeTokens;
 }> = ({ heading, hops = [], totalLatencyBadge, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
   const safeHops = hops.slice(0, 5);
-  const headIn = spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
+  const headIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
 
   return (
     <div
@@ -184,11 +194,15 @@ export const DnsTlsHandshakeScene: React.FC<{
 
       <div style={{ width: 1280, display: 'flex', flexDirection: 'column', gap: 14 }}>
         {safeHops.map((hop, idx) => {
-          const hIn = spring({
-            frame: Math.max(0, frame - (8 + idx * 8)),
-            fps,
-            config: { damping: 15, stiffness: 150 },
+          const hPacing = getItemPacing(idx, safeHops.length, {
+            startRatio: 0.06,
+            endRatio: 0.76,
+            damping: 15,
+            stiffness: 150,
+            activeScale: 1.025,
+            pastOpacity: 0.9,
           });
+          const isLit = hPacing.isActive || Boolean(hop.highlight);
           return (
             <div
               key={idx}
@@ -199,11 +213,11 @@ export const DnsTlsHandshakeScene: React.FC<{
                 gap: 18,
                 padding: '18px 24px',
                 borderRadius: 18,
-                background: hop.highlight ? theme.bgCardElevated : theme.bgCard,
-                border: `1.5px solid ${hop.highlight ? theme.accentBright : theme.borderSubtle}`,
-                boxShadow: theme.shadowCard,
-                opacity: hIn,
-                transform: `translateY(${interpolate(hIn, [0, 1], [18, 0])}px)`,
+                background: isLit ? theme.bgCardElevated : theme.bgCard,
+                border: `${hPacing.isActive ? 2 : 1.5}px solid ${hPacing.isActive ? theme.accentBright : hop.highlight ? theme.accentBorder : theme.borderSubtle}`,
+                boxShadow: hPacing.isActive ? `0 12px 34px ${theme.accentSoft}` : theme.shadowCard,
+                opacity: hPacing.opacity,
+                transform: `translateY(${interpolate(hPacing.reveal, [0, 1], [18, 0])}px) scale(${hPacing.focusScale})`,
               }}
             >
               <div style={{ fontSize: 21, fontWeight: 800, color: theme.textPrimary }}>
@@ -216,7 +230,7 @@ export const DnsTlsHandshakeScene: React.FC<{
                     fontFamily: theme.fontMono,
                     fontSize: 18,
                     fontWeight: 800,
-                    color: hop.highlight ? theme.accentBright : theme.textSecondary,
+                    color: isLit ? theme.accentBright : theme.textSecondary,
                   }}
                 >
                   {hop.stepName}
@@ -224,9 +238,9 @@ export const DnsTlsHandshakeScene: React.FC<{
                 <div style={{ width: '100%', height: 4, borderRadius: 999, background: theme.surfaceMuted, overflow: 'hidden' }}>
                   <div
                     style={{
-                      width: `${hIn * 100}%`,
+                      width: `${hPacing.reveal * 100}%`,
                       height: '100%',
-                      background: hop.highlight ? theme.accentBright : theme.success,
+                      background: isLit ? theme.accentBright : theme.success,
                     }}
                   />
                 </div>
@@ -271,11 +285,10 @@ export const MemoryHeapLayoutScene: React.FC<{
   tiers: MemoryTierItem[];
   theme: ThemeTokens;
 }> = ({ heading, tiers = [], theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
   const safeTiers = tiers.slice(0, 5);
-  const headIn = spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
+  const headIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
 
   return (
     <div
@@ -296,12 +309,16 @@ export const MemoryHeapLayoutScene: React.FC<{
 
       <div style={{ width: 1260, display: 'flex', flexDirection: 'column', gap: 16 }}>
         {safeTiers.map((tier, idx) => {
-          const tIn = spring({
-            frame: Math.max(0, frame - (8 + idx * 7)),
-            fps,
-            config: { damping: 15, stiffness: 150 },
+          const tPacing = getItemPacing(idx, safeTiers.length, {
+            startRatio: 0.06,
+            endRatio: 0.76,
+            damping: 15,
+            stiffness: 150,
+            activeScale: 1.025,
+            pastOpacity: 0.9,
           });
-          const pct = Math.max(12, Math.min(100, tier.usagePct)) * tIn;
+          const pct = Math.max(12, Math.min(100, tier.usagePct)) * tPacing.reveal;
+          const isLit = tPacing.isActive || Boolean(tier.highlight);
 
           return (
             <div
@@ -313,10 +330,11 @@ export const MemoryHeapLayoutScene: React.FC<{
                 gap: 24,
                 padding: '20px 28px',
                 borderRadius: 20,
-                background: tier.highlight ? theme.bgCardElevated : theme.bgCard,
-                border: `2px solid ${tier.highlight ? theme.accentBright : theme.borderSubtle}`,
-                boxShadow: theme.shadowCard,
-                opacity: tIn,
+                background: isLit ? theme.bgCardElevated : theme.bgCard,
+                border: `2px solid ${tPacing.isActive ? theme.accentBright : tier.highlight ? theme.accentBorder : theme.borderSubtle}`,
+                boxShadow: tPacing.isActive ? `0 14px 36px ${theme.accentSoft}` : theme.shadowCard,
+                opacity: tPacing.opacity,
+                transform: `translateY(${interpolate(tPacing.reveal, [0, 1], [14, 0])}px) scale(${tPacing.focusScale})`,
               }}
             >
               <div>
@@ -385,11 +403,10 @@ export const DockerComposeStackScene: React.FC<{
   services: DockerServiceItem[];
   theme: ThemeTokens;
 }> = ({ heading, networkLabel = 'bridge: app-network', services = [], theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
   const safeServices = services.slice(0, 6);
-  const headIn = spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
+  const headIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
 
   return (
     <div
@@ -435,10 +452,13 @@ export const DockerComposeStackScene: React.FC<{
         }}
       >
         {safeServices.map((svc, idx) => {
-          const sIn = spring({
-            frame: Math.max(0, frame - (6 + idx * 6)),
-            fps,
-            config: { damping: 14, stiffness: 155 },
+          const sPacing = getItemPacing(idx, safeServices.length, {
+            startRatio: 0.06,
+            endRatio: 0.76,
+            damping: 14,
+            stiffness: 155,
+            activeScale: 1.035,
+            pastOpacity: 0.9,
           });
 
           return (
@@ -448,13 +468,13 @@ export const DockerComposeStackScene: React.FC<{
                 padding: '22px 24px',
                 borderRadius: 18,
                 background: theme.bgCardElevated,
-                border: `1.5px solid ${theme.borderSubtle}`,
-                boxShadow: theme.shadowCard,
+                border: `${sPacing.isActive ? 2 : 1.5}px solid ${sPacing.isActive ? theme.accentBright : theme.borderSubtle}`,
+                boxShadow: sPacing.isActive ? `0 14px 36px ${theme.accentSoft}` : theme.shadowCard,
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 12,
-                opacity: sIn,
-                transform: `scale(${interpolate(sIn, [0, 1], [0.9, 1])})`,
+                opacity: sPacing.opacity,
+                transform: `scale(${interpolate(sPacing.reveal, [0, 1], [0.9, 1]) * sPacing.focusScale})`,
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>

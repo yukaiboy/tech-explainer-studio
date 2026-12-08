@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 import { IconResolver } from '../IconResolver';
 import { MacWindow } from './MacWindow';
 
@@ -15,8 +16,8 @@ export const CodeDiffScene: React.FC<{
   lines: CodeDiffLine[];
   theme: ThemeTokens;
 }> = ({ windowTitle, language = 'TypeScript', lines, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { getItemPacing } = useBeatPacing();
+  const safeLines = lines.slice(0, 9);
 
   return (
     <div
@@ -41,11 +42,15 @@ export const CodeDiffScene: React.FC<{
             fontFamily: theme.fontMono,
           }}
         >
-          {lines.slice(0, 9).map((ln, idx) => {
-            const rowIn = spring({
-              frame: Math.max(0, frame - 4 - idx * 3),
-              fps,
-              config: { damping: 16, stiffness: 145 },
+          {safeLines.map((ln, idx) => {
+            // 依語音進度逐行顯現並加上柔和焦點接力
+            const pacing = getItemPacing(idx, safeLines.length, {
+              startRatio: 0.05,
+              endRatio: 0.78,
+              damping: 16,
+              stiffness: 145,
+              activeScale: 1.02,
+              pastOpacity: 0.88,
             });
             const isAdd = ln.kind === 'add';
             const isRem = ln.kind === 'remove';
@@ -53,8 +58,11 @@ export const CodeDiffScene: React.FC<{
               ? theme.successSoft
               : isRem
                 ? theme.dangerSoft
-                : theme.surfaceMuted;
-            const borderCol = isAdd ? theme.success : isRem ? theme.danger : 'transparent';
+                : pacing.isActive
+                  ? theme.accentSoft
+                  : theme.surfaceMuted;
+            const accentCol = isAdd ? theme.success : isRem ? theme.danger : theme.accentBright;
+            const borderCol = isAdd ? theme.success : isRem ? theme.danger : pacing.isActive ? theme.accentBright : 'transparent';
             const sign = isAdd ? '+' : isRem ? '-' : ' ';
             const textCol = isAdd ? (theme.isLight ? theme.success : '#bbf7d0') : isRem ? (theme.isLight ? theme.danger : '#fecdd3') : theme.textSecondary;
 
@@ -69,8 +77,11 @@ export const CodeDiffScene: React.FC<{
                   borderRadius: 10,
                   background: bg,
                   borderLeft: `4px solid ${borderCol}`,
-                  opacity: rowIn,
-                  transform: `translateX(${interpolate(rowIn, [0, 1], [18, 0])}px)`,
+                  boxShadow: pacing.isActive
+                    ? `0 0 0 1.5px ${accentCol}, 0 6px 20px ${theme.accentSoft}`
+                    : 'none',
+                  opacity: pacing.opacity,
+                  transform: `translateX(${interpolate(pacing.reveal, [0, 1], [18, 0])}px) scale(${pacing.focusScale})`,
                 }}
               >
                 <span style={{ width: 28, color: theme.textMuted, fontSize: 17, textAlign: 'right' }}>
@@ -119,9 +130,9 @@ export const SequenceDiagramScene: React.FC<{
   messages: SequenceMessageItem[];
   theme: ThemeTokens;
 }> = ({ heading, actors, messages, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { getItemPacing } = useBeatPacing();
   const safeActors = actors.slice(0, 4);
+  const safeMessages = messages.slice(0, 5);
   const count = Math.max(2, safeActors.length);
   const width = 1320;
   const colSpacing = width / count;
@@ -129,6 +140,20 @@ export const SequenceDiagramScene: React.FC<{
     const clamped = Math.max(0, Math.min(count - 1, idx));
     return colSpacing * clamped + colSpacing / 2;
   };
+
+  // 先計算每條訊息的節奏狀態，讓目前正在收發訊息的角色也同步高亮
+  const msgPacings = safeMessages.map((_, i) =>
+    getItemPacing(i, safeMessages.length, {
+      startRatio: 0.06,
+      endRatio: 0.76,
+      damping: 15,
+      stiffness: 130,
+      activeScale: 1.04,
+      pastOpacity: 0.88,
+    })
+  );
+  const activeMsgIdx = msgPacings.findIndex((p) => p.isActive);
+  const activeMsg = activeMsgIdx >= 0 ? safeMessages[activeMsgIdx] : null;
 
   return (
     <div
@@ -162,6 +187,12 @@ export const SequenceDiagramScene: React.FC<{
         {/* 角色頂部方塊與垂直生命線 */}
         {safeActors.map((act, idx) => {
           const x = actorX(idx);
+          const isActorActive =
+            activeMsg !== null &&
+            (activeMsg.fromIndex === idx ||
+              (activeMsg.toIndex === activeMsg.fromIndex
+                ? (activeMsg.fromIndex + 1) % count
+                : activeMsg.toIndex) === idx);
           return (
             <React.Fragment key={idx}>
               <div
@@ -173,12 +204,14 @@ export const SequenceDiagramScene: React.FC<{
                   padding: '12px 16px',
                   borderRadius: 14,
                   background: theme.bgCardElevated,
-                  border: `2px solid ${idx === 1 ? theme.accent : theme.borderSubtle}`,
-                  color: idx === 1 ? theme.accentBright : theme.textPrimary,
+                  border: `2px solid ${isActorActive ? theme.accentBright : idx === 1 ? theme.accent : theme.borderSubtle}`,
+                  color: isActorActive || idx === 1 ? theme.accentBright : theme.textPrimary,
                   fontWeight: 800,
                   fontSize: 21,
                   textAlign: 'center',
                   zIndex: 3,
+                  boxShadow: isActorActive ? `0 0 22px ${theme.accentSoft}` : 'none',
+                  transform: `scale(${isActorActive ? 1.03 : 1})`,
                 }}
               >
                 {act}
@@ -189,7 +222,7 @@ export const SequenceDiagramScene: React.FC<{
                   left: x,
                   top: 84,
                   bottom: 26,
-                  borderLeft: `2px dashed ${theme.borderSubtle}`,
+                  borderLeft: `2px dashed ${isActorActive ? theme.accentBorder : theme.borderSubtle}`,
                 }}
               />
             </React.Fragment>
@@ -198,55 +231,59 @@ export const SequenceDiagramScene: React.FC<{
 
         {/* 橫向訊息箭頭 */}
         <svg width={width} height={520} style={{ position: 'absolute', inset: 0, zIndex: 2 }}>
-          {messages.slice(0, 5).map((msg, i) => {
-            const msgIn = spring({
-              frame: Math.max(0, frame - 8 - i * 7),
-              fps,
-              config: { damping: 15, stiffness: 130 },
-            });
+          {safeMessages.map((msg, i) => {
+            const pacing = msgPacings[i];
             const x1 = actorX(msg.fromIndex);
             const x2 = actorX(msg.toIndex === msg.fromIndex ? (msg.fromIndex + 1) % count : msg.toIndex);
-            const curX2 = x1 + (x2 - x1) * msgIn;
+            const curX2 = x1 + (x2 - x1) * pacing.reveal;
             const y = 138 + i * 72;
             const dir = x2 >= x1 ? 1 : -1;
             const isDashed = msg.style === 'dashed';
             const col = isDashed ? theme.success : theme.accentBright;
+            const midX = (x1 + x2) / 2;
 
             return (
-              <g key={i} opacity={msgIn}>
+              <g key={i} opacity={pacing.opacity}>
                 <line
                   x1={x1}
                   y1={y}
                   x2={curX2}
                   y2={y}
                   stroke={col}
-                  strokeWidth={3.5}
+                  strokeWidth={pacing.isActive ? 4.5 : 3.5}
                   strokeDasharray={isDashed ? '8 6' : undefined}
                 />
                 <polygon
                   points={`${curX2},${y} ${curX2 - dir * 12},${y - 7} ${curX2 - dir * 12},${y + 7}`}
                   fill={col}
                 />
-                <rect
-                  x={(x1 + x2) / 2 - 140}
-                  y={y - 34}
-                  width={280}
-                  height={28}
-                  rx={8}
-                  fill={theme.bgCardElevated}
-                  stroke={col}
-                  strokeWidth={1.5}
-                />
-                <text
-                  x={(x1 + x2) / 2}
-                  y={y - 14}
-                  textAnchor="middle"
-                  fill={theme.textPrimary}
-                  fontSize={16}
-                  fontWeight={700}
+                <g
+                  style={{
+                    transformOrigin: `${midX}px ${y - 20}px`,
+                    transform: `scale(${pacing.focusScale})`,
+                  }}
                 >
-                  {msg.label}
-                </text>
+                  <rect
+                    x={midX - 140}
+                    y={y - 34}
+                    width={280}
+                    height={28}
+                    rx={8}
+                    fill={pacing.isActive ? theme.accentSoft : theme.bgCardElevated}
+                    stroke={col}
+                    strokeWidth={pacing.isActive ? 2.4 : 1.5}
+                  />
+                  <text
+                    x={midX}
+                    y={y - 14}
+                    textAnchor="middle"
+                    fill={theme.textPrimary}
+                    fontSize={16}
+                    fontWeight={700}
+                  >
+                    {msg.label}
+                  </text>
+                </g>
               </g>
             );
           })}
@@ -271,9 +308,20 @@ export const FileTreeScene: React.FC<{
   calloutDesc?: string;
   theme: ThemeTokens;
 }> = ({ windowTitle, entries, calloutTitle, calloutDesc, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const cardIn = spring({ frame: Math.max(0, frame - 14), fps, config: { damping: 15, stiffness: 130 } });
+  const { getItemPacing } = useBeatPacing();
+  const safeEntries = entries.slice(0, 8);
+  const hasCallout = Boolean(calloutTitle || calloutDesc);
+  const totalSteps = safeEntries.length + (hasCallout ? 1 : 0);
+
+  // 右側重點說明卡接在目錄樹最後登場
+  const cardPacing = getItemPacing(safeEntries.length, totalSteps, {
+    startRatio: 0.05,
+    endRatio: 0.78,
+    damping: 15,
+    stiffness: 130,
+    activeScale: 1.03,
+    pastOpacity: 0.94,
+  });
 
   return (
     <div
@@ -289,12 +337,16 @@ export const FileTreeScene: React.FC<{
     >
       <MacWindow title={windowTitle} width={780} height={540} rightIcon="folder" theme={theme}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, justifyContent: 'center', height: '100%' }}>
-          {entries.slice(0, 8).map((ent, i) => {
-            const rowIn = spring({
-              frame: Math.max(0, frame - 4 - i * 3),
-              fps,
-              config: { damping: 16, stiffness: 145 },
+          {safeEntries.map((ent, i) => {
+            const pacing = getItemPacing(i, totalSteps, {
+              startRatio: 0.05,
+              endRatio: 0.78,
+              damping: 16,
+              stiffness: 145,
+              activeScale: 1.025,
+              pastOpacity: 0.88,
             });
+            const isHighlighted = pacing.isActive || Boolean(ent.highlight);
             return (
               <div
                 key={i}
@@ -305,22 +357,27 @@ export const FileTreeScene: React.FC<{
                   padding: '9px 16px',
                   paddingLeft: 18 + Math.min(4, Math.max(0, ent.depth)) * 28,
                   borderRadius: 10,
-                  background: ent.highlight ? theme.accentSoft : 'transparent',
-                  border: ent.highlight ? `1px solid ${theme.accentBorder}` : '1px solid transparent',
-                  opacity: rowIn,
-                  transform: `translateX(${interpolate(rowIn, [0, 1], [-16, 0])}px)`,
+                  background: isHighlighted ? theme.accentSoft : 'transparent',
+                  border: pacing.isActive
+                    ? `1.5px solid ${theme.accentBright}`
+                    : ent.highlight
+                      ? `1px solid ${theme.accentBorder}`
+                      : '1px solid transparent',
+                  boxShadow: pacing.isActive ? `0 6px 20px ${theme.accentSoft}` : 'none',
+                  opacity: pacing.opacity,
+                  transform: `translateX(${interpolate(pacing.reveal, [0, 1], [-16, 0])}px) scale(${pacing.focusScale})`,
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                  <div style={{ color: ent.isFolder ? theme.accentBright : theme.textSecondary }}>
+                  <div style={{ color: ent.isFolder || pacing.isActive ? theme.accentBright : theme.textSecondary }}>
                     <IconResolver name={ent.isFolder ? 'folder' : 'file'} size={22} />
                   </div>
                   <span
                     style={{
                       fontFamily: theme.fontMono,
                       fontSize: 21,
-                      fontWeight: ent.highlight ? 800 : 600,
-                      color: ent.highlight ? theme.accentBright : theme.textPrimary,
+                      fontWeight: isHighlighted ? 800 : 600,
+                      color: isHighlighted ? theme.accentBright : theme.textPrimary,
                     }}
                   >
                     {ent.path}
@@ -335,20 +392,22 @@ export const FileTreeScene: React.FC<{
         </div>
       </MacWindow>
 
-      {(calloutTitle || calloutDesc) && (
+      {hasCallout && (
         <div
           style={{
             width: 460,
             background: theme.bgCardElevated,
-            border: `2px solid ${theme.accent}`,
+            border: `2px solid ${cardPacing.isActive ? theme.accentBright : theme.accent}`,
             borderRadius: 24,
             padding: '34px 32px',
             display: 'flex',
             flexDirection: 'column',
             gap: 16,
-            opacity: cardIn,
-            transform: `translateY(${interpolate(cardIn, [0, 1], [24, 0])}px)`,
-            boxShadow: (theme.isLight ? theme.shadowCard : `0 20px 52px rgba(0,0,0,0.48), 0 0 32px ${theme.accentSoft}`),
+            opacity: cardPacing.opacity,
+            transform: `translateY(${interpolate(cardPacing.reveal, [0, 1], [24, 0])}px) scale(${cardPacing.focusScale})`,
+            boxShadow: cardPacing.isActive
+              ? `0 20px 52px rgba(0,0,0,0.48), 0 0 36px ${theme.accentSoft}`
+              : (theme.isLight ? theme.shadowCard : `0 20px 52px rgba(0,0,0,0.48), 0 0 32px ${theme.accentSoft}`),
           }}
         >
           <div style={{ color: theme.accentBright }}>

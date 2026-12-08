@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 import { IconName, IconResolver } from '../IconResolver';
 
 export interface TopologyNode {
@@ -22,24 +23,29 @@ export const TopologyScene: React.FC<TopologySceneProps> = ({
   targets,
   theme,
 }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, rangeProgress, getItemPacing } = useBeatPacing();
 
-  const srcIn = spring({
-    frame: Math.max(0, frame - 4),
-    fps,
-    config: { damping: 15, stiffness: 140 },
+  const srcP = getItemPacing(0, 3, {
+    startRatio: 0.05,
+    endRatio: 0.68,
+    damping: 15,
+    stiffness: 140,
   });
-  const hubIn = spring({
-    frame: Math.max(0, frame - 16),
-    fps,
-    config: { damping: 14, stiffness: 150 },
+  const hubP = getItemPacing(1, 3, {
+    startRatio: 0.05,
+    endRatio: 0.68,
+    damping: 14,
+    stiffness: 150,
   });
-  const tgtIn = spring({
-    frame: Math.max(0, frame - 28),
-    fps,
-    config: { damping: 15, stiffness: 140 },
+  const tgtP = getItemPacing(2, 3, {
+    startRatio: 0.05,
+    endRatio: 0.68,
+    damping: 15,
+    stiffness: 140,
   });
+
+  const srcLineProg = rangeProgress(0.24, 0.5);
+  const tgtLineProg = rangeProgress(0.56, 0.8);
 
   const dashMove = -(frame * 2.2);
   const safeSources = sources.slice(0, 4);
@@ -56,18 +62,31 @@ export const TopologyScene: React.FC<TopologySceneProps> = ({
   const sourceYs = getNodeYs(safeSources.length);
   const targetYs = getNodeYs(safeTargets.length);
 
-  const renderNodeCard = (node: TopologyNode, isHub = false, compact = false) => (
+  const renderNodeCard = (
+    node: TopologyNode,
+    isHub = false,
+    compact = false,
+    isFocused = false
+  ) => (
     <div
       style={{
         width: isHub ? 320 : 280,
         minHeight: isHub ? 240 : compact ? 156 : 184,
         padding: isHub ? '34px 28px' : compact ? '16px 20px' : '22px 24px',
         borderRadius: 22,
-        backgroundColor: isHub ? theme.bgCardElevated : theme.bgCard,
-        border: `2px solid ${isHub ? theme.accentBright : theme.borderSubtle}`,
-        boxShadow: isHub
-          ? (theme.isLight ? theme.shadowCard : `0 20px 54px rgba(0,0,0,0.65), 0 0 38px ${theme.accentSoft}`)
-          : theme.shadowCard,
+        backgroundColor: isHub || isFocused ? theme.bgCardElevated : theme.bgCard,
+        border: `2px solid ${
+          isFocused ? theme.accentBright : isHub ? theme.accentBorder : theme.borderSubtle
+        }`,
+        boxShadow: isFocused
+          ? (theme.isLight
+              ? `${theme.shadowCard}, 0 0 28px ${theme.accentSoft}`
+              : `0 20px 54px rgba(0,0,0,0.65), 0 0 40px ${theme.accentSoft}`)
+          : isHub
+            ? (theme.isLight
+                ? theme.shadowCard
+                : `0 20px 54px rgba(0,0,0,0.65), 0 0 28px ${theme.accentSoft}`)
+            : theme.shadowCard,
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
@@ -150,7 +169,7 @@ export const TopologyScene: React.FC<TopologySceneProps> = ({
             strokeWidth="3.5"
             strokeDasharray="10 8"
             strokeDashoffset={dashMove}
-            opacity={hubIn}
+            opacity={srcLineProg}
           />
         ))}
         {/* 中到右連線（x: 960 -> 1090） */}
@@ -163,7 +182,7 @@ export const TopologyScene: React.FC<TopologySceneProps> = ({
             strokeWidth="3.5"
             strokeDasharray="10 8"
             strokeDashoffset={dashMove}
-            opacity={tgtIn}
+            opacity={tgtLineProg}
           />
         ))}
       </svg>
@@ -174,14 +193,14 @@ export const TopologyScene: React.FC<TopologySceneProps> = ({
           display: 'flex',
           flexDirection: 'column',
           gap: safeSources.length >= 3 ? 24 : 36,
-          opacity: srcIn,
-          transform: `translateX(${interpolate(srcIn, [0, 1], [-30, 0])}px)`,
+          opacity: srcP.opacity,
+          transform: `translateX(${interpolate(srcP.reveal, [0, 1], [-30, 0])}px) scale(${srcP.focusScale})`,
           zIndex: 2,
         }}
       >
         {safeSources.map((s, idx) => (
           <React.Fragment key={idx}>
-            {renderNodeCard(s, false, safeSources.length >= 3)}
+            {renderNodeCard(s, false, safeSources.length >= 3, srcP.isActive)}
           </React.Fragment>
         ))}
       </div>
@@ -189,12 +208,12 @@ export const TopologyScene: React.FC<TopologySceneProps> = ({
       {/* 中央核心引擎 */}
       <div
         style={{
-          opacity: hubIn,
-          transform: `scale(${interpolate(hubIn, [0, 1], [0.86, 1])})`,
+          opacity: hubP.opacity,
+          transform: `scale(${interpolate(hubP.reveal, [0, 1], [0.86, 1]) * hubP.focusScale})`,
           zIndex: 2,
         }}
       >
-        {renderNodeCard(hub, true)}
+        {renderNodeCard(hub, true, false, hubP.isActive)}
       </div>
 
       {/* 右側輸出目標 */}
@@ -203,14 +222,14 @@ export const TopologyScene: React.FC<TopologySceneProps> = ({
           display: 'flex',
           flexDirection: 'column',
           gap: safeTargets.length >= 3 ? 24 : 36,
-          opacity: tgtIn,
-          transform: `translateX(${interpolate(tgtIn, [0, 1], [30, 0])}px)`,
+          opacity: tgtP.opacity,
+          transform: `translateX(${interpolate(tgtP.reveal, [0, 1], [30, 0])}px) scale(${tgtP.focusScale})`,
           zIndex: 2,
         }}
       >
         {safeTargets.map((t, idx) => (
           <React.Fragment key={idx}>
-            {renderNodeCard(t, false, safeTargets.length >= 3)}
+            {renderNodeCard(t, false, safeTargets.length >= 3, tgtP.isActive)}
           </React.Fragment>
         ))}
       </div>

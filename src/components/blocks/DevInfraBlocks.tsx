@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate, spring } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 
 // ============================================================================
 // 13. api-endpoint — REST / Webhook 請求與回應雙窗檢視器
@@ -22,11 +23,29 @@ export const ApiEndpointScene: React.FC<{
   responseLines,
   theme,
 }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const barIn = spring({ frame, fps, config: { damping: 16, stiffness: 140 } });
-  const leftIn = spring({ frame: Math.max(0, frame - 6), fps, config: { damping: 16, stiffness: 120 } });
-  const rightIn = spring({ frame: Math.max(0, frame - 12), fps, config: { damping: 16, stiffness: 120 } });
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
+  const barIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 140 } });
+
+  const safeReqLines = (requestLines.length > 0 ? requestLines : ['{', '  "task": "sync_metrics",', '  "priority": "high"', '}']).slice(0, 8);
+  const safeResLines = (responseLines.length > 0 ? responseLines : ['{', '  "ok": true,', '  "syncedNodes": 24', '}']).slice(0, 8);
+
+  // 左右 Request / Response 視窗依語音前半／後半接力聚焦
+  const leftPacing = getItemPacing(0, 2, {
+    startRatio: 0.06,
+    endRatio: 0.48,
+    damping: 16,
+    stiffness: 125,
+    activeScale: 1.025,
+    pastOpacity: 0.9,
+  });
+  const rightPacing = getItemPacing(1, 2, {
+    startRatio: 0.06,
+    endRatio: 0.48,
+    damping: 16,
+    stiffness: 125,
+    activeScale: 1.025,
+    pastOpacity: 0.92,
+  });
 
   return (
     <div
@@ -95,45 +114,101 @@ export const ApiEndpointScene: React.FC<{
       <div style={{ width: 1260, display: 'grid', gridTemplateColumns: '1fr 64px 1fr', alignItems: 'center', gap: 12 }}>
         <div
           style={{
-            opacity: leftIn,
+            opacity: leftPacing.opacity,
+            transform: `translateY(${interpolate(leftPacing.reveal, [0, 1], [16, 0])}px) scale(${leftPacing.focusScale})`,
             background: theme.bgCard,
-            border: `1.5px solid ${theme.borderSubtle}`,
+            border: `${leftPacing.isActive ? 2 : 1.5}px solid ${leftPacing.isActive ? theme.accentBright : theme.borderSubtle}`,
             borderRadius: 20,
             padding: '22px 26px',
             minHeight: 300,
+            boxShadow: leftPacing.isActive ? `0 0 32px ${theme.accentSoft}` : theme.shadowCard,
           }}
         >
-          <div style={{ fontSize: 17, fontWeight: 800, color: theme.textMuted, fontFamily: theme.fontMono, marginBottom: 14 }}>
+          <div style={{ fontSize: 17, fontWeight: 800, color: leftPacing.isActive ? theme.accentBright : theme.textMuted, fontFamily: theme.fontMono, marginBottom: 14 }}>
             REQUEST PAYLOAD
           </div>
-          {(requestLines.length > 0 ? requestLines : ['{', '  "task": "sync_metrics",', '  "priority": "high"', '}']).slice(0, 8).map((ln, idx) => (
-            <div key={idx} style={{ fontFamily: theme.fontMono, fontSize: 20, color: theme.textSecondary, lineHeight: 1.65, whiteSpace: 'pre-wrap' }}>
-              {ln}
-            </div>
-          ))}
+          {safeReqLines.map((ln, idx) => {
+            const linePacing = getItemPacing(idx, safeReqLines.length, {
+              startRatio: 0.08,
+              endRatio: 0.42,
+              damping: 16,
+              stiffness: 150,
+              activeScale: 1.015,
+              pastOpacity: 0.92,
+            });
+            return (
+              <div
+                key={idx}
+                style={{
+                  fontFamily: theme.fontMono,
+                  fontSize: 20,
+                  color: linePacing.isActive ? theme.textPrimary : theme.textSecondary,
+                  lineHeight: 1.65,
+                  whiteSpace: 'pre-wrap',
+                  opacity: linePacing.opacity,
+                  transform: `translateX(${interpolate(linePacing.reveal, [0, 1], [-10, 0])}px)`,
+                }}
+              >
+                {ln}
+              </div>
+            );
+          })}
         </div>
-
-        <div style={{ textAlign: 'center', fontSize: 34, fontWeight: 900, color: theme.accentBright }}>⟹</div>
 
         <div
           style={{
-            opacity: rightIn,
+            textAlign: 'center',
+            fontSize: 34,
+            fontWeight: 900,
+            color: theme.accentBright,
+            opacity: rightPacing.reveal,
+            transform: `translateX(${interpolate(rightPacing.reveal, [0, 1], [-12, 0])}px)`,
+          }}
+        >
+          ⟹
+        </div>
+
+        <div
+          style={{
+            opacity: rightPacing.opacity,
+            transform: `translateY(${interpolate(rightPacing.reveal, [0, 1], [16, 0])}px) scale(${rightPacing.focusScale})`,
             background: theme.bgCard,
-            border: `2px solid ${theme.accentBorder}`,
+            border: `2px solid ${rightPacing.isActive ? theme.accentBright : theme.accentBorder}`,
             borderRadius: 20,
             padding: '22px 26px',
             minHeight: 300,
-            boxShadow: `0 0 36px ${theme.accentSoft}`,
+            boxShadow: rightPacing.isActive ? `0 0 42px ${theme.accentSoft}` : `0 0 24px ${theme.accentSoft}`,
           }}
         >
           <div style={{ fontSize: 17, fontWeight: 800, color: theme.accentBright, fontFamily: theme.fontMono, marginBottom: 14 }}>
             RESPONSE 200 JSON
           </div>
-          {(responseLines.length > 0 ? responseLines : ['{', '  "ok": true,', '  "syncedNodes": 24', '}']).slice(0, 8).map((ln, idx) => (
-            <div key={idx} style={{ fontFamily: theme.fontMono, fontSize: 20, color: theme.textPrimary, lineHeight: 1.65, whiteSpace: 'pre-wrap' }}>
-              {ln}
-            </div>
-          ))}
+          {safeResLines.map((ln, idx) => {
+            const linePacing = getItemPacing(idx, safeResLines.length, {
+              startRatio: 0.50,
+              endRatio: 0.80,
+              damping: 16,
+              stiffness: 150,
+              activeScale: 1.015,
+              pastOpacity: 0.92,
+            });
+            return (
+              <div
+                key={idx}
+                style={{
+                  fontFamily: theme.fontMono,
+                  fontSize: 20,
+                  color: linePacing.isActive ? theme.accentBright : theme.textPrimary,
+                  lineHeight: 1.65,
+                  whiteSpace: 'pre-wrap',
+                  opacity: linePacing.opacity,
+                  transform: `translateX(${interpolate(linePacing.reveal, [0, 1], [-10, 0])}px)`,
+                }}
+              >
+                {ln}
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>
@@ -160,8 +235,7 @@ export const DbSchemaScene: React.FC<{
   tables: DbSchemaTableItem[];
   theme: ThemeTokens;
 }> = ({ heading, relationLabel = '1 : N 關聯索引', tables, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { getItemPacing } = useBeatPacing();
 
   const safeTables = (tables.length >= 2 ? tables : [
     {
@@ -199,15 +273,27 @@ export const DbSchemaScene: React.FC<{
 
       <div style={{ width: 1300, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 24 }}>
         {safeTables.map((tb, idx) => {
-          const pop = spring({
-            frame: Math.max(0, frame - 5 - idx * 6),
-            fps,
-            config: { damping: 15, stiffness: 130 },
+          const tbPacing = getItemPacing(idx, safeTables.length, {
+            startRatio: 0.06,
+            endRatio: 0.72,
+            damping: 15,
+            stiffness: 130,
+            activeScale: 1.03,
+            pastOpacity: 0.9,
           });
           return (
             <React.Fragment key={idx}>
               {idx > 0 && (
-                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
+                <div
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: 6,
+                    opacity: tbPacing.reveal,
+                    transform: `translateX(${interpolate(tbPacing.reveal, [0, 1], [-14, 0])}px)`,
+                  }}
+                >
                   <span style={{ fontSize: 15, fontFamily: theme.fontMono, color: theme.accentBright, fontWeight: 800 }}>
                     {relationLabel}
                   </span>
@@ -217,14 +303,14 @@ export const DbSchemaScene: React.FC<{
 
               <div
                 style={{
-                  opacity: pop,
-                  transform: `scale(${pop})`,
+                  opacity: tbPacing.opacity,
+                  transform: `scale(${interpolate(tbPacing.reveal, [0, 1], [0.92, 1]) * tbPacing.focusScale})`,
                   flex: 1,
                   background: theme.bgCard,
-                  border: `1.5px solid ${theme.accentBorder}`,
+                  border: `${tbPacing.isActive ? 2.5 : 1.5}px solid ${tbPacing.isActive ? theme.accentBright : theme.accentBorder}`,
                   borderRadius: 20,
                   overflow: 'hidden',
-                  boxShadow: theme.shadowCard,
+                  boxShadow: tbPacing.isActive ? `0 16px 44px ${theme.accentSoft}` : theme.shadowCard,
                 }}
               >
                 <div
@@ -299,8 +385,7 @@ export const ArchitectureLayersScene: React.FC<{
   layers: ArchLayerItem[];
   theme: ThemeTokens;
 }> = ({ heading, layers, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { getItemPacing } = useBeatPacing();
 
   const safeLayers = (layers.length > 0 ? layers : [
     { layerName: '互動展示層', badge: 'UI', modules: ['Web 戰情看板', '行動端推播', '電視牆輪播'] },
@@ -325,26 +410,34 @@ export const ArchitectureLayersScene: React.FC<{
 
       <div style={{ width: 1260, display: 'flex', flexDirection: 'column', gap: 16 }}>
         {safeLayers.map((ly, idx) => {
-          const pop = spring({
-            frame: Math.max(0, frame - 4 - idx * 5),
-            fps,
-            config: { damping: 16, stiffness: 130 },
+          const lyPacing = getItemPacing(idx, safeLayers.length, {
+            startRatio: 0.06,
+            endRatio: 0.74,
+            damping: 16,
+            stiffness: 130,
+            activeScale: 1.025,
+            pastOpacity: 0.9,
           });
+          const isLit = lyPacing.isActive || Boolean(ly.highlight);
           return (
             <div
               key={idx}
               style={{
-                opacity: pop,
-                transform: `translateY(${interpolate(pop, [0, 1], [18, 0])}px)`,
-                background: ly.highlight ? theme.bgCardElevated : theme.bgCard,
-                border: `${ly.highlight ? 2 : 1.5}px solid ${ly.highlight ? theme.accentBright : theme.borderSubtle}`,
+                opacity: lyPacing.opacity,
+                transform: `translateY(${interpolate(lyPacing.reveal, [0, 1], [18, 0])}px) scale(${lyPacing.focusScale})`,
+                background: isLit ? theme.bgCardElevated : theme.bgCard,
+                border: `${isLit ? 2 : 1.5}px solid ${lyPacing.isActive ? theme.accentBright : ly.highlight ? theme.accentBorder : theme.borderSubtle}`,
                 borderRadius: 20,
                 padding: '20px 28px',
                 display: 'grid',
                 gridTemplateColumns: '250px 1fr',
                 alignItems: 'center',
                 gap: 24,
-                boxShadow: ly.highlight ? `0 16px 44px ${theme.accentSoft}` : theme.shadowCard,
+                boxShadow: lyPacing.isActive
+                  ? `0 16px 48px ${theme.accentSoft}`
+                  : ly.highlight
+                    ? `0 12px 32px ${theme.accentSoft}`
+                    : theme.shadowCard,
               }}
             >
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -398,8 +491,7 @@ export const LogStreamScene: React.FC<{
   logs: LogStreamEntry[];
   theme: ThemeTokens;
 }> = ({ windowTitle, summaryBadge = 'LIVE STREAM', logs, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { getItemPacing } = useBeatPacing();
 
   const safeLogs = (logs.length > 0 ? logs : [
     { time: '09:14:02', level: 'INFO' as const, message: '連線至產線即時事件匯流排成功' },
@@ -472,10 +564,13 @@ export const LogStreamScene: React.FC<{
         {/* 日誌列 */}
         <div style={{ padding: '24px 28px', display: 'flex', flexDirection: 'column', gap: 14 }}>
           {safeLogs.map((lg, idx) => {
-            const rowIn = spring({
-              frame: Math.max(0, frame - 5 - idx * 6),
-              fps,
-              config: { damping: 15, stiffness: 135 },
+            const rowPacing = getItemPacing(idx, safeLogs.length, {
+              startRatio: 0.06,
+              endRatio: 0.76,
+              damping: 15,
+              stiffness: 135,
+              activeScale: 1.02,
+              pastOpacity: 0.88,
             });
             const c = levelColor(lg.level);
             const isAlert = lg.level === 'ERROR' || lg.level === 'WARN';
@@ -484,12 +579,15 @@ export const LogStreamScene: React.FC<{
               <div
                 key={idx}
                 style={{
-                  opacity: rowIn,
-                  transform: `translateX(${interpolate(rowIn, [0, 1], [-18, 0])}px)`,
+                  opacity: rowPacing.opacity,
+                  transform: `translateX(${interpolate(rowPacing.reveal, [0, 1], [-18, 0])}px) scale(${rowPacing.focusScale})`,
                   padding: '14px 18px',
                   borderRadius: 12,
-                  background: isAlert ? 'rgba(255,92,119,0.09)' : theme.surfaceMuted,
+                  background: isAlert ? 'rgba(255,92,119,0.09)' : rowPacing.isActive ? theme.accentSoft : theme.surfaceMuted,
                   borderLeft: `4px solid ${c}`,
+                  boxShadow: rowPacing.isActive
+                    ? `0 0 0 1.5px ${c}, 0 8px 22px ${theme.accentSoft}`
+                    : 'none',
                   display: 'flex',
                   alignItems: 'center',
                   gap: 18,

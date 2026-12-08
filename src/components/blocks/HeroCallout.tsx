@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate, spring } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 import { FourPointStar, IconName, IconResolver } from '../IconResolver';
 
 export interface FloatingBadge {
@@ -21,17 +22,19 @@ export const HeroOrbitScene: React.FC<HeroOrbitSceneProps> = ({
   badges,
   theme,
 }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
-  const mainIn = spring({
-    frame,
-    fps,
-    config: { damping: 15, stiffness: 135 },
-  });
+  const mainIn = isPreview
+    ? 1
+    : spring({
+        frame,
+        fps,
+        config: { damping: 15, stiffness: 135 },
+      });
 
   const orbitRotate = frame * 0.45;
   const starScale = 1 + 0.05 * Math.sin(frame * 0.08);
+  const safeBadges = badges.slice(0, 3);
 
   const badgePositions = [
     { x: -340, y: -110 },
@@ -97,12 +100,13 @@ export const HeroOrbitScene: React.FC<HeroOrbitSceneProps> = ({
           <FourPointStar size={146} gradientId="heroOrbitStar" />
         </div>
 
-        {badges.slice(0, 3).map((b, idx) => {
+        {safeBadges.map((b, idx) => {
           const pos = badgePositions[idx];
-          const bIn = spring({
-            frame: Math.max(0, frame - (12 + idx * 9)),
-            fps,
-            config: { damping: 13, stiffness: 165 },
+          const p = getItemPacing(idx, safeBadges.length, {
+            startRatio: 0.12,
+            endRatio: 0.74,
+            damping: 13,
+            stiffness: 165,
           });
           const floatY = Math.sin(frame * 0.07 + idx * 1.6) * 6;
 
@@ -111,20 +115,24 @@ export const HeroOrbitScene: React.FC<HeroOrbitSceneProps> = ({
               key={idx}
               style={{
                 position: 'absolute',
-                transform: `translate(${pos.x}px, ${pos.y + floatY}px) scale(${interpolate(
-                  bIn,
-                  [0, 1],
-                  [0.7, 1]
-                )})`,
-                opacity: bIn,
+                transform: `translate(${pos.x}px, ${pos.y + floatY}px) scale(${
+                  interpolate(p.reveal, [0, 1], [0.7, 1]) * p.focusScale
+                })`,
+                opacity: p.opacity,
                 display: 'flex',
                 alignItems: 'center',
                 gap: 10,
                 padding: '12px 24px',
                 borderRadius: 999,
                 backgroundColor: theme.bgCardElevated,
-                border: `2px solid ${theme.accentBorder}`,
-                boxShadow: (theme.isLight ? theme.shadowCard : `0 12px 28px rgba(0,0,0,0.55), 0 0 20px ${theme.accentSoft}`),
+                border: `2px solid ${p.isActive ? theme.accentBright : theme.accentBorder}`,
+                boxShadow: p.isActive
+                  ? (theme.isLight
+                      ? `${theme.shadowCard}, 0 0 26px ${theme.accentSoft}`
+                      : `0 14px 32px rgba(0,0,0,0.6), 0 0 34px ${theme.accentSoft}`)
+                  : (theme.isLight
+                      ? theme.shadowCard
+                      : `0 12px 28px rgba(0,0,0,0.55), 0 0 20px ${theme.accentSoft}`),
                 whiteSpace: 'nowrap',
               }}
             >

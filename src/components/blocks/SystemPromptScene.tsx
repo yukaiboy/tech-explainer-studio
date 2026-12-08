@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 import { IconName, IconResolver } from '../IconResolver';
 import { MacWindow } from './MacWindow';
 
@@ -28,8 +29,19 @@ export const SystemPromptScene: React.FC<SystemPromptSceneProps> = ({
   pills,
   theme,
 }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { getItemPacing } = useBeatPacing();
+  const hasTerminal = Boolean(terminalLines && terminalLines.length > 0);
+  const leftCount = hasTerminal ? terminalLines!.length : 1;
+  // 左側指令行（或角色護欄）與右側權限膠囊串接為連續焦點序列
+  const totalSteps = leftCount + pills.length;
+  const guardPacing = getItemPacing(0, totalSteps, {
+    startRatio: 0.05,
+    endRatio: 0.76,
+    damping: 15,
+    stiffness: 155,
+    activeScale: 1.04,
+    pastOpacity: 0.92,
+  });
 
   return (
     <div
@@ -64,19 +76,26 @@ export const SystemPromptScene: React.FC<SystemPromptSceneProps> = ({
             }}
           >
             {terminalLines.map((line, idx) => {
-              const lineIn = spring({
-                frame: Math.max(0, frame - (10 + idx * 12)),
-                fps,
-                config: { damping: 18, stiffness: 160 },
+              const linePacing = getItemPacing(idx, totalSteps, {
+                startRatio: 0.05,
+                endRatio: 0.78,
+                damping: 18,
+                stiffness: 160,
+                activeScale: 1.02,
+                pastOpacity: 0.88,
               });
               const isCmd = line.startsWith('$');
               return (
                 <div
                   key={idx}
                   style={{
-                    opacity: lineIn,
-                    transform: `translateX(${interpolate(lineIn, [0, 1], [-14, 0])}px)`,
+                    opacity: linePacing.opacity,
+                    transform: `translateX(${interpolate(linePacing.reveal, [0, 1], [-14, 0])}px) scale(${linePacing.focusScale})`,
                     color: isCmd ? (theme.isLight ? '#58B4FF' : theme.accentBright) : (theme.isLight ? '#5CC932' : theme.success),
+                    padding: '4px 10px',
+                    borderRadius: 8,
+                    backgroundColor: linePacing.isActive ? 'rgba(71, 168, 245, 0.14)' : 'transparent',
+                    borderLeft: `3px solid ${linePacing.isActive ? theme.accentBright : 'transparent'}`,
                   }}
                 >
                   {line}
@@ -104,10 +123,13 @@ export const SystemPromptScene: React.FC<SystemPromptSceneProps> = ({
                 padding: '16px 34px',
                 borderRadius: 18,
                 backgroundColor: theme.successSoft,
-                border: `2px solid ${theme.success}`,
+                border: `2px solid ${guardPacing.isActive ? theme.accentBright : theme.success}`,
+                boxShadow: guardPacing.isActive ? `0 0 28px ${theme.accentSoft}` : 'none',
                 color: theme.success,
                 fontSize: 30,
                 fontWeight: 800,
+                opacity: guardPacing.opacity,
+                transform: `scale(${interpolate(guardPacing.reveal, [0, 1], [0.9, 1]) * guardPacing.focusScale})`,
               }}
             >
               <IconResolver name={guardIcon} size={36} color={theme.success} />
@@ -120,10 +142,13 @@ export const SystemPromptScene: React.FC<SystemPromptSceneProps> = ({
       {/* 右側：三組權限動作膠囊清單 */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 26 }}>
         {pills.map((pill, idx) => {
-          const pillIn = spring({
-            frame: Math.max(0, frame - (16 + idx * 11)),
-            fps,
-            config: { damping: 14, stiffness: 170 },
+          const pillPacing = getItemPacing(leftCount + idx, totalSteps, {
+            startRatio: 0.05,
+            endRatio: 0.78,
+            damping: 14,
+            stiffness: 170,
+            activeScale: 1.04,
+            pastOpacity: 0.9,
           });
           const statusColor = pill.allowed ? theme.success : theme.danger;
           const statusBg = pill.allowed ? theme.successSoft : theme.dangerSoft;
@@ -136,17 +161,17 @@ export const SystemPromptScene: React.FC<SystemPromptSceneProps> = ({
                 padding: '22px 32px',
                 borderRadius: 20,
                 backgroundColor: theme.bgCardElevated,
-                border: `2px solid ${statusColor}`,
-                boxShadow: theme.isLight ? theme.shadowCard : `0 12px 32px rgba(0,0,0,0.5), 0 0 22px ${statusBg}`,
+                border: `${pillPacing.isActive ? 2.5 : 2}px solid ${pillPacing.isActive ? theme.accentBright : statusColor}`,
+                boxShadow: pillPacing.isActive
+                  ? `0 14px 36px rgba(0,0,0,0.45), 0 0 28px ${theme.accentSoft}`
+                  : (theme.isLight ? theme.shadowCard : `0 12px 32px rgba(0,0,0,0.5), 0 0 22px ${statusBg}`),
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
-                opacity: pillIn,
-                transform: `translateX(${interpolate(pillIn, [0, 1], [40, 0])}px) scale(${interpolate(
-                  pillIn,
-                  [0, 1],
-                  [0.9, 1]
-                )})`,
+                opacity: pillPacing.opacity,
+                transform: `translateX(${interpolate(pillPacing.reveal, [0, 1], [40, 0])}px) scale(${
+                  interpolate(pillPacing.reveal, [0, 1], [0.9, 1]) * pillPacing.focusScale
+                })`,
               }}
             >
               <span style={{ fontSize: 32, fontWeight: 800, color: theme.textPrimary }}>

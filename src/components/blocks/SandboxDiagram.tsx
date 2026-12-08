@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 import { FourPointStar, IconResolver } from '../IconResolver';
 import { MacWindow } from './MacWindow';
 
@@ -19,27 +20,36 @@ export const SandboxDiagram: React.FC<SandboxDiagramProps> = ({
   blockedText = '無法直接讀寫本機環境',
   theme,
 }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, isPreview, getItemPacing } = useBeatPacing();
 
-  const leftEnter = spring({
-    frame: Math.max(0, frame - 8),
-    fps,
-    config: { damping: 15, stiffness: 140 },
+  // 依語音進度分三階段揭示：外部環境 → 沙盒邊界 → 受阻警告膠囊
+  const leftPacing = getItemPacing(0, 3, {
+    startRatio: 0.06,
+    endRatio: 0.68,
+    damping: 15,
+    stiffness: 140,
+    activeScale: 1.03,
+    pastOpacity: 0.9,
   });
-  const boxEnter = spring({
-    frame: Math.max(0, frame - 18),
-    fps,
-    config: { damping: 16, stiffness: 130 },
+  const boxPacing = getItemPacing(1, 3, {
+    startRatio: 0.06,
+    endRatio: 0.68,
+    damping: 16,
+    stiffness: 130,
+    activeScale: 1.025,
+    pastOpacity: 0.92,
   });
-  const blockedEnter = spring({
-    frame: Math.max(0, frame - 36),
-    fps,
-    config: { damping: 14, stiffness: 180 },
+  const blockedPacing = getItemPacing(2, 3, {
+    startRatio: 0.06,
+    endRatio: 0.68,
+    damping: 14,
+    stiffness: 180,
+    activeScale: 1.05,
+    pastOpacity: 0.95,
   });
 
-  const starPulse = 1 + 0.06 * Math.sin(frame * 0.08);
-  const dashOffset = -(frame * 1.4);
+  const starPulse = isPreview ? 1 : 1 + 0.06 * Math.sin(frame * 0.08);
+  const dashOffset = isPreview ? 0 : -(frame * 1.4);
 
   return (
     <div
@@ -59,8 +69,8 @@ export const SandboxDiagram: React.FC<SandboxDiagramProps> = ({
           display: 'flex',
           alignItems: 'center',
           gap: 28,
-          opacity: leftEnter,
-          transform: `translateX(${interpolate(leftEnter, [0, 1], [-36, 0])}px)`,
+          opacity: leftPacing.opacity,
+          transform: `translateX(${interpolate(leftPacing.reveal, [0, 1], [-36, 0])}px) scale(${leftPacing.focusScale})`,
         }}
       >
         <div
@@ -77,11 +87,11 @@ export const SandboxDiagram: React.FC<SandboxDiagramProps> = ({
               height: 112,
               borderRadius: 28,
               backgroundColor: theme.accentSoft,
-              border: `2px solid ${theme.accentBorder}`,
+              border: `2px solid ${leftPacing.isActive ? theme.accentBright : theme.accentBorder}`,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              boxShadow: `0 0 28px ${theme.accentSoft}`,
+              boxShadow: leftPacing.isActive ? `0 0 36px ${theme.accentSoft}` : `0 0 28px ${theme.accentSoft}`,
             }}
           >
             <IconResolver name="wrench" size={56} color={theme.accentBright} />
@@ -118,8 +128,8 @@ export const SandboxDiagram: React.FC<SandboxDiagramProps> = ({
         style={{
           position: 'relative',
           padding: '44px 48px 38px 48px',
-          opacity: boxEnter,
-          transform: `scale(${interpolate(boxEnter, [0, 1], [0.92, 1])})`,
+          opacity: boxPacing.opacity,
+          transform: `scale(${interpolate(boxPacing.reveal, [0, 1], [0.92, 1]) * boxPacing.focusScale})`,
         }}
       >
         {/* 頂部沙盒標題 */}
@@ -132,13 +142,13 @@ export const SandboxDiagram: React.FC<SandboxDiagramProps> = ({
             padding: '6px 24px',
             borderRadius: 999,
             backgroundColor: theme.bgCardElevated,
-            border: `2px solid ${theme.danger}`,
+            border: `2px solid ${boxPacing.isActive ? theme.accentBright : theme.danger}`,
             color: theme.danger,
             fontSize: 28,
             fontWeight: 900,
             letterSpacing: 1.2,
             zIndex: 10,
-            boxShadow: `0 0 24px ${theme.dangerSoft}`,
+            boxShadow: boxPacing.isActive ? `0 0 32px ${theme.accentSoft}` : `0 0 24px ${theme.dangerSoft}`,
           }}
         >
           {sandboxLabel}
@@ -199,12 +209,13 @@ export const SandboxDiagram: React.FC<SandboxDiagramProps> = ({
               padding: '10px 24px',
               borderRadius: 999,
               backgroundColor: theme.dangerSoft,
-              border: `1.5px solid ${theme.danger}`,
+              border: `${blockedPacing.isActive ? 2 : 1.5}px solid ${blockedPacing.isActive ? theme.accentBright : theme.danger}`,
+              boxShadow: blockedPacing.isActive ? `0 0 26px ${theme.dangerSoft}` : 'none',
               color: theme.isLight ? theme.danger : '#FFD5DC',
               fontSize: 24,
               fontWeight: 700,
-              opacity: blockedEnter,
-              transform: `scale(${interpolate(blockedEnter, [0, 1], [0.85, 1])})`,
+              opacity: blockedPacing.opacity,
+              transform: `scale(${interpolate(blockedPacing.reveal, [0, 1], [0.85, 1]) * blockedPacing.focusScale})`,
               zIndex: 2,
             }}
           >

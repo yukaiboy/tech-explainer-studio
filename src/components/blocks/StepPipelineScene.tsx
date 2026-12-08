@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate, spring } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 import { IconName, IconResolver } from '../IconResolver';
 
 export interface PipelineStepItem {
@@ -21,10 +22,11 @@ export const StepPipelineScene: React.FC<StepPipelineSceneProps> = ({
   steps,
   theme,
 }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
-  const headIn = spring({ frame, fps, config: { damping: 16, stiffness: 140 } });
+  const headIn = isPreview
+    ? 1
+    : spring({ frame, fps, config: { damping: 16, stiffness: 140 } });
 
   return (
     <div
@@ -62,12 +64,14 @@ export const StepPipelineScene: React.FC<StepPipelineSceneProps> = ({
         }}
       >
         {steps.map((st, idx) => {
-          const cardIn = spring({
-            frame: Math.max(0, frame - (10 + idx * 12)),
-            fps,
-            config: { damping: 14, stiffness: 150 },
+          const p = getItemPacing(idx, steps.length, {
+            startRatio: 0.06,
+            endRatio: 0.74,
+            damping: 14,
+            stiffness: 150,
           });
           const isLast = idx === steps.length - 1;
+          const isLit = p.isActive;
 
           return (
             <React.Fragment key={idx}>
@@ -75,24 +79,30 @@ export const StepPipelineScene: React.FC<StepPipelineSceneProps> = ({
                 style={{
                   width: 340,
                   borderRadius: 24,
-                  backgroundColor: isLast ? theme.bgCardElevated : theme.bgCard,
+                  backgroundColor: isLit || isLast ? theme.bgCardElevated : theme.bgCard,
                   border: `2px solid ${
-                    isLast ? theme.accentBright : theme.borderSubtle
+                    isLit ? theme.accentBright : isLast ? theme.accentBorder : theme.borderSubtle
                   }`,
-                  boxShadow: isLast
-                    ? (theme.isLight ? theme.shadowCard : `0 22px 54px rgba(0,0,0,0.65), 0 0 34px ${theme.accentSoft}`)
-                    : theme.shadowCard,
+                  boxShadow: isLit
+                    ? (theme.isLight
+                        ? `${theme.shadowCard}, 0 0 26px ${theme.accentSoft}`
+                        : `0 22px 54px rgba(0,0,0,0.65), 0 0 38px ${theme.accentSoft}`)
+                    : isLast
+                      ? (theme.isLight
+                          ? theme.shadowCard
+                          : `0 22px 54px rgba(0,0,0,0.65), 0 0 24px ${theme.accentSoft}`)
+                      : theme.shadowCard,
                   padding: '32px 26px',
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
                   gap: 20,
-                  opacity: cardIn,
+                  opacity: p.opacity,
                   transform: `translateY(${interpolate(
-                    cardIn,
+                    p.reveal,
                     [0, 1],
                     [34, 0]
-                  )}px) scale(${interpolate(cardIn, [0, 1], [0.9, 1])})`,
+                  )}px) scale(${interpolate(p.reveal, [0, 1], [0.9, 1]) * p.focusScale})`,
                 }}
               >
                 {/* 步驟編號膠囊 */}
@@ -116,7 +126,7 @@ export const StepPipelineScene: React.FC<StepPipelineSceneProps> = ({
                     width: 84,
                     height: 84,
                     borderRadius: 22,
-                    backgroundColor: isLast
+                    backgroundColor: isLit || isLast
                       ? theme.accent
                       : theme.surfaceMuted,
                     display: 'flex',
@@ -127,7 +137,7 @@ export const StepPipelineScene: React.FC<StepPipelineSceneProps> = ({
                   <IconResolver
                     name={st.icon}
                     size={42}
-                    color={isLast ? theme.textOnAccent : theme.accentBright}
+                    color={isLit || isLast ? theme.textOnAccent : theme.accentBright}
                   />
                 </div>
 
@@ -163,7 +173,7 @@ export const StepPipelineScene: React.FC<StepPipelineSceneProps> = ({
                     fontSize: 34,
                     fontWeight: 900,
                     color: theme.accentBright,
-                    opacity: cardIn,
+                    opacity: p.opacity,
                   }}
                 >
                   →

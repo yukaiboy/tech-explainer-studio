@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate, spring } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 import { IconName, IconResolver } from '../IconResolver';
 
 export const QuoteCalloutScene: React.FC<{
@@ -10,10 +11,13 @@ export const QuoteCalloutScene: React.FC<{
   badge?: string;
   theme: ThemeTokens;
 }> = ({ quote, author, roleOrSource, badge, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const mainIn = spring({ frame, fps, config: { damping: 15, stiffness: 130 } });
-  const subIn = spring({ frame: Math.max(0, frame - 12), fps, config: { damping: 15, stiffness: 130 } });
+  const { frame, fps, isPreview, audioDurationFrames, rangeProgress } = useBeatPacing();
+  const mainIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 15, stiffness: 130 } });
+  const subDelay = Math.round(audioDurationFrames * 0.45);
+  const subIn = isPreview
+    ? 1
+    : spring({ frame: Math.max(0, frame - subDelay), fps, config: { damping: 15, stiffness: 130 } });
+  const accentLineScale = rangeProgress(0.06, 0.55);
 
   return (
     <div
@@ -100,7 +104,16 @@ export const QuoteCalloutScene: React.FC<{
               marginTop: 6,
             }}
           >
-            <div style={{ width: 32, height: 3, borderRadius: 99, background: theme.accent }} />
+            <div
+              style={{
+                width: 32,
+                height: 3,
+                borderRadius: 99,
+                background: theme.accent,
+                transform: `scaleX(${accentLineScale})`,
+                transformOrigin: 'left center',
+              }}
+            />
             {author && (
               <span style={{ fontSize: 22, fontWeight: 800, color: theme.accentBright }}>
                 {author}
@@ -128,10 +141,10 @@ export const FeatureGridScene: React.FC<{
   items: FeatureGridCardItem[];
   theme: ThemeTokens;
 }> = ({ heading, items, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
   const list = items.slice(0, 6);
   const cols = list.length === 4 ? 2 : 3;
+  const headIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
 
   return (
     <div
@@ -146,7 +159,7 @@ export const FeatureGridScene: React.FC<{
         paddingBottom: 46,
       }}
     >
-      <div style={{ fontSize: 42, fontWeight: 900, color: theme.textPrimary }}>{heading}</div>
+      <div style={{ fontSize: 42, fontWeight: 900, color: theme.textPrimary, opacity: headIn }}>{heading}</div>
 
       <div
         style={{
@@ -157,25 +170,34 @@ export const FeatureGridScene: React.FC<{
         }}
       >
         {list.map((it, idx) => {
-          const cardIn = spring({
-            frame: Math.max(0, frame - 4 - idx * 4),
-            fps,
-            config: { damping: 15, stiffness: 135 },
+          const pacing = getItemPacing(idx, list.length, {
+            startRatio: 0.08,
+            endRatio: 0.74,
+            activeScale: 1.03,
+            pastOpacity: 0.9,
           });
           return (
             <div
               key={idx}
               style={{
-                background: theme.bgCard,
-                border: `1.5px solid ${idx === 0 ? theme.accentBorder : theme.borderSubtle}`,
+                background: pacing.isActive ? theme.bgCardElevated : theme.bgCard,
+                border: `1.5px solid ${
+                  pacing.isActive
+                    ? theme.accentBright
+                    : idx === 0 && isPreview
+                      ? theme.accentBorder
+                      : theme.borderSubtle
+                }`,
                 borderRadius: 22,
                 padding: '28px 28px',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 14,
-                opacity: cardIn,
-                transform: `translateY(${interpolate(cardIn, [0, 1], [24, 0])}px)`,
-                boxShadow: theme.shadowCard,
+                opacity: pacing.opacity,
+                transform: `translateY(${interpolate(pacing.reveal, [0, 1], [24, 0])}px) scale(${pacing.focusScale})`,
+                boxShadow: pacing.isActive
+                  ? `${theme.shadowCard}, 0 0 28px ${theme.accentSoft}`
+                  : theme.shadowCard,
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -233,8 +255,9 @@ export const FaqCardsScene: React.FC<{
   items: FaqPairItem[];
   theme: ThemeTokens;
 }> = ({ heading, items, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
+  const safeItems = items.slice(0, 3);
+  const headIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
 
   return (
     <div
@@ -250,30 +273,41 @@ export const FaqCardsScene: React.FC<{
       }}
     >
       {heading && (
-        <div style={{ fontSize: 40, fontWeight: 900, color: theme.textPrimary }}>{heading}</div>
+        <div style={{ fontSize: 40, fontWeight: 900, color: theme.textPrimary, opacity: headIn }}>{heading}</div>
       )}
 
       <div style={{ width: 1280, display: 'flex', flexDirection: 'column', gap: 20 }}>
-        {items.slice(0, 3).map((qa, idx) => {
-          const cardIn = spring({
-            frame: Math.max(0, frame - 5 - idx * 8),
-            fps,
-            config: { damping: 15, stiffness: 130 },
+        {safeItems.map((qa, idx) => {
+          const pacing = getItemPacing(idx, safeItems.length, {
+            startRatio: 0.08,
+            endRatio: 0.72,
+            activeScale: 1.025,
+            pastOpacity: 0.9,
           });
+          // 解答在問題登場後略晚一點點展開，模擬「提問 → 解答」節奏
+          const answerReveal = isPreview
+            ? 1
+            : spring({
+                frame: Math.max(0, frame - (pacing.enterFrame + 10)),
+                fps,
+                config: { damping: 16, stiffness: 145 },
+              });
           return (
             <div
               key={idx}
               style={{
                 background: theme.bgCardElevated,
-                border: `1.5px solid ${theme.accentBorder}`,
+                border: `1.5px solid ${pacing.isActive ? theme.accentBright : theme.accentBorder}`,
                 borderRadius: 22,
                 padding: '24px 32px',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 14,
-                opacity: cardIn,
-                transform: `translateY(${interpolate(cardIn, [0, 1], [22, 0])}px)`,
-                boxShadow: theme.shadowCard,
+                opacity: pacing.opacity,
+                transform: `translateY(${interpolate(pacing.reveal, [0, 1], [22, 0])}px) scale(${pacing.focusScale})`,
+                boxShadow: pacing.isActive
+                  ? `${theme.shadowCard}, 0 0 28px ${theme.accentSoft}`
+                  : theme.shadowCard,
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
@@ -299,7 +333,16 @@ export const FaqCardsScene: React.FC<{
                 </span>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, paddingLeft: 4 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: 14,
+                  paddingLeft: 4,
+                  opacity: answerReveal,
+                  transform: `translateY(${interpolate(answerReveal, [0, 1], [10, 0])}px)`,
+                }}
+              >
                 <span
                   style={{
                     width: 28,

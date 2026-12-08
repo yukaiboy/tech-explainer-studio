@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate, spring } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 import { IconName, IconResolver } from '../IconResolver';
 
 // ============================================================================
@@ -17,9 +18,8 @@ export const FishboneCauseScene: React.FC<{
   categories: FishboneCategoryItem[];
   theme: ThemeTokens;
 }> = ({ effectTitle, categories, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const spineIn = spring({ frame, fps, config: { damping: 16, stiffness: 120 } });
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
+  const spineIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 120 } });
 
   const safeCats = (categories.length >= 2 ? categories : [
     { name: '查詢架構', causes: ['全表掃描無索引', '高頻輪詢拖慢 DB'], icon: 'layers' as IconName },
@@ -28,8 +28,9 @@ export const FishboneCauseScene: React.FC<{
     { name: '權限與設定', causes: ['缺乏連線池上限'], icon: 'wrench' as IconName },
   ]).slice(0, 4);
 
-  const topCats = safeCats.filter((_, i) => i % 2 === 0);
-  const botCats = safeCats.filter((_, i) => i % 2 === 1);
+  const indexedCats = safeCats.map((item, origIdx) => ({ item, origIdx }));
+  const topCats = indexedCats.filter((entry) => entry.origIdx % 2 === 0);
+  const botCats = indexedCats.filter((entry) => entry.origIdx % 2 === 1);
 
   return (
     <div
@@ -47,25 +48,31 @@ export const FishboneCauseScene: React.FC<{
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           {/* 上排成因 */}
           <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.max(1, topCats.length)}, 1fr)`, gap: 22 }}>
-            {topCats.map((c, idx) => (
-              <div
-                key={idx}
-                style={{
-                  background: theme.bgCard,
-                  border: `1.5px solid ${theme.borderSubtle}`,
-                  borderRadius: 18,
-                  padding: '18px 22px',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 22, fontWeight: 900, color: theme.accentBright, marginBottom: 10 }}>
-                  <IconResolver name={c.icon || 'alert'} size={22} color={theme.accentBright} />
-                  {c.name}
+            {topCats.map(({ item: c, origIdx }) => {
+              const pacing = getItemPacing(origIdx, safeCats.length);
+              return (
+                <div
+                  key={origIdx}
+                  style={{
+                    background: pacing.isActive ? theme.bgCardElevated : theme.bgCard,
+                    border: `${pacing.isActive ? 2.5 : 1.5}px solid ${pacing.isActive ? theme.accentBright : theme.borderSubtle}`,
+                    borderRadius: 18,
+                    padding: '18px 22px',
+                    opacity: pacing.opacity,
+                    transform: `translateY(${interpolate(pacing.reveal, [0, 1], [-18, 0])}px) scale(${pacing.focusScale.toFixed(4)})`,
+                    boxShadow: pacing.isActive ? `0 0 30px ${theme.accentSoft}, ${theme.shadowCard}` : theme.shadowCard,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 22, fontWeight: 900, color: theme.accentBright, marginBottom: 10 }}>
+                    <IconResolver name={c.icon || 'alert'} size={22} color={theme.accentBright} />
+                    {c.name}
+                  </div>
+                  {(c.causes || []).slice(0, 2).map((cs, i) => (
+                    <div key={i} style={{ fontSize: 18.5, color: theme.textSecondary, marginTop: 6 }}>• {cs}</div>
+                  ))}
                 </div>
-                {(c.causes || []).slice(0, 2).map((cs, i) => (
-                  <div key={i} style={{ fontSize: 18.5, color: theme.textSecondary, marginTop: 6 }}>• {cs}</div>
-                ))}
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* 中央魚骨主幹箭頭 */}
@@ -76,25 +83,31 @@ export const FishboneCauseScene: React.FC<{
 
           {/* 下排成因 */}
           <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.max(1, botCats.length)}, 1fr)`, gap: 22 }}>
-            {botCats.map((c, idx) => (
-              <div
-                key={idx}
-                style={{
-                  background: theme.bgCard,
-                  border: `1.5px solid ${theme.borderSubtle}`,
-                  borderRadius: 18,
-                  padding: '18px 22px',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 22, fontWeight: 900, color: theme.accentBright, marginBottom: 10 }}>
-                  <IconResolver name={c.icon || 'wrench'} size={22} color={theme.accentBright} />
-                  {c.name}
+            {botCats.map(({ item: c, origIdx }) => {
+              const pacing = getItemPacing(origIdx, safeCats.length);
+              return (
+                <div
+                  key={origIdx}
+                  style={{
+                    background: pacing.isActive ? theme.bgCardElevated : theme.bgCard,
+                    border: `${pacing.isActive ? 2.5 : 1.5}px solid ${pacing.isActive ? theme.accentBright : theme.borderSubtle}`,
+                    borderRadius: 18,
+                    padding: '18px 22px',
+                    opacity: pacing.opacity,
+                    transform: `translateY(${interpolate(pacing.reveal, [0, 1], [18, 0])}px) scale(${pacing.focusScale.toFixed(4)})`,
+                    boxShadow: pacing.isActive ? `0 0 30px ${theme.accentSoft}, ${theme.shadowCard}` : theme.shadowCard,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 22, fontWeight: 900, color: theme.accentBright, marginBottom: 10 }}>
+                    <IconResolver name={c.icon || 'wrench'} size={22} color={theme.accentBright} />
+                    {c.name}
+                  </div>
+                  {(c.causes || []).slice(0, 2).map((cs, i) => (
+                    <div key={i} style={{ fontSize: 18.5, color: theme.textSecondary, marginTop: 6 }}>• {cs}</div>
+                  ))}
                 </div>
-                {(c.causes || []).slice(0, 2).map((cs, i) => (
-                  <div key={i} style={{ fontSize: 18.5, color: theme.textSecondary, marginTop: 6 }}>• {cs}</div>
-                ))}
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 
@@ -137,10 +150,12 @@ export const VennDiagramScene: React.FC<{
   overlapDesc?: string;
   theme: ThemeTokens;
 }> = ({ heading, leftCircle, rightCircle, overlapTitle, overlapDesc, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const merge = spring({ frame: Math.max(0, frame - 5), fps, config: { damping: 16, stiffness: 110 } });
-  const offset = interpolate(merge, [0, 1], [270, 185]);
+  const { getItemPacing } = useBeatPacing();
+  const leftPacing = getItemPacing(0, 3);
+  const rightPacing = getItemPacing(1, 3);
+  const centerPacing = getItemPacing(2, 3);
+  const leftOffset = interpolate(leftPacing.reveal, [0, 1], [270, 185]);
+  const rightOffset = interpolate(rightPacing.reveal, [0, 1], [270, 185]);
 
   return (
     <div
@@ -162,12 +177,14 @@ export const VennDiagramScene: React.FC<{
         <div
           style={{
             position: 'absolute',
-            transform: `translateX(${-offset}px)`,
+            transform: `translateX(${-leftOffset}px) scale(${leftPacing.focusScale.toFixed(4)})`,
+            opacity: leftPacing.opacity,
             width: 470,
             height: 420,
             borderRadius: '50%',
-            background: 'rgba(56, 189, 248, 0.12)',
-            border: '2px solid rgba(56, 189, 248, 0.55)',
+            background: leftPacing.isActive ? 'rgba(56, 189, 248, 0.2)' : 'rgba(56, 189, 248, 0.12)',
+            border: `${leftPacing.isActive ? 3 : 2}px solid ${leftPacing.isActive ? theme.accentBright : 'rgba(56, 189, 248, 0.55)'}`,
+            boxShadow: leftPacing.isActive ? `0 0 36px ${theme.accentSoft}` : undefined,
             padding: '72px 130px 40px 54px',
             display: 'flex',
             flexDirection: 'column',
@@ -185,12 +202,14 @@ export const VennDiagramScene: React.FC<{
         <div
           style={{
             position: 'absolute',
-            transform: `translateX(${offset}px)`,
+            transform: `translateX(${rightOffset}px) scale(${rightPacing.focusScale.toFixed(4)})`,
+            opacity: rightPacing.opacity,
             width: 470,
             height: 420,
             borderRadius: '50%',
             background: theme.accentSoft,
-            border: `2px solid ${theme.accentBorder}`,
+            border: `${rightPacing.isActive ? 3 : 2}px solid ${rightPacing.isActive ? theme.accentBright : theme.accentBorder}`,
+            boxShadow: rightPacing.isActive ? `0 0 36px ${theme.accentSoft}` : undefined,
             padding: '72px 54px 40px 130px',
             display: 'flex',
             flexDirection: 'column',
@@ -214,10 +233,11 @@ export const VennDiagramScene: React.FC<{
             padding: '22px 20px',
             borderRadius: 20,
             background: theme.bgCardElevated,
-            border: `2.5px solid ${theme.accentBright}`,
-            boxShadow: `0 0 40px ${theme.accentSoft}`,
+            border: `${centerPacing.isActive ? 3 : 2.5}px solid ${theme.accentBright}`,
+            boxShadow: centerPacing.isActive ? `0 0 54px ${theme.accentSoft}` : `0 0 40px ${theme.accentSoft}`,
             textAlign: 'center',
-            transform: `scale(${merge})`,
+            opacity: centerPacing.opacity,
+            transform: `scale(${(centerPacing.reveal * centerPacing.focusScale).toFixed(4)})`,
           }}
         >
           <div style={{ fontSize: 14, fontFamily: theme.fontMono, fontWeight: 900, color: theme.accentBright, marginBottom: 6 }}>
@@ -247,8 +267,8 @@ export const OrgTreeScene: React.FC<{
   childrenNodes: OrgTreeChildNode[];
   theme: ThemeTokens;
 }> = ({ rootTitle, rootSub, childrenNodes, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
+  const rootIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 135 } });
 
   const safeKids = (childrenNodes.length > 0 ? childrenNodes : [
     { title: '資料擷取子系統', sub: 'Ingestion', items: ['URL 爬蟲', 'PDF 解析'] },
@@ -278,6 +298,8 @@ export const OrgTreeScene: React.FC<{
           border: `2.5px solid ${theme.accentBright}`,
           textAlign: 'center',
           boxShadow: `0 0 36px ${theme.accentSoft}`,
+          opacity: rootIn,
+          transform: `scale(${interpolate(rootIn, [0, 1], [0.92, 1])})`,
         }}
       >
         <div style={{ fontSize: 30, fontWeight: 900, color: theme.textPrimary }}>{rootTitle}</div>
@@ -285,7 +307,7 @@ export const OrgTreeScene: React.FC<{
       </div>
 
       {/* 垂直與水平分叉線 */}
-      <div style={{ width: 920, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+      <div style={{ width: 920, display: 'flex', flexDirection: 'column', alignItems: 'center', opacity: rootIn }}>
         <div style={{ width: 3, height: 24, background: theme.accentBorder }} />
         <div style={{ width: '80%', height: 3, background: theme.accentBorder }} />
       </div>
@@ -293,19 +315,17 @@ export const OrgTreeScene: React.FC<{
       {/* 子節點卡片列 */}
       <div style={{ width: 1280, display: 'grid', gridTemplateColumns: `repeat(${safeKids.length}, 1fr)`, gap: 22 }}>
         {safeKids.map((kid, idx) => {
-          const pop = spring({
-            frame: Math.max(0, frame - 6 - idx * 5),
-            fps,
-            config: { damping: 15, stiffness: 130 },
-          });
+          const pacing = getItemPacing(idx, safeKids.length);
+          const highlighted = pacing.isActive || Boolean(kid.highlight);
           return (
             <div
               key={idx}
               style={{
-                opacity: pop,
-                transform: `translateY(${interpolate(pop, [0, 1], [20, 0])}px)`,
-                background: theme.bgCard,
-                border: `1.5px solid ${kid.highlight ? theme.accentBright : theme.borderSubtle}`,
+                opacity: pacing.opacity,
+                transform: `translateY(${interpolate(pacing.reveal, [0, 1], [20, 0])}px) scale(${pacing.focusScale.toFixed(4)})`,
+                background: pacing.isActive ? theme.bgCardElevated : theme.bgCard,
+                border: `${pacing.isActive ? 2.5 : 1.5}px solid ${highlighted ? theme.accentBright : theme.borderSubtle}`,
+                boxShadow: pacing.isActive ? `0 0 32px ${theme.accentSoft}, ${theme.shadowCard}` : theme.shadowCard,
                 borderRadius: 20,
                 padding: '22px 22px',
                 display: 'flex',
@@ -313,7 +333,7 @@ export const OrgTreeScene: React.FC<{
                 gap: 10,
               }}
             >
-              <div style={{ fontSize: 23, fontWeight: 900, color: kid.highlight ? theme.accentBright : theme.textPrimary }}>
+              <div style={{ fontSize: 23, fontWeight: 900, color: highlighted ? theme.accentBright : theme.textPrimary }}>
                 {kid.title}
               </div>
               {kid.sub && <div style={{ fontSize: 15, fontFamily: theme.fontMono, color: theme.textMuted }}>{kid.sub}</div>}
@@ -346,9 +366,7 @@ export const SankeyFlowScene: React.FC<{
   flows: SankeyBranchFlow[];
   theme: ThemeTokens;
 }> = ({ heading, sourceTitle, sourceTotal, flows, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const draw = spring({ frame: Math.max(0, frame - 5), fps, config: { damping: 16, stiffness: 100 } });
+  const { getItemPacing } = useBeatPacing();
 
   const safeFlows = (flows.length >= 2 ? flows : [
     { targetTitle: '自動快取命中', amountLabel: '65%', weight: 65, highlight: true },
@@ -394,16 +412,18 @@ export const SankeyFlowScene: React.FC<{
         {/* 中間貝茲寬帶分流 SVG */}
         <svg width="100%" height={360} viewBox="0 0 590 360" preserveAspectRatio="none">
           {safeFlows.map((fl, idx) => {
+            const pacing = getItemPacing(idx, safeFlows.length);
             const dstY = ((idx + 0.5) / safeFlows.length) * 360;
-            const strokeW = Math.max(10, (Math.max(5, fl.weight) / totalW) * 110) * draw;
+            const strokeW = Math.max(10, (Math.max(5, fl.weight) / totalW) * 110) * pacing.reveal;
+            const highlighted = pacing.isActive || Boolean(fl.highlight);
             return (
               <path
                 key={idx}
                 d={`M 0 180 C 260 180, 330 ${dstY}, 590 ${dstY}`}
                 fill="none"
-                stroke={fl.highlight ? theme.accentBright : theme.borderSubtle}
+                stroke={highlighted ? theme.accentBright : theme.borderSubtle}
                 strokeWidth={strokeW}
-                strokeOpacity={fl.highlight ? 0.72 : 0.45}
+                strokeOpacity={(pacing.isActive ? 0.9 : fl.highlight ? 0.72 : 0.45) * pacing.opacity}
               />
             );
           })}
@@ -411,32 +431,41 @@ export const SankeyFlowScene: React.FC<{
 
         {/* 右側分流目標卡 */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18, zIndex: 2 }}>
-          {safeFlows.map((fl, idx) => (
-            <div
-              key={idx}
-              style={{
-                background: theme.bgCard,
-                border: `1.5px solid ${fl.highlight ? theme.accentBright : theme.borderSubtle}`,
-                borderRadius: 16,
-                padding: '16px 22px',
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-              }}
-            >
-              <span style={{ fontSize: 21, fontWeight: 800, color: theme.textPrimary }}>{fl.targetTitle}</span>
-              <span
+          {safeFlows.map((fl, idx) => {
+            const pacing = getItemPacing(idx, safeFlows.length);
+            const highlighted = pacing.isActive || Boolean(fl.highlight);
+            return (
+              <div
+                key={idx}
                 style={{
-                  fontFamily: theme.fontMono,
-                  fontSize: 24,
-                  fontWeight: 900,
-                  color: fl.highlight ? theme.accentBright : theme.textSecondary,
+                  background: pacing.isActive ? theme.bgCardElevated : theme.bgCard,
+                  border: `${pacing.isActive ? 2.5 : 1.5}px solid ${highlighted ? theme.accentBright : theme.borderSubtle}`,
+                  boxShadow: pacing.isActive ? `0 0 30px ${theme.accentSoft}, ${theme.shadowCard}` : theme.shadowCard,
+                  borderRadius: 16,
+                  padding: '16px 22px',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  opacity: pacing.opacity,
+                  transform: `translateX(${interpolate(pacing.reveal, [0, 1], [22, 0])}px) scale(${pacing.focusScale.toFixed(4)})`,
                 }}
               >
-                {fl.amountLabel}
-              </span>
-            </div>
-          ))}
+                <span style={{ fontSize: 21, fontWeight: 800, color: pacing.isActive ? theme.accentBright : theme.textPrimary }}>
+                  {fl.targetTitle}
+                </span>
+                <span
+                  style={{
+                    fontFamily: theme.fontMono,
+                    fontSize: 24,
+                    fontWeight: 900,
+                    color: highlighted ? theme.accentBright : theme.textSecondary,
+                  }}
+                >
+                  {fl.amountLabel}
+                </span>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>

@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate, spring } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 import { IconName, IconResolver } from '../IconResolver';
 
 // ============================================================================
@@ -18,34 +19,32 @@ export const CommandPaletteHookScene: React.FC<{
   commands: CommandPaletteItem[];
   theme: ThemeTokens;
 }> = ({ headline, triggerKey = '/', commands = [], theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, rangeProgress, getItemPacing } = useBeatPacing();
 
-  const headerIn = spring({ frame, fps, config: { damping: 16, stiffness: 140 } });
-  const barIn = spring({
-    frame: Math.max(0, frame - 6),
-    fps,
-    config: { damping: 15, stiffness: 150 },
-  });
-  const menuIn = spring({
-    frame: Math.max(0, frame - 18),
-    fps,
-    config: { damping: 16, stiffness: 145 },
-  });
+  const headerIn = isPreview
+    ? 1
+    : spring({ frame, fps, config: { damping: 16, stiffness: 140 } });
+  const barIn = isPreview
+    ? 1
+    : spring({
+        frame: Math.max(0, frame - 6),
+        fps,
+        config: { damping: 15, stiffness: 150 },
+      });
+  const menuIn = isPreview
+    ? 1
+    : spring({
+        frame: Math.max(0, frame - 12),
+        fps,
+        config: { damping: 16, stiffness: 145 },
+      });
 
-  const typedChars = Math.min(
-    triggerKey.length,
-    Math.floor(interpolate(frame, [10, 20], [0, triggerKey.length + 0.5], {
-      extrapolateLeft: 'clamp',
-      extrapolateRight: 'clamp',
-    }))
-  );
+  const typingProg = rangeProgress(0.04, 0.22);
+  const typedChars = isPreview
+    ? triggerKey.length
+    : Math.min(triggerKey.length, Math.floor(typingProg * (triggerKey.length + 0.5)));
   const cursorBlink = Math.floor(frame / 10) % 2 === 0;
   const safeCommands = commands.slice(0, 4);
-  const activeIndex =
-    safeCommands.length > 0
-      ? Math.min(safeCommands.length - 1, Math.floor(Math.max(0, frame - 26) / 20) % safeCommands.length)
-      : 0;
 
   return (
     <div
@@ -150,12 +149,13 @@ export const CommandPaletteHookScene: React.FC<{
           }}
         >
           {safeCommands.map((item, idx) => {
-            const isActive = idx === activeIndex && frame >= 24;
-            const rowIn = spring({
-              frame: Math.max(0, frame - (20 + idx * 5)),
-              fps,
-              config: { damping: 15, stiffness: 160 },
+            const p = getItemPacing(idx, safeCommands.length, {
+              startRatio: 0.16,
+              endRatio: 0.76,
+              damping: 15,
+              stiffness: 160,
             });
+            const isActive = p.isActive;
             return (
               <div
                 key={idx}
@@ -167,8 +167,9 @@ export const CommandPaletteHookScene: React.FC<{
                   borderRadius: 16,
                   background: isActive ? theme.accentSoft : 'transparent',
                   border: `1.5px solid ${isActive ? theme.accentBright : theme.borderSubtle}`,
-                  opacity: rowIn,
-                  transform: `translateX(${interpolate(rowIn, [0, 1], [-16, 0])}px)`,
+                  boxShadow: isActive ? `0 0 24px ${theme.accentSoft}` : 'none',
+                  opacity: p.opacity,
+                  transform: `translateX(${interpolate(p.reveal, [0, 1], [-16, 0])}px) scale(${p.focusScale})`,
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
@@ -228,15 +229,27 @@ export const TerminalErrorHookScene: React.FC<{
   solutionBadge,
   theme,
 }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, rangeProgress, getItemDelay, getItemPacing } = useBeatPacing();
 
-  const winIn = spring({ frame, fps, config: { damping: 16, stiffness: 140 } });
-  const badgeIn = spring({
-    frame: Math.max(0, frame - 34),
-    fps,
-    config: { damping: 12, stiffness: 170 },
+  const safeErrors = errorLines.slice(0, 5);
+  const winIn = isPreview
+    ? 1
+    : spring({ frame, fps, config: { damping: 16, stiffness: 140 } });
+  const cmdProg = rangeProgress(0.03, 0.22);
+  const typedCmd = isPreview
+    ? commandLine
+    : commandLine.slice(0, Math.round(cmdProg * commandLine.length));
+  const badgeDelay = getItemDelay(safeErrors.length, safeErrors.length + 1, {
+    startRatio: 0.16,
+    endRatio: 0.78,
   });
+  const badgeIn = isPreview
+    ? 1
+    : spring({
+        frame: Math.max(0, frame - badgeDelay),
+        fps,
+        config: { damping: 12, stiffness: 170 },
+      });
   const alarmPulse = 0.65 + 0.35 * Math.sin(frame * 0.22);
 
   return (
@@ -320,13 +333,14 @@ export const TerminalErrorHookScene: React.FC<{
           }}
         >
           <div style={{ fontSize: 24, color: '#58D68D', fontWeight: 700 }}>
-            $ {commandLine}
+            $ {typedCmd}
           </div>
-          {errorLines.slice(0, 5).map((line, idx) => {
-            const lineIn = spring({
-              frame: Math.max(0, frame - (10 + idx * 6)),
-              fps,
-              config: { damping: 16, stiffness: 165 },
+          {safeErrors.map((line, idx) => {
+            const p = getItemPacing(idx, safeErrors.length, {
+              startRatio: 0.16,
+              endRatio: 0.66,
+              damping: 16,
+              stiffness: 165,
             });
             return (
               <div
@@ -334,12 +348,17 @@ export const TerminalErrorHookScene: React.FC<{
                 style={{
                   padding: '10px 16px',
                   borderRadius: 10,
-                  background: idx === 0 ? 'rgba(255, 77, 79, 0.16)' : 'rgba(255, 255, 255, 0.04)',
-                  borderLeft: `4px solid ${theme.danger}`,
-                  color: idx === 0 ? '#FF8082' : '#E6EDF3',
+                  background: p.isActive
+                    ? 'rgba(255, 77, 79, 0.24)'
+                    : idx === 0
+                      ? 'rgba(255, 77, 79, 0.16)'
+                      : 'rgba(255, 255, 255, 0.04)',
+                  borderLeft: `4px solid ${p.isActive ? theme.accentBright : theme.danger}`,
+                  boxShadow: p.isActive ? `0 0 22px ${theme.dangerSoft}` : 'none',
+                  color: idx === 0 || p.isActive ? '#FF8082' : '#E6EDF3',
                   fontSize: 21,
-                  opacity: lineIn,
-                  transform: `translateX(${interpolate(lineIn, [0, 1], [-18, 0])}px)`,
+                  opacity: p.opacity,
+                  transform: `translateX(${interpolate(p.reveal, [0, 1], [-18, 0])}px) scale(${p.focusScale})`,
                 }}
               >
                 {line}
@@ -384,30 +403,31 @@ export const KineticMetricHookScene: React.FC<{
   accentBadge?: string;
   theme: ThemeTokens;
 }> = ({ metricValue, metricLabel, headline, subheadline, accentBadge, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, rangeProgress, getItemDelay } = useBeatPacing();
 
-  const pop = spring({ frame, fps, config: { damping: 12, stiffness: 140 } });
-  const textIn = spring({
-    frame: Math.max(0, frame - 12),
-    fps,
-    config: { damping: 16, stiffness: 140 },
-  });
+  const pop = isPreview
+    ? 1
+    : spring({ frame, fps, config: { damping: 12, stiffness: 140 } });
+  const textDelay = getItemDelay(1, 3, { startRatio: 0.05, endRatio: 0.65 });
+  const textIn = isPreview
+    ? 1
+    : spring({
+        frame: Math.max(0, frame - textDelay),
+        fps,
+        config: { damping: 16, stiffness: 140 },
+      });
   const ringRotate = frame * 0.7;
   const pulse = 1 + 0.03 * Math.sin(frame * 0.09);
 
-  // 若數值開頭包含數字，做從 0 滾動至目標值的衝擊動畫
+  // 若數值開頭包含數字，順著語音進度從 0 滾動至目標值
   const numMatch = metricValue.match(/^([^0-9.-]*)([0-9]+(?:\.[0-9]+)?)(.*)$/);
   let displayMetric = metricValue;
   if (numMatch) {
     const [, prefix, numStr, suffix] = numMatch;
     const target = Number(numStr);
     const decimals = numStr.includes('.') ? numStr.split('.')[1].length : 0;
-    const progress = interpolate(frame, [0, 26], [0, 1], {
-      extrapolateLeft: 'clamp',
-      extrapolateRight: 'clamp',
-    });
-    const currentVal = target * (1 - Math.pow(1 - progress, 3));
+    const rollProgress = rangeProgress(0.04, 0.56);
+    const currentVal = target * (1 - Math.pow(1 - rollProgress, 3));
     displayMetric = `${prefix}${currentVal.toFixed(decimals)}${suffix}`;
   }
 
@@ -582,16 +602,15 @@ export const KineticWordStackScene: React.FC<{
   subheadline?: string;
   theme: ThemeTokens;
 }> = ({ words = [], punchline, subheadline, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { getItemPacing } = useBeatPacing();
 
   const safeWords = words.slice(0, 4);
-  const wordStep = 14;
-  const punchStart = safeWords.length * wordStep + 6;
-  const punchIn = spring({
-    frame: Math.max(0, frame - punchStart),
-    fps,
-    config: { damping: 12, stiffness: 155 },
+  const totalSlots = safeWords.length + 1;
+  const punchP = getItemPacing(safeWords.length, totalSlots, {
+    startRatio: 0.05,
+    endRatio: 0.72,
+    damping: 12,
+    stiffness: 155,
   });
 
   return (
@@ -617,14 +636,13 @@ export const KineticWordStackScene: React.FC<{
         }}
       >
         {safeWords.map((word, idx) => {
-          const start = idx * wordStep;
-          const wIn = spring({
-            frame: Math.max(0, frame - start),
-            fps,
-            config: { damping: 14, stiffness: 170 },
+          const p = getItemPacing(idx, totalSlots, {
+            startRatio: 0.05,
+            endRatio: 0.72,
+            damping: 14,
+            stiffness: 170,
+            pastOpacity: 0.45,
           });
-          const isPast = frame >= start + wordStep;
-          const dimOpacity = isPast ? 0.34 : 1;
 
           return (
             <div
@@ -632,12 +650,12 @@ export const KineticWordStackScene: React.FC<{
               style={{
                 fontSize: 54,
                 fontWeight: 900,
-                color: isPast ? theme.textMuted : theme.textPrimary,
-                textDecoration: isPast ? 'line-through' : 'none',
+                color: p.isPast ? theme.textMuted : p.isActive ? theme.accentBright : theme.textPrimary,
+                textDecoration: p.isPast ? 'line-through' : 'none',
                 textDecorationColor: theme.danger,
-                opacity: wIn * dimOpacity,
-                transform: `translateY(${interpolate(wIn, [0, 1], [28, 0])}px) scale(${
-                  isPast ? 0.92 : 1
+                opacity: p.opacity,
+                transform: `translateY(${interpolate(p.reveal, [0, 1], [28, 0])}px) scale(${
+                  p.isPast ? 0.92 : p.focusScale
                 })`,
                 letterSpacing: 1.5,
               }}
@@ -656,9 +674,11 @@ export const KineticWordStackScene: React.FC<{
           borderRadius: 24,
           background: `linear-gradient(135deg, ${theme.accentSoft}, ${theme.bgCardElevated})`,
           border: `2.5px solid ${theme.accentBright}`,
-          boxShadow: `${theme.shadowCard}, 0 0 44px ${theme.accentSoft}`,
-          opacity: punchIn,
-          transform: `scale(${interpolate(punchIn, [0, 1], [0.78, 1])})`,
+          boxShadow: punchP.isActive
+            ? `${theme.shadowCard}, 0 0 54px ${theme.accentSoft}`
+            : `${theme.shadowCard}, 0 0 40px ${theme.accentSoft}`,
+          opacity: punchP.opacity,
+          transform: `scale(${interpolate(punchP.reveal, [0, 1], [0.78, 1]) * punchP.focusScale})`,
         }}
       >
         <div
@@ -680,7 +700,7 @@ export const KineticWordStackScene: React.FC<{
             fontSize: 26,
             color: theme.textSecondary,
             maxWidth: 960,
-            opacity: punchIn,
+            opacity: punchP.opacity,
           }}
         >
           {subheadline}
@@ -705,13 +725,12 @@ export const BentoTeaserHookScene: React.FC<{
   teasers: BentoTeaserItem[];
   theme: ThemeTokens;
 }> = ({ headline, badge, teasers = [], theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
-  const headerIn = spring({ frame, fps, config: { damping: 16, stiffness: 140 } });
+  const headerIn = isPreview
+    ? 1
+    : spring({ frame, fps, config: { damping: 16, stiffness: 140 } });
   const safeTeasers = teasers.slice(0, 5);
-  const spotlightIdx =
-    safeTeasers.length > 0 ? Math.floor(frame / 22) % safeTeasers.length : 0;
 
   return (
     <div
@@ -768,12 +787,13 @@ export const BentoTeaserHookScene: React.FC<{
         }}
       >
         {safeTeasers.map((item, idx) => {
-          const cardIn = spring({
-            frame: Math.max(0, frame - (8 + idx * 6)),
-            fps,
-            config: { damping: 14, stiffness: 155 },
+          const p = getItemPacing(idx, safeTeasers.length, {
+            startRatio: 0.06,
+            endRatio: 0.76,
+            damping: 14,
+            stiffness: 155,
           });
-          const isLit = idx === spotlightIdx;
+          const isLit = p.isActive;
           const colSpan = idx < 2 ? 'span 3' : safeTeasers.length === 4 ? 'span 3' : 'span 2';
 
           return (
@@ -793,10 +813,8 @@ export const BentoTeaserHookScene: React.FC<{
                 justifyContent: 'space-between',
                 gap: 16,
                 minHeight: 168,
-                opacity: cardIn,
-                transform: `translateY(${interpolate(cardIn, [0, 1], [24, 0])}px) scale(${
-                  isLit ? 1.02 : 1
-                })`,
+                opacity: p.opacity,
+                transform: `translateY(${interpolate(p.reveal, [0, 1], [24, 0])}px) scale(${p.focusScale})`,
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>

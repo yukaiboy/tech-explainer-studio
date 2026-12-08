@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate, spring } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 import { IconName, IconResolver } from '../IconResolver';
 
 // ============================================================================
@@ -14,9 +15,9 @@ export const ChapterSpotlightScene: React.FC<{
   tags?: string[];
   theme: ThemeTokens;
 }> = ({ chapterNum = '01', kicker = 'CHAPTER FOCUS', title, subtitle, tags = [], theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const pop = spring({ frame, fps, config: { damping: 15, stiffness: 120 } });
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
+  const pop = isPreview ? 1 : spring({ frame, fps, config: { damping: 15, stiffness: 120 } });
+  const visibleTags = tags.slice(0, 4);
 
   return (
     <div
@@ -87,24 +88,35 @@ export const ChapterSpotlightScene: React.FC<{
           <div style={{ fontSize: 28, color: theme.textSecondary, maxWidth: 920 }}>{subtitle}</div>
         )}
 
-        {tags.length > 0 && (
+        {visibleTags.length > 0 && (
           <div style={{ display: 'flex', gap: 14, marginTop: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
-            {tags.slice(0, 4).map((tg, i) => (
-              <span
-                key={i}
-                style={{
-                  padding: '8px 20px',
-                  borderRadius: 12,
-                  background: theme.surfaceMuted,
-                  border: `1px solid ${theme.borderSubtle}`,
-                  fontSize: 20,
-                  fontWeight: 700,
-                  color: theme.textPrimary,
-                }}
-              >
-                #{tg}
-              </span>
-            ))}
+            {visibleTags.map((tg, i) => {
+              const pacing = getItemPacing(i, visibleTags.length, {
+                startRatio: 0.14,
+                endRatio: 0.72,
+                damping: 15,
+                stiffness: 145,
+                activeScale: 1.06,
+              });
+              return (
+                <span
+                  key={i}
+                  style={{
+                    padding: '8px 20px',
+                    borderRadius: 12,
+                    background: pacing.isActive ? theme.accentSoft : theme.surfaceMuted,
+                    border: `1.5px solid ${pacing.isActive ? theme.accentBright : theme.borderSubtle}`,
+                    fontSize: 20,
+                    fontWeight: 700,
+                    color: pacing.isActive ? theme.accentBright : theme.textPrimary,
+                    opacity: pacing.opacity,
+                    transform: `translateY(${interpolate(pacing.reveal, [0, 1], [14, 0])}px) scale(${pacing.focusScale})`,
+                  }}
+                >
+                  #{tg}
+                </span>
+              );
+            })}
           </div>
         )}
       </div>
@@ -128,9 +140,8 @@ export const SplitHeadlineScene: React.FC<{
   previews: SplitPreviewPoint[];
   theme: ThemeTokens;
 }> = ({ kicker = 'OVERVIEW', headline, subheadline, previews, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const leftIn = spring({ frame, fps, config: { damping: 16, stiffness: 130 } });
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
+  const leftIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 130 } });
 
   const safePreviews = (previews.length > 0 ? previews : [
     { title: '第一關鍵：架構解耦', desc: '消除單點效能瓶頸', icon: 'layers' as IconName },
@@ -172,19 +183,23 @@ export const SplitHeadlineScene: React.FC<{
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {safePreviews.map((p, idx) => {
-            const itemIn = spring({
-              frame: Math.max(0, frame - 6 - idx * 5),
-              fps,
-              config: { damping: 15, stiffness: 135 },
+            const pacing = getItemPacing(idx, safePreviews.length, {
+              startRatio: 0.08,
+              endRatio: 0.76,
+              damping: 15,
+              stiffness: 135,
+              activeScale: 1.03,
             });
+            const itemIn = pacing.reveal;
             return (
               <div
                 key={idx}
                 style={{
-                  opacity: itemIn,
-                  transform: `translateX(${interpolate(itemIn, [0, 1], [28, 0])}px)`,
-                  background: theme.bgCard,
-                  border: `1.5px solid ${idx === 0 ? theme.accentBorder : theme.borderSubtle}`,
+                  opacity: pacing.opacity,
+                  transform: `translateX(${interpolate(itemIn, [0, 1], [28, 0])}px) scale(${pacing.focusScale})`,
+                  background: pacing.isActive ? theme.bgCardElevated : theme.bgCard,
+                  border: `1.5px solid ${pacing.isActive ? theme.accentBright : idx === 0 ? theme.accentBorder : theme.borderSubtle}`,
+                  boxShadow: pacing.isActive ? `0 12px 32px ${theme.accentSoft}` : 'none',
                   borderRadius: 18,
                   padding: '18px 24px',
                   display: 'flex',
@@ -231,10 +246,23 @@ export const WarningPitfallScene: React.FC<{
   tipBadge?: string;
   theme: ThemeTokens;
 }> = ({ heading = '常見踩坑誤區與最佳解法', pitfallTitle, pitfallDesc, fixTitle, fixDesc, tipBadge = 'PRO TIP', theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const topIn = spring({ frame: Math.max(0, frame - 3), fps, config: { damping: 15, stiffness: 130 } });
-  const botIn = spring({ frame: Math.max(0, frame - 10), fps, config: { damping: 15, stiffness: 130 } });
+  const { getItemPacing } = useBeatPacing();
+  const topPacing = getItemPacing(0, 2, {
+    startRatio: 0.05,
+    endRatio: 0.48,
+    damping: 15,
+    stiffness: 130,
+    activeScale: 1.025,
+  });
+  const botPacing = getItemPacing(1, 2, {
+    startRatio: 0.05,
+    endRatio: 0.48,
+    damping: 15,
+    stiffness: 130,
+    activeScale: 1.025,
+  });
+  const topIn = topPacing.reveal;
+  const botIn = botPacing.reveal;
 
   return (
     <div
@@ -255,10 +283,11 @@ export const WarningPitfallScene: React.FC<{
         {/* 踩坑紅卡 */}
         <div
           style={{
-            opacity: topIn,
-            transform: `translateY(${interpolate(topIn, [0, 1], [-18, 0])}px)`,
+            opacity: topPacing.opacity,
+            transform: `translateY(${interpolate(topIn, [0, 1], [-18, 0])}px) scale(${topPacing.focusScale})`,
             background: theme.dangerSoft,
             border: `2px solid ${theme.danger}`,
+            boxShadow: topPacing.isActive ? `0 14px 36px ${theme.dangerSoft}` : 'none',
             borderRadius: 22,
             padding: '26px 34px',
             display: 'flex',
@@ -279,8 +308,8 @@ export const WarningPitfallScene: React.FC<{
         {/* 正解亮卡 */}
         <div
           style={{
-            opacity: botIn,
-            transform: `translateY(${interpolate(botIn, [0, 1], [18, 0])}px)`,
+            opacity: botPacing.opacity,
+            transform: `translateY(${interpolate(botIn, [0, 1], [18, 0])}px) scale(${botPacing.focusScale})`,
             background: theme.bgCardElevated,
             border: `2.5px solid ${theme.success}`,
             borderRadius: 22,
@@ -288,7 +317,9 @@ export const WarningPitfallScene: React.FC<{
             display: 'flex',
             alignItems: 'center',
             gap: 24,
-            boxShadow: theme.shadowCard,
+            boxShadow: botPacing.isActive
+              ? `${theme.shadowCard}, 0 0 34px ${theme.successSoft}`
+              : theme.shadowCard,
           }}
         >
           <div style={{ width: 62, height: 62, borderRadius: 16, background: theme.successSoft, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -319,8 +350,7 @@ export const KeyTakeawaysScene: React.FC<{
   takeaways: TakeawayRowItem[];
   theme: ThemeTokens;
 }> = ({ heading, badge = 'SUMMARY TAKEAWAYS', takeaways, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { getItemPacing } = useBeatPacing();
 
   const safeList = (takeaways.length > 0 ? takeaways : [
     { title: '先量測再優化', desc: '透過指標鎖定真正的系統瓶頸' },
@@ -359,19 +389,23 @@ export const KeyTakeawaysScene: React.FC<{
 
       <div style={{ width: 1180, display: 'flex', flexDirection: 'column', gap: 16 }}>
         {safeList.map((item, idx) => {
-          const pop = spring({
-            frame: Math.max(0, frame - 5 - idx * 5),
-            fps,
-            config: { damping: 15, stiffness: 135 },
+          const pacing = getItemPacing(idx, safeList.length, {
+            startRatio: 0.06,
+            endRatio: 0.76,
+            damping: 15,
+            stiffness: 135,
+            activeScale: 1.025,
           });
+          const pop = pacing.reveal;
           return (
             <div
               key={idx}
               style={{
-                opacity: pop,
-                transform: `translateX(${interpolate(pop, [0, 1], [-26, 0])}px)`,
-                background: theme.bgCard,
-                border: `1.5px solid ${idx === 0 ? theme.accentBorder : theme.borderSubtle}`,
+                opacity: pacing.opacity,
+                transform: `translateX(${interpolate(pop, [0, 1], [-26, 0])}px) scale(${pacing.focusScale})`,
+                background: pacing.isActive ? theme.bgCardElevated : theme.bgCard,
+                border: `1.5px solid ${pacing.isActive ? theme.accentBright : idx === 0 ? theme.accentBorder : theme.borderSubtle}`,
+                boxShadow: pacing.isActive ? `0 12px 32px ${theme.accentSoft}` : 'none',
                 borderRadius: 18,
                 padding: '18px 28px',
                 display: 'flex',
@@ -426,8 +460,7 @@ export const NotificationFeedScene: React.FC<{
   notifications: NotificationToastItem[];
   theme: ThemeTokens;
 }> = ({ heading, channelLabel = '即時戰情推播中心', notifications, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { getItemPacing } = useBeatPacing();
 
   const safeNotes = (notifications.length > 0 ? notifications : [
     { time: '剛剛', title: '站點 #A2 溫度偏移預警', body: '已自動啟動降載保護並通知值班工程師', urgent: true, icon: 'alert' as IconName },
@@ -455,25 +488,30 @@ export const NotificationFeedScene: React.FC<{
           🔔 {channelLabel}
         </div>
         {safeNotes.map((nt, idx) => {
-          const pop = spring({
-            frame: Math.max(0, frame - 4 - idx * 6),
-            fps,
-            config: { damping: 14, stiffness: 140 },
+          const pacing = getItemPacing(idx, safeNotes.length, {
+            startRatio: 0.06,
+            endRatio: 0.76,
+            damping: 14,
+            stiffness: 140,
+            activeScale: 1.03,
           });
+          const pop = pacing.reveal;
           return (
             <div
               key={idx}
               style={{
-                opacity: pop,
-                transform: `translateY(${interpolate(pop, [0, 1], [24, 0])}px) scale(${interpolate(pop, [0, 1], [0.96, 1])})`,
-                background: nt.urgent ? theme.bgCardElevated : theme.bgCard,
-                border: `2px solid ${nt.urgent ? theme.danger : theme.borderSubtle}`,
+                opacity: pacing.opacity,
+                transform: `translateY(${interpolate(pop, [0, 1], [24, 0])}px) scale(${interpolate(pop, [0, 1], [0.96, 1]) * pacing.focusScale})`,
+                background: nt.urgent || pacing.isActive ? theme.bgCardElevated : theme.bgCard,
+                border: `2px solid ${nt.urgent ? theme.danger : pacing.isActive ? theme.accentBright : theme.borderSubtle}`,
                 borderRadius: 20,
                 padding: '18px 24px',
                 display: 'flex',
                 alignItems: 'center',
                 gap: 20,
-                boxShadow: theme.shadowCard,
+                boxShadow: pacing.isActive
+                  ? `${theme.shadowCard}, 0 0 28px ${nt.urgent ? theme.dangerSoft : theme.accentSoft}`
+                  : theme.shadowCard,
               }}
             >
               <div

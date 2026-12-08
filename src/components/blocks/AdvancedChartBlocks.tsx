@@ -1,6 +1,7 @@
 import React from 'react';
-import { interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion';
+import { interpolate, spring } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
+import { useBeatPacing } from '../BeatPacingContext';
 
 // ============================================================================
 // 1. line-trend — 動態折線趨勢面積圖
@@ -17,10 +18,9 @@ export const LineTrendScene: React.FC<{
   points: LineTrendPoint[];
   theme: ThemeTokens;
 }> = ({ heading, unit = '', points, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const headIn = spring({ frame, fps, config: { damping: 16, stiffness: 140 } });
-  const drawProg = spring({ frame: Math.max(0, frame - 6), fps, config: { damping: 18, stiffness: 90 } });
+  const { frame, fps, isPreview, rangeProgress, getItemPacing } = useBeatPacing();
+  const headIn = isPreview ? 1 : spring({ frame, fps, config: { damping: 16, stiffness: 140 } });
+  const drawProg = rangeProgress(0.06, 0.78);
 
   const safePts = points.length >= 2 ? points.slice(0, 8) : [
     { label: 'Q1', value: 42 },
@@ -126,21 +126,30 @@ export const LineTrendScene: React.FC<{
           </g>
 
           {coords.map((c, idx) => {
-            const ptIn = spring({
-              frame: Math.max(0, frame - 8 - idx * 4),
-              fps,
-              config: { damping: 14, stiffness: 150 },
+            const pacing = getItemPacing(idx, coords.length, {
+              startRatio: 0.06,
+              endRatio: 0.78,
+              damping: 14,
+              stiffness: 150,
             });
+            const isHi = Boolean(c.highlight) || pacing.isActive;
             return (
-              <g key={idx} opacity={ptIn}>
-                {c.highlight && (
-                  <circle cx={c.x} cy={c.y} r={18} fill={theme.accentSoft} stroke={theme.accent} strokeWidth={1.5} />
+              <g key={idx} opacity={pacing.opacity}>
+                {isHi && (
+                  <circle
+                    cx={c.x}
+                    cy={c.y}
+                    r={pacing.isActive ? 22 : 18}
+                    fill={theme.accentSoft}
+                    stroke={pacing.isActive ? theme.accentBright : theme.accent}
+                    strokeWidth={pacing.isActive ? 2 : 1.5}
+                  />
                 )}
                 <circle
                   cx={c.x}
                   cy={c.y}
-                  r={c.highlight ? 8 : 6}
-                  fill={c.highlight ? theme.accentBright : theme.bgCardElevated}
+                  r={isHi ? 9 : 6}
+                  fill={isHi ? theme.accentBright : theme.bgCardElevated}
                   stroke={theme.accentBright}
                   strokeWidth={3}
                 />
@@ -148,8 +157,8 @@ export const LineTrendScene: React.FC<{
                   x={c.x}
                   y={c.y - 18}
                   textAnchor="middle"
-                  fill={c.highlight ? theme.accentBright : theme.textPrimary}
-                  fontSize={c.highlight ? 24 : 20}
+                  fill={isHi ? theme.accentBright : theme.textPrimary}
+                  fontSize={isHi ? 24 : 20}
                   fontWeight={800}
                   fontFamily={theme.fontMono}
                 >
@@ -160,7 +169,7 @@ export const LineTrendScene: React.FC<{
                   x={c.x}
                   y={padTop + plotH + 36}
                   textAnchor="middle"
-                  fill={c.highlight ? theme.accentBright : theme.textSecondary}
+                  fill={isHi ? theme.accentBright : theme.textSecondary}
                   fontSize={20}
                   fontWeight={700}
                   fontFamily={theme.fontSans}
@@ -192,9 +201,8 @@ export const RadarChartScene: React.FC<{
   axes: RadarAxisItem[];
   theme: ThemeTokens;
 }> = ({ heading, seriesName = '新方案表現', baselineName = '傳統基準', axes, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const grow = spring({ frame: Math.max(0, frame - 6), fps, config: { damping: 16, stiffness: 110 } });
+  const { rangeProgress, getItemPacing } = useBeatPacing();
+  const baseGrow = rangeProgress(0.04, 0.36);
 
   const safeAxes = axes.length >= 3 ? axes.slice(0, 6) : [
     { label: '自動化程度', score: 92, baseline: 40 },
@@ -203,6 +211,16 @@ export const RadarChartScene: React.FC<{
     { label: '擴充彈性', score: 86, baseline: 45 },
     { label: '維運成本效率', score: 90, baseline: 38 },
   ];
+
+  const axisPacings = safeAxes.map((_, i) =>
+    getItemPacing(i, safeAxes.length, {
+      startRatio: 0.06,
+      endRatio: 0.74,
+      damping: 16,
+      stiffness: 115,
+      activeScale: 1.03,
+    })
+  );
 
   const n = safeAxes.length;
   const cx = 260;
@@ -220,7 +238,7 @@ export const RadarChartScene: React.FC<{
 
   const mainPoly = safeAxes
     .map((a, i) => {
-      const r = (Math.max(5, Math.min(100, a.score)) / 100) * grow;
+      const r = (Math.max(5, Math.min(100, a.score)) / 100) * axisPacings[i].reveal;
       const p = ptAt(i, r);
       return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
     })
@@ -228,7 +246,7 @@ export const RadarChartScene: React.FC<{
 
   const basePoly = safeAxes
     .map((a, i) => {
-      const r = (Math.max(5, Math.min(100, a.baseline ?? 45)) / 100) * grow;
+      const r = (Math.max(5, Math.min(100, a.baseline ?? 45)) / 100) * baseGrow;
       const p = ptAt(i, r);
       return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
     })
@@ -275,17 +293,25 @@ export const RadarChartScene: React.FC<{
           })}
 
           {safeAxes.map((a, i) => {
+            const pacing = axisPacings[i];
             const outer = ptAt(i, 1);
             const labelPt = ptAt(i, 1.24);
             return (
               <g key={i}>
-                <line x1={cx} y1={cy} x2={outer.x} y2={outer.y} stroke={theme.borderSubtle} strokeWidth={1.2} />
+                <line
+                  x1={cx}
+                  y1={cy}
+                  x2={outer.x}
+                  y2={outer.y}
+                  stroke={pacing.isActive ? theme.accentBright : theme.borderSubtle}
+                  strokeWidth={pacing.isActive ? 2.4 : 1.2}
+                />
                 <text
                   x={labelPt.x}
                   y={labelPt.y + 6}
                   textAnchor="middle"
-                  fill={theme.textPrimary}
-                  fontSize={19}
+                  fill={pacing.isActive ? theme.accentBright : theme.textPrimary}
+                  fontSize={pacing.isActive ? 21 : 19}
                   fontWeight={800}
                   fontFamily={theme.fontSans}
                 >
@@ -308,8 +334,16 @@ export const RadarChartScene: React.FC<{
           <polygon points={mainPoly} fill={theme.accentSoft} stroke={theme.accentBright} strokeWidth={3.5} />
 
           {safeAxes.map((a, i) => {
-            const p = ptAt(i, (Math.max(5, Math.min(100, a.score)) / 100) * grow);
-            return <circle key={i} cx={p.x} cy={p.y} r={6} fill={theme.accentBright} />;
+            const pacing = axisPacings[i];
+            const p = ptAt(i, (Math.max(5, Math.min(100, a.score)) / 100) * pacing.reveal);
+            return (
+              <g key={i} opacity={pacing.isPending ? 0 : 1}>
+                {pacing.isActive && (
+                  <circle cx={p.x} cy={p.y} r={14} fill={theme.accentSoft} stroke={theme.accentBright} strokeWidth={2} />
+                )}
+                <circle cx={p.x} cy={p.y} r={pacing.isActive ? 8 : 6} fill={theme.accentBright} />
+              </g>
+            );
           })}
         </svg>
 
@@ -327,28 +361,38 @@ export const RadarChartScene: React.FC<{
             )}
           </div>
 
-          {safeAxes.map((a, idx) => (
-            <div
-              key={idx}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '12px 18px',
-                borderRadius: 14,
-                background: theme.surfaceMuted,
-                border: `1px solid ${theme.borderSubtle}`,
-              }}
-            >
-              <span style={{ fontSize: 21, fontWeight: 700, color: theme.textPrimary }}>{a.label}</span>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, fontFamily: theme.fontMono }}>
-                {typeof a.baseline === 'number' && (
-                  <span style={{ fontSize: 18, color: theme.textMuted }}>{a.baseline} →</span>
-                )}
-                <span style={{ fontSize: 24, fontWeight: 900, color: theme.accentBright }}>{Math.round(a.score * grow)}</span>
+          {safeAxes.map((a, idx) => {
+            const pacing = axisPacings[idx];
+            return (
+              <div
+                key={idx}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '12px 18px',
+                  borderRadius: 14,
+                  background: pacing.isActive ? theme.bgCardElevated : theme.surfaceMuted,
+                  border: `1.5px solid ${pacing.isActive ? theme.accentBright : theme.borderSubtle}`,
+                  boxShadow: pacing.isActive ? `0 10px 26px ${theme.accentSoft}` : 'none',
+                  opacity: pacing.opacity,
+                  transform: `translateX(${interpolate(pacing.reveal, [0, 1], [18, 0])}px) scale(${pacing.focusScale})`,
+                }}
+              >
+                <span style={{ fontSize: 21, fontWeight: 700, color: pacing.isActive ? theme.accentBright : theme.textPrimary }}>
+                  {a.label}
+                </span>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, fontFamily: theme.fontMono }}>
+                  {typeof a.baseline === 'number' && (
+                    <span style={{ fontSize: 18, color: theme.textMuted }}>{a.baseline} →</span>
+                  )}
+                  <span style={{ fontSize: 24, fontWeight: 900, color: theme.accentBright }}>
+                    {Math.round(a.score * pacing.reveal)}
+                  </span>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>
@@ -372,9 +416,10 @@ export const GaugeMeterScene: React.FC<{
   subMetrics: GaugeSubMetric[];
   theme: ThemeTokens;
 }> = ({ heading, value, maxValue = 100, unit = '%', statusLabel, subMetrics, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const sweep = spring({ frame: Math.max(0, frame - 6), fps, config: { damping: 16, stiffness: 100 } });
+  const { rangeProgress, getItemPacing } = useBeatPacing();
+  const sweep = rangeProgress(0.06, 0.72);
+  const statusIn = rangeProgress(0.42, 0.68);
+  const safeMetrics = (subMetrics.length > 0 ? subMetrics : [{ label: '目標基準', value: '95%' }]).slice(0, 4);
 
   const safeMax = Math.max(1, maxValue);
   const clamped = Math.max(0, Math.min(safeMax, value));
@@ -461,6 +506,8 @@ export const GaugeMeterScene: React.FC<{
               color: theme.accentBright,
               fontSize: 22,
               fontWeight: 800,
+              opacity: interpolate(statusIn, [0, 1], [0.35, 1]),
+              transform: `scale(${interpolate(statusIn, [0, 1], [0.94, 1])})`,
             }}
           >
             {statusLabel}
@@ -468,22 +515,25 @@ export const GaugeMeterScene: React.FC<{
         </div>
 
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 18 }}>
-          {(subMetrics.length > 0 ? subMetrics : [{ label: '目標基準', value: '95%' }]).slice(0, 4).map((m, idx) => {
-            const itemIn = spring({
-              frame: Math.max(0, frame - 10 - idx * 5),
-              fps,
-              config: { damping: 15, stiffness: 130 },
+          {safeMetrics.map((m, idx) => {
+            const pacing = getItemPacing(idx, safeMetrics.length, {
+              startRatio: 0.14,
+              endRatio: 0.78,
+              damping: 15,
+              stiffness: 130,
+              activeScale: 1.03,
             });
             return (
               <div
                 key={idx}
                 style={{
-                  opacity: itemIn,
-                  transform: `translateX(${interpolate(itemIn, [0, 1], [24, 0])}px)`,
+                  opacity: pacing.opacity,
+                  transform: `translateX(${interpolate(pacing.reveal, [0, 1], [24, 0])}px) scale(${pacing.focusScale})`,
                   padding: '18px 24px',
                   borderRadius: 16,
-                  background: theme.surfaceMuted,
-                  border: `1px solid ${theme.borderSubtle}`,
+                  background: pacing.isActive ? theme.bgCardElevated : theme.surfaceMuted,
+                  border: `1.5px solid ${pacing.isActive ? theme.accentBright : theme.borderSubtle}`,
+                  boxShadow: pacing.isActive ? `0 12px 28px ${theme.accentSoft}` : 'none',
                   display: 'flex',
                   justifyContent: 'space-between',
                   alignItems: 'center',
@@ -517,8 +567,7 @@ export const WaterfallChartScene: React.FC<{
   steps: WaterfallStepItem[];
   theme: ThemeTokens;
 }> = ({ heading, unit = '', steps, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { getItemPacing } = useBeatPacing();
 
   const safeSteps = steps.length >= 2 ? steps.slice(0, 6) : [
     { label: '基準耗時', delta: 100, isTotal: true },
@@ -572,11 +621,14 @@ export const WaterfallChartScene: React.FC<{
         }}
       >
         {computed.map((col, idx) => {
-          const barIn = spring({
-            frame: Math.max(0, frame - 6 - idx * 5),
-            fps,
-            config: { damping: 15, stiffness: 125 },
+          const pacing = getItemPacing(idx, computed.length, {
+            startRatio: 0.06,
+            endRatio: 0.76,
+            damping: 15,
+            stiffness: 125,
+            activeScale: 1.04,
           });
+          const barIn = pacing.reveal;
           const low = Math.max(0, Math.min(col.start, col.end));
           const high = Math.max(0, Math.max(col.start, col.end));
           const bottomPx = (low / maxPeak) * plotH;
@@ -599,6 +651,9 @@ export const WaterfallChartScene: React.FC<{
                 flexDirection: 'column',
                 alignItems: 'center',
                 gap: 14,
+                opacity: pacing.opacity,
+                transform: `scale(${pacing.focusScale})`,
+                transformOrigin: 'bottom center',
               }}
             >
               <div style={{ height: plotH + 40, width: '100%', position: 'relative', display: 'flex', justifyContent: 'center' }}>
@@ -607,7 +662,7 @@ export const WaterfallChartScene: React.FC<{
                     position: 'absolute',
                     bottom: bottomPx + heightPx + 8,
                     fontFamily: theme.fontMono,
-                    fontSize: 23,
+                    fontSize: pacing.isActive ? 25 : 23,
                     fontWeight: 900,
                     color,
                   }}
@@ -624,8 +679,9 @@ export const WaterfallChartScene: React.FC<{
                     height: heightPx,
                     borderRadius: 12,
                     background: color,
-                    opacity: col.isTotal ? 0.95 : 0.82,
-                    boxShadow: col.isTotal ? `0 0 24px ${theme.accentSoft}` : undefined,
+                    opacity: col.isTotal || pacing.isActive ? 0.96 : 0.82,
+                    boxShadow:
+                      col.isTotal || pacing.isActive ? `0 0 28px ${theme.accentSoft}` : undefined,
                   }}
                 />
               </div>
@@ -633,7 +689,7 @@ export const WaterfallChartScene: React.FC<{
                 style={{
                   fontSize: 21,
                   fontWeight: 800,
-                  color: col.isTotal ? theme.accentBright : theme.textPrimary,
+                  color: col.isTotal || pacing.isActive ? theme.accentBright : theme.textPrimary,
                   textAlign: 'center',
                 }}
               >
@@ -661,8 +717,7 @@ export const HeatmapGridScene: React.FC<{
   rows: HeatmapRowItem[];
   theme: ThemeTokens;
 }> = ({ heading, colHeaders, rows, theme }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
+  const { frame, fps, isPreview, getItemPacing } = useBeatPacing();
 
   const cols = (colHeaders.length > 0 ? colHeaders : ['早班', '午班', '晚班', '夜班']).slice(0, 6);
   const safeRows = (rows.length > 0 ? rows : [
@@ -722,65 +777,88 @@ export const HeatmapGridScene: React.FC<{
           ))}
         </div>
 
-        {safeRows.map((row, rIdx) => (
-          <div
-            key={rIdx}
-            style={{
-              display: 'grid',
-              gridTemplateColumns: `200px repeat(${cols.length}, 1fr)`,
-              gap: 14,
-              alignItems: 'center',
-            }}
-          >
-            <div style={{ fontSize: 22, fontWeight: 800, color: theme.textPrimary }}>{row.rowLabel}</div>
-            {cols.map((_, cIdx) => {
-              const val = row.cells[cIdx] ?? 0;
-              const norm = Math.max(0.08, Math.min(1, (val - minV) / span));
-              const cellIn = spring({
-                frame: Math.max(0, frame - 4 - (rIdx * cols.length + cIdx) * 2),
-                fps,
-                config: { damping: 15, stiffness: 140 },
-              });
-              return (
-                <div
-                  key={cIdx}
-                  style={{
-                    height: 68,
-                    borderRadius: 14,
-                    position: 'relative',
-                    overflow: 'hidden',
-                    border: `1px solid ${ norm > 0.72 ? theme.accentBorder : theme.borderSubtle }`,
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    transform: `scale(${interpolate(cellIn, [0, 1], [0.85, 1])})`,
-                    opacity: cellIn,
-                  }}
-                >
+        {safeRows.map((row, rIdx) => {
+          const rowPacing = getItemPacing(rIdx, safeRows.length, {
+            startRatio: 0.06,
+            endRatio: 0.72,
+            damping: 15,
+            stiffness: 140,
+            activeScale: 1.02,
+          });
+          return (
+            <div
+              key={rIdx}
+              style={{
+                display: 'grid',
+                gridTemplateColumns: `200px repeat(${cols.length}, 1fr)`,
+                gap: 14,
+                alignItems: 'center',
+                opacity: rowPacing.opacity,
+                transform: `scale(${rowPacing.focusScale})`,
+                transformOrigin: 'left center',
+              }}
+            >
+              <div
+                style={{
+                  fontSize: 22,
+                  fontWeight: 800,
+                  color: rowPacing.isActive ? theme.accentBright : theme.textPrimary,
+                }}
+              >
+                {row.rowLabel}
+              </div>
+              {cols.map((_, cIdx) => {
+                const val = row.cells[cIdx] ?? 0;
+                const norm = Math.max(0.08, Math.min(1, (val - minV) / span));
+                const cellIn = isPreview
+                  ? 1
+                  : spring({
+                      frame: Math.max(0, frame - rowPacing.enterFrame - cIdx * 3),
+                      fps,
+                      config: { damping: 15, stiffness: 140 },
+                    });
+                return (
                   <div
+                    key={cIdx}
                     style={{
-                      position: 'absolute',
-                      inset: 0,
-                      background: theme.accent,
-                      opacity: 0.1 + norm * 0.65,
-                    }}
-                  />
-                  <span
-                    style={{
+                      height: 68,
+                      borderRadius: 14,
                       position: 'relative',
-                      fontFamily: theme.fontMono,
-                      fontSize: 24,
-                      fontWeight: 900,
-                      color: theme.textPrimary,
+                      overflow: 'hidden',
+                      border: `1.5px solid ${rowPacing.isActive ? theme.accentBright : norm > 0.72 ? theme.accentBorder : theme.borderSubtle}`,
+                      boxShadow: rowPacing.isActive ? `0 0 18px ${theme.accentSoft}` : 'none',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      transform: `scale(${interpolate(cellIn, [0, 1], [0.85, 1])})`,
+                      opacity: cellIn,
                     }}
                   >
-                    {val}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        ))}
+                    <div
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        background: theme.accent,
+                        opacity: 0.1 + norm * 0.65,
+                      }}
+                    />
+                    <span
+                      style={{
+                        position: 'relative',
+                        fontFamily: theme.fontMono,
+                        fontSize: 24,
+                        fontWeight: 900,
+                        color: theme.textPrimary,
+                      }}
+                    >
+                      {val}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
       </div>
     </div>
   );
