@@ -60,6 +60,7 @@ const DEFAULT_PREFS: WorkbenchPreferences = {
   rate: '+10%',
   channelName: 'YuKai AI影片',
   autoRenderMp4: false,
+  requireStoryboardReview: true,
 };
 
 function loadInitialPrefs(): WorkbenchPreferences {
@@ -466,6 +467,7 @@ export const App: React.FC = () => {
         rate: prefs.rate,
         channelName: prefs.channelName,
         autoRenderMp4: prefs.autoRenderMp4,
+        requireStoryboardReview: prefs.requireStoryboardReview ?? true,
         clearStagedAfterSubmit: true,
         overwriteExisting,
       }),
@@ -823,12 +825,16 @@ export const App: React.FC = () => {
                   </span>
                   <span>
                     {isRunning
-                      ? 'AI 製片中...'
+                      ? ep.job?.phase === 'storyboard_planning'
+                        ? '規劃分鏡大綱...'
+                        : 'AI 製片中...'
                       : isRendering
                         ? `渲染 ${ep.activeRenders[0].progress}%`
                         : ep.totalSeconds > 0
                           ? `${Math.round(ep.totalSeconds)}s · ${ep.beatCount}幕`
-                          : '待編譯'}
+                          : ep.hasStoryboard
+                            ? `待審核分鏡 · ${ep.beatCount}幕`
+                            : '待編譯'}
                   </span>
                 </div>
               </div>

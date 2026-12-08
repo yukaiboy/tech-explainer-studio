@@ -111,14 +111,19 @@ class TestWorkbenchApiRoutes(unittest.TestCase):
                 resp = self.client.get(path)
                 self.assertEqual(resp.status_code, 200)
 
+        import json
+        from workbench.server.store import PROJECT_ROOT
+        with open(os.path.join(PROJECT_ROOT, "package.json"), "r", encoding="utf-8") as pf:
+            pkg_version = json.load(pf).get("version")
+
         health = self.client.get("/api/health").json()
         self.assertTrue(health.get("ok"))
-        self.assertEqual(health.get("version"), "1.1.1")
+        self.assertEqual(health.get("version"), pkg_version)
 
         changelog = self.client.get("/api/changelog").json()
-        self.assertEqual(changelog.get("version"), "1.1.1")
+        self.assertEqual(changelog.get("version"), pkg_version)
         self.assertTrue(len(changelog.get("releases", [])) >= 1)
-        self.assertEqual(changelog["releases"][0]["version"], "1.1.1")
+        self.assertEqual(changelog["releases"][0]["version"], pkg_version)
 
     def test_media_upload_and_cleanup(self) -> None:
         import shutil

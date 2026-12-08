@@ -599,6 +599,65 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
 
             <button
               type="button"
+              role="switch"
+              aria-checked={prefs.requireStoryboardReview ?? true}
+              onClick={() =>
+                onChangePrefs({
+                  ...prefs,
+                  requireStoryboardReview: !(prefs.requireStoryboardReview ?? true),
+                })
+              }
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 12,
+                fontSize: 13.5,
+                color: 'var(--text-secondary)',
+                cursor: 'pointer',
+                flex: '1 1 240px',
+                minWidth: 0,
+                background: 'transparent',
+                border: 'none',
+                padding: 0,
+                textAlign: 'left',
+                fontFamily: 'var(--font-sans)',
+              }}
+            >
+              <span
+                className="wb-switch-track"
+                style={{
+                  width: 36,
+                  height: 20,
+                  background:
+                    (prefs.requireStoryboardReview ?? true)
+                      ? 'var(--accent)'
+                      : 'rgba(255, 255, 255, 0.14)',
+                }}
+              >
+                <span
+                  className="wb-switch-thumb"
+                  style={{
+                    width: 16,
+                    height: 16,
+                    transform:
+                      (prefs.requireStoryboardReview ?? true)
+                        ? 'translateX(16px)'
+                        : 'translateX(0)',
+                  }}
+                />
+              </span>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+                  先審核分鏡大綱再出片
+                </div>
+                <div style={{ color: 'var(--text-muted)', fontSize: 11.5 }}>
+                  先產出各幕字幕與畫面提示供確認修改，滿意後再展開積木與合成語音
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
               className="wb-btn wb-btn-primary"
               style={{ padding: '11px 22px', fontSize: 14, borderRadius: 11, whiteSpace: 'nowrap' }}
               onClick={handleLaunch}
@@ -607,9 +666,11 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
               {submitting ? <Loader2 size={17} className="spin" /> : <Rocket size={17} />}
               {submitting
                 ? '正在啟動 AI 製片...'
-                : prefs.autoRenderMp4
-                  ? '開始全自動製片＋渲染 MP4'
-                  : '生成分鏡劇本＋語音預覽'}
+                : (prefs.requireStoryboardReview ?? true)
+                  ? '規劃分鏡大綱'
+                  : prefs.autoRenderMp4
+                    ? '開始全自動製片＋渲染 MP4'
+                    : '生成分鏡劇本＋語音預覽'}
             </button>
           </div>
         </div>

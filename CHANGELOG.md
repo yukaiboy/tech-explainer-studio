@@ -2,6 +2,20 @@
 
 本檔案記錄各版本的重要變更。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號遵循[語意化版本](https://semver.org/lang/zh-TW/)。
 
+## [1.2.1] - 2026-12-08
+
+### 新增
+
+- **兩段式「分鏡大綱審核（Storyboard Review）」工作流**（[StoryboardReview.tsx](workbench/ui/workspace/StoryboardReview.tsx)、[QuickComposer.tsx](workbench/ui/QuickComposer.tsx)、[EpisodeWorkspace.tsx](workbench/ui/EpisodeWorkspace.tsx)、[app.py](workbench/server/app.py)、[llm_runner.py](workbench/server/llm_runner.py)、[models.py](workbench/server/models.py)）：
+  - 建集面板新增「先審核分鏡大綱再出片」雙模式開關（預設開啟，亦可切換為原本一鍵直出）。
+  - **階段一（規劃輕量分鏡，0 語音合成）**：全引擎通用（支援 Antigravity 對話引擎、Gemini CLI 與本機 Ollama / API 直連），先產出 `briefs/<episodeId>/storyboard.json` 並暫停於極簡企劃表介面，讓人員清楚檢視共規劃幾幕、每幕字幕／口播文字與畫面提示（`visualBrief`）。
+  - **手動與 AI 雙向修訂**：人員可直接在企劃表修改標題、章節、字幕與畫面提示，或新增／刪除／上下移動幕次；亦可輸入整體修改意見讓 AI 重新規劃整份大綱，或針對單一幕點擊「AI 重寫此幕」。
+  - **階段二（確認出片）**：審核完成後點擊「確認分鏡 → 生成完整畫面與語音」，自動展開 102 種動態積木 JSON 並執行語音合成與時間軸對齊，完成後切換至 16:9 編修工作台。
+
+### 修正
+
+- **核心 API 測試版本比對動態化**（[test_workbench_core.py](tests/test_workbench_core.py)）：修正 `/api/health` 與 `/api/changelog` 測試由寫死版本改為動態讀取 `package.json` 版本號進行比對。
+
 ## [1.2.0] - 2026-12-08
 
 ### 新增與核心節奏升級

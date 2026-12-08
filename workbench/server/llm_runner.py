@@ -1130,3 +1130,246 @@ async def test_ai_connection(ai_cfg: dict[str, Any]) -> dict[str, Any]:
             return {"ok": False, "message": f"❌ 端點錯誤 ({r.status_code}): {r.text[:180]}"}
 
     return {"ok": True, "message": "目前設定為 Antigravity 本機對話模式"}
+
+
+def normalize_storyboard(
+    raw_obj: dict[str, Any],
+    episode_id: str,
+    voice: str = "zh-TW-HsiaoChenNeural",
+    rate: str = "+10%",
+) -> dict[str, Any]:
+    """將 Pass 1 / 編輯後的分鏡大綱標準化為一致的 storyboard.json 結構"""
+    raw_beats = raw_obj.get("beats") if isinstance(raw_obj.get("beats"), list) else []
+    beats: list[dict[str, Any]] = []
+    used_types: set[str] = set()
+
+    for idx, b in enumerate(raw_beats):
+        if not isinstance(b, dict):
+            continue
+        narration = str(b.get("narration") or "").strip().replace("；", "，").replace(";", "，")
+        raw_subs = b.get("subtitleLines")
+        if isinstance(raw_subs, list):
+            subs = [str(x).strip().replace("；", "，").replace(";", "，") for x in raw_subs if str(x).strip()]
+        else:
+            subs = []
+        if not subs and narration:
+            subs = [s.strip() for s in re.split(r"(?<=[。！？，])", narration) if s.strip()][:4]
+        if not narration and subs:
+            narration = "".join(subs)
+
+        vt = str(b.get("visualType") or (b.get("visual") or {}).get("type") or "").strip()
+        if vt not in ALLOWED_VISUAL_TYPES:
+            vt = "step-pipeline" if idx > 0 else "split-headline"
+        # 若有重複且在語意鄰居表內，挑一個未登場的替換
+        if vt in used_types and vt in SEMANTIC_SIBLINGS:
+            for alt in SEMANTIC_SIBLINGS[vt]:
+                if alt in ALLOWED_VISUAL_TYPES and alt not in used_types:
+                    vt = alt
+                    break
+        used_types.add(vt)
+
+        sfx = str(b.get("sfx") or "").strip()
+        if sfx not in VALID_SFX:
+            sfx = "chime" if idx == len(raw_beats) - 1 else ("whoosh" if idx == 0 else "pop")
+
+        transition = str(b.get("transition") or "").strip()
+        if transition not in VALID_TRANSITIONS:
+            transition = "fade"
+
+        chapter_raw = b.get("chapter")
+        chapter = None
+        if isinstance(chapter_raw, dict) and str(chapter_raw.get("title") or "").strip():
+            bg = str(chapter_raw.get("bgPattern") or "grid").strip()
+            if bg not in VALID_PATTERNS:
+                bg = "grid"
+            chapter = {
+                "badgeText": str(chapter_raw.get("badgeText") or (len(beats) + 1)).strip(),
+                "title": str(chapter_raw.get("title") or "").strip(),
+                "bgPattern": bg,
+            }
+
+        raw_hi = b.get("highlights")
+        highlights = [str(x).strip() for x in raw_hi if str(x).strip()][:4] if isinstance(raw_hi, list) else []
+
+        beats.append(
+            {
+                "id": f"beat-{idx + 1:02d}",
+                "chapter": chapter,
+                "narration": narration,
+                "subtitleLines": subs,
+                "highlights": highlights,
+                "sfx": sfx,
+                "transition": transition,
+                "visualType": vt,
+                "visualBrief": str(b.get("visualBrief") or "").strip(),
+            }
+        )
+
+    return {
+        "episodeId": episode_id,
+        "title": str(raw_obj.get("title") or episode_id).strip(),
+        "voice": str(raw_obj.get("voice") or voice).strip(),
+        "rate": str(raw_obj.get("rate") or rate).strip(),
+        "fps": int(raw_obj.get("fps") or 30),
+        "beats": beats,
+    }
+
+
+async def plan_storyboard_direct(
+    ai_cfg: dict[str, Any],
+    episode_id: str,
+    voice: str,
+    rate: str,
+    brief_markdown: str,
+    multimodal_paths: list[str] | None = None,
+) -> dict[str, Any]:
+    """僅執行 Pass 1 分鏡規劃，產出輕量 storyboard 供人員審核（不展開複雜 JSON、不合成語音）"""
+    pass1_user_prompt = (
+        f"請根據以下製片需求書與來源素材，完成 `{episode_id}` 的 Pass 1 分鏡與選角規劃 JSON"
+        "（務必確保：① 第 1 幕清楚說明主題是什麼、能做到什麼；② 最後一幕做精華總結並加上感謝收看道別、`sfx` 設為 `chime`；③ 開場依主題分流、禁止連續同質排版、每幕 visualType 不可重複）：\n\n"
+        f"{brief_markdown}"
+    )
+    raw_pass1 = await _call_provider(
+        ai_cfg=ai_cfg,
+        user_prompt=pass1_user_prompt,
+        system_prompt=PASS1_PLANNER_INSTRUCTION,
+        multimodal_paths=multimodal_paths,
+    )
+    plan_obj = _parse_json_object_loose(raw_pass1)
+    return normalize_storyboard(plan_obj, episode_id, voice, rate)
+
+
+async def expand_storyboard_to_script(
+    ai_cfg: dict[str, Any],
+    storyboard: dict[str, Any],
+    episode_id: str,
+    brief_markdown: str = "",
+) -> dict[str, Any]:
+    """將人員審核確認後之 storyboard 交由 Pass 2 展開為完整 102 種視覺積木 script.json"""
+    voice = str(storyboard.get("voice") or "zh-TW-HsiaoChenNeural")
+    rate = str(storyboard.get("rate") or "+10%")
+    norm = normalize_storyboard(storyboard, episode_id, voice, rate)
+
+    selected_types: list[str] = []
+    for b in norm["beats"]:
+        vt = str(b.get("visualType") or "").strip()
+        if vt in ALLOWED_VISUAL_TYPES and vt not in selected_types:
+            selected_types.append(vt)
+
+    if selected_types:
+        try:
+            pass2_sys = build_pass2_system_prompt(selected_types)
+            pass2_user = (
+                f"以下是人員審核確認後的 `{episode_id}` 分鏡大綱（請嚴格保留人員確認的幕數、`title`、`narration`、`subtitleLines`、`chapter` 與各幕 `visualType`）：\n"
+                f"```json\n{json.dumps(norm, ensure_ascii=False, indent=2)}\n```\n\n"
+                + (
+                    f"原始參考摘要（供精準填寫數據與細節）：\n{brief_markdown[:4000]}\n\n"
+                    if brief_markdown
+                    else ""
+                )
+                + "請將上述每幕的 `visualType` 與 `visualBrief` 展開為完整的 `visual` 物件，直接輸出完整單集 JSON："
+            )
+            raw_pass2 = await _call_provider(
+                ai_cfg=ai_cfg,
+                user_prompt=pass2_user,
+                system_prompt=pass2_sys,
+                multimodal_paths=None,
+            )
+            return extract_and_sanitize_script(raw_pass2, episode_id, voice, rate)
+        except Exception as exc:
+            logger.warning("從分鏡大綱展開 Pass 2 失敗 (%s)，降級由規劃補齊 (%s)", episode_id, exc)
+
+    return extract_and_sanitize_script(json.dumps(norm, ensure_ascii=False), episode_id, voice, rate)
+
+
+async def revise_storyboard_direct(
+    ai_cfg: dict[str, Any],
+    current_storyboard: dict[str, Any],
+    feedback: str,
+    episode_id: str,
+    brief_markdown: str = "",
+) -> dict[str, Any]:
+    """依修改意見（或留空重抽）重新規劃整份分鏡大綱"""
+    voice = str(current_storyboard.get("voice") or "zh-TW-HsiaoChenNeural")
+    rate = str(current_storyboard.get("rate") or "+10%")
+    fb = feedback.strip()
+    if fb:
+        user_prompt = (
+            f"請依據使用者的修改意見，重新規劃 `{episode_id}` 的分鏡大綱 JSON。\n"
+            f"【使用者修改意見】：{fb}\n\n"
+            f"【目前分鏡大綱】：\n```json\n{json.dumps(current_storyboard, ensure_ascii=False, indent=2)}\n```\n\n"
+            + (f"【原始需求參考】：\n{brief_markdown[:4000]}" if brief_markdown else "")
+        )
+    else:
+        user_prompt = (
+            f"請換一種切入角度與更好的敘事節奏，為 `{episode_id}` 重新規劃一版全新的分鏡大綱 JSON（避免與上一版結構雷同）。\n\n"
+            + (f"【製片需求書】：\n{brief_markdown[:6000]}" if brief_markdown else json.dumps(current_storyboard, ensure_ascii=False))
+        )
+
+    if ai_cfg.get("provider") == "antigravity":
+        raw = await _call_antigravity_cli_or_fallback(ai_cfg, user_prompt, PASS1_PLANNER_INSTRUCTION)
+    else:
+        raw = await _call_provider(ai_cfg, user_prompt, PASS1_PLANNER_INSTRUCTION)
+    plan_obj = _parse_json_object_loose(raw)
+    return normalize_storyboard(plan_obj, episode_id, voice, rate)
+
+
+async def regenerate_storyboard_beat_direct(
+    ai_cfg: dict[str, Any],
+    current_storyboard: dict[str, Any],
+    beat_index: int,
+    instruction: str = "",
+) -> dict[str, Any]:
+    """單幕分鏡大綱 AI 重寫：僅回傳該幕更新後的 narration / subtitleLines / visualBrief / visualType / chapter"""
+    beats = current_storyboard.get("beats") or []
+    if beat_index < 0 or beat_index >= len(beats):
+        raise ValueError(f"無效的分鏡索引：{beat_index}")
+
+    target_beat = beats[beat_index]
+    used_other = [
+        str(b.get("visualType") or "")
+        for i, b in enumerate(beats)
+        if i != beat_index and b.get("visualType")
+    ]
+    sys_prompt = (
+        "你是台灣頂尖的科技解說影片編導。請只重寫指定的「單一分鏡大綱」，輸出純 JSON 物件（不要 Markdown 外框）。\n"
+        "格式如下：\n"
+        "{\n"
+        '  "chapter": { "badgeText": "1", "title": "章節短標（若非章節轉折可為 null）", "bgPattern": "grid" },\n'
+        '  "narration": "繁體中文台灣用語口播台詞（嚴禁分號）",\n'
+        '  "subtitleLines": ["自然單行字幕1", "自然單行字幕2"],\n'
+        '  "highlights": ["關鍵詞1", "關鍵詞2"],\n'
+        '  "visualType": "從下方索引表挑選的單一積木 type（勿與其他幕重複）",\n'
+        '  "visualBrief": "一句話具體描述這幕畫面要怎麼呈現"\n'
+        "}\n\n"
+        f"{VISUAL_INDEX_TABLE}"
+    )
+    user_prompt = (
+        f"影片標題：{current_storyboard.get('title', '')}\n"
+        f"這是第 {beat_index + 1} / {len(beats)} 幕。\n"
+        f"其他幕已使用的積木（請避開）：{', '.join(used_other)}\n"
+        f"原本該幕內容：{json.dumps(target_beat, ensure_ascii=False)}\n"
+        + (f"使用者額外指示：{instruction.strip()}\n" if instruction.strip() else "請寫出更生動、口語流暢且畫面感更強的新版本。")
+    )
+
+    if ai_cfg.get("provider") == "antigravity":
+        raw = await _call_antigravity_cli_or_fallback(ai_cfg, user_prompt, sys_prompt)
+    else:
+        raw = await _call_provider(ai_cfg, user_prompt, sys_prompt)
+    new_beat = _parse_json_object_loose(raw)
+
+    updated_beats = [dict(b) for b in beats]
+    merged = dict(target_beat)
+    for k in ("chapter", "narration", "subtitleLines", "highlights", "visualType", "visualBrief"):
+        if k in new_beat and new_beat[k] is not None:
+            merged[k] = new_beat[k]
+    updated_beats[beat_index] = merged
+
+    updated_sb = dict(current_storyboard)
+    updated_sb["beats"] = updated_beats
+    return normalize_storyboard(
+        updated_sb,
+        str(current_storyboard.get("episodeId") or "episode"),
+        str(current_storyboard.get("voice") or "zh-TW-HsiaoChenNeural"),
+        str(current_storyboard.get("rate") or "+10%"),
+    )

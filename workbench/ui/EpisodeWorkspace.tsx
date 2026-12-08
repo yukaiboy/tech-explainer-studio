@@ -49,6 +49,7 @@ import { VisualBlockPickerModal } from './VisualBlockPickerModal';
 import { InsertBeatModal, InsertImageItem } from './workspace/InsertBeatModal';
 import { BatchImageModal } from './workspace/BatchImageModal';
 import { HighlightChipsInput } from './workspace/HighlightChipsInput';
+import { StoryboardReview } from './workspace/StoryboardReview';
 import { VisualBlockEditor } from './VisualBlockEditor';
 import { buildTutorialSkeletonBeats } from './tutorialTemplate';
 
@@ -1391,9 +1392,58 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
     };
   }, [detail.timeline, draftScript]);
 
-  // 若劇本與時間軸尚在初次產製中（或直連模型回報錯誤）
+  // 若劇本與時間軸尚在初次產製中（或處於「分鏡大綱審核」階段）
   if (!detail.timeline || !draftScript) {
     const isFailed = detail.job?.runState === 'RUN_STATE_FAILED';
+    const isRunning = detail.job?.runState === 'RUN_STATE_RUNNING';
+    const isPlanningStoryboard = detail.job?.phase === 'storyboard_planning';
+    const showStoryboardReview =
+      Boolean(detail.storyboard) &&
+      detail.job?.phase !== 'generating_episode' &&
+      !isRunning &&
+      !isFailed;
+
+    if (showStoryboardReview && detail.storyboard) {
+      return (
+        <>
+          <StoryboardReview
+            episodeId={detail.episodeId}
+            initialStoryboard={detail.storyboard}
+            briefMarkdown={detail.briefMarkdown}
+            onRefresh={onRefresh}
+            onToast={showToast}
+          />
+          {toastMsg && (
+            <div
+              style={{
+                position: 'fixed',
+                right: 24,
+                bottom: 24,
+                zIndex: 90,
+                maxWidth: 420,
+                padding: '10px 14px',
+                borderRadius: 10,
+                background: 'var(--bg-card-elevated)',
+                border: `1px solid ${
+                  toastMsg.startsWith('❌') || toastMsg.startsWith('⚠️')
+                    ? 'var(--danger)'
+                    : 'var(--border-accent)'
+                }`,
+                color:
+                  toastMsg.startsWith('❌') || toastMsg.startsWith('⚠️')
+                    ? '#ff8da1'
+                    : 'var(--text-primary)',
+                fontSize: 13,
+                boxShadow: 'var(--shadow-lg)',
+              }}
+            >
+              {toastMsg}
+            </div>
+          )}
+        </>
+      );
+    }
+
     const genProgress = computeGenerationProgress(detail, elapsedSec, isFailed);
     return (
       <div style={{ maxWidth: 820, margin: '64px auto', padding: '0 24px' }}>
@@ -1414,13 +1464,17 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
           )}
           <h2 style={{ margin: 0, fontSize: 22, color: isFailed ? '#ff8da1' : 'inherit' }}>
             {isFailed
-              ? `❌ 單集 ${detail.episodeId} 劇本生成失敗`
-              : `AI 引擎 (${describeEngine(detail.job?.runner, aiConfig)}) 正在為 ${detail.episodeId} 撰寫劇本與合成語音...`}
+              ? `❌ 單集 ${detail.episodeId} ${isPlanningStoryboard ? '分鏡大綱規劃失敗' : '劇本生成失敗'}`
+              : isPlanningStoryboard
+                ? `AI 引擎 (${describeEngine(detail.job?.runner, aiConfig)}) 正在為 ${detail.episodeId} 規劃分鏡大綱...`
+                : `AI 引擎 (${describeEngine(detail.job?.runner, aiConfig)}) 正在為 ${detail.episodeId} 撰寫劇本與合成語音...`}
           </h2>
           <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: 14, maxWidth: 560, lineHeight: 1.6 }}>
             {isFailed
               ? '請檢查左下角「⚙️ AI 引擎設定」中的本機 Ollama / API Key 狀態是否正常，修正後可重新建立任務。'
-              : '系統正自動消化來源素材、規劃 2D 動態圖解積木，並執行 build_audio.py 對齊毫秒時間軸。完成瞬間此畫面將自動切換為 16:9 即時預覽工作台！'}
+              : isPlanningStoryboard
+                ? '系統正先產出輕量分鏡企劃表（共幾幕、每幕字幕與畫面提示），完成後將呈現給你審核確認，暫不合成語音！'
+                : '系統正自動消化來源素材、規劃 2D 動態圖解積木，並執行 build_audio.py 對齊毫秒時間軸。完成瞬間此畫面將自動切換為 16:9 即時預覽工作台！'}
           </p>
           <div style={{ width: '100%', maxWidth: 540, marginTop: 4 }}>
             <div

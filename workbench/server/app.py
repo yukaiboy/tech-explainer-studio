@@ -80,13 +80,18 @@ from workbench.server.llm_runner import (
     INNOLUX_LLM_MODELS,
     _sanitize_visual,
     deduplicate_script_visuals,
+    expand_storyboard_to_script,
     generate_script_direct,
     generate_single_beat_draft,
     list_local_models,
     load_ai_config,
+    normalize_storyboard,
+    plan_storyboard_direct,
     regenerate_single_beat_visual,
+    regenerate_storyboard_beat_direct,
     resolve_output_dir,
     revise_script_direct,
+    revise_storyboard_direct,
     save_ai_config,
     test_ai_connection,
 )
@@ -102,6 +107,10 @@ from workbench.server.models import (
     ReviseEpisodeBody,
     SourcePatchBody,
     StillFrameBody,
+    StoryboardApproveBody,
+    StoryboardRegenerateBeatBody,
+    StoryboardRegenerateBody,
+    StoryboardSaveBody,
     TextIngestBody,
     UpdateScriptBody,
     UrlIngestBody,
@@ -109,7 +118,7 @@ from workbench.server.models import (
 from workbench.server.routes.renders import api_render_episode, router as renders_router
 from workbench.server.routes.sources import api_clear_sources, router as sources_router
 
-app = FastAPI(title="Tech Explainer Studio Workbench", version="1.2.0")
+app = FastAPI(title="Tech Explainer Studio Workbench", version="1.2.1")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -570,6 +579,7 @@ def _build_brief_and_prompt(
     body: CreateJobBody,
     packaged_sources: list[dict[str, Any]],
     brief_path: str,
+    require_storyboard_review: bool = False,
 ) -> str:
     mode_instruction = (
         "【嚴格忠於逐字稿模式】：來源中包含使用者已寫好的口播逐字稿。請保留原稿語意與字句（僅做必要的繁體中文台灣標點與斷句微調），將逐字稿合理切分為多個 6～12 秒的 Beat，並為每一幕配置最貼切的視覺積木與高亮關鍵字。"
@@ -674,6 +684,43 @@ def _build_brief_and_prompt(
         u_list = "\n".join(f"  - {u}" for u in agent_fetch_urls)
         url_notice = f"\n若有需要補充閱讀以下動態連結，可使用搜尋或網頁讀取工具：\n{u_list}\n"
 
+    if require_storyboard_review:
+        storyboard_path = os.path.join(BRIEFS_DIR, episode_id, "storyboard.json")
+        agent_prompt = f"""請在工作區 `d:\\Git\\tech-explainer-studio` 執行「第一階段：分鏡大綱規劃」（單集 ID：`{episode_id}`）：
+
+請先同時讀取以下兩個檔案：
+1. 製片技能規範：`{SKILL_PATH}`
+2. 本集完整需求與已解析來源素材包：`{brief_path}`
+{mm_notice}{url_notice}
+接著請嚴格依序完成（全程使用繁體中文台灣用語，無須詢問問題，直接自主完成）：
+1. 根據需求書規劃完整分鏡企劃大綱，將純 JSON 寫入 `d:\\Git\\tech-explainer-studio\\briefs\\{episode_id}\\storyboard.json`。
+2. `storyboard.json` 結構如下（從專案內建 **102 種視覺積木** 挑選不重複的 `visualType`，每 3 幕圖表之間穿插 1 幕 `typography` 文字動態積木）：
+```json
+{{
+  "episodeId": "{episode_id}",
+  "title": "繁體中文影片標題",
+  "voice": "{body.voice}",
+  "rate": "{body.rate}",
+  "fps": 30,
+  "beats": [
+    {{
+      "id": "beat-01",
+      "chapter": {{ "badgeText": "1", "title": "章節短標（僅轉折幕需要，否則為 null）", "bgPattern": "grid" }},
+      "narration": "口播旁白全文（嚴禁分號）",
+      "subtitleLines": ["自然單行字幕1", "自然單行字幕2"],
+      "highlights": ["關鍵詞1", "關鍵詞2"],
+      "sfx": "whoosh",
+      "transition": "zoom-in",
+      "visualType": "選用的積木 type",
+      "visualBrief": "一句話具體描述這幕畫面要呈現的資訊重點與視覺構圖"
+    }}
+  ]
+}}
+```
+3. **重要**：本階段請**只寫入 `storyboard.json`**，**切勿寫入 `-script.json`，也切勿執行 `build_audio.py`**；寫完檔案確認 JSON 格式正確即可結束任務，等待人員審核。
+"""
+        return agent_prompt
+
     agent_prompt = f"""請在工作區 `d:\\Git\\tech-explainer-studio` 執行自動化製片任務（單集 ID：`{episode_id}`）：
 
 請先同時讀取以下兩個檔案：
@@ -681,12 +728,46 @@ def _build_brief_and_prompt(
 2. 本集完整需求與已解析來源素材包：`{brief_path}`
 {mm_notice}{url_notice}
 接著請嚴格依序完成（全程使用繁體中文台灣用語，無須詢問問題，直接自主完成）：
-1. 根據需求書撰寫高品質分鏡劇本並寫入 `d:\\Git\\tech-explainer-studio\\src\\episodes\\{episode_id}-script.json`（voice 設為 `{body.voice}`，rate 設為 `{body.rate}`；請從專案內建的 **92 種視覺積木** 中挑選，**同一集內嚴格禁止重複使用任何一種 `visual.type`**，且每 3 幕圖表之間務必穿插 1 幕 `typography` 文字動態積木當作視覺呼吸點！）。
+1. 根據需求書撰寫高品質分鏡劇本並寫入 `d:\\Git\\tech-explainer-studio\\src\\episodes\\{episode_id}-script.json`（voice 設為 `{body.voice}`，rate 設為 `{body.rate}`；請從專案內建的 **102 種視覺積木** 中挑選，**同一集內嚴格禁止重複使用任何一種 `visual.type`**，且每 3 幕圖表之間務必穿插 1 幕 `typography` 文字動態積木當作視覺呼吸點！）。
 2. 在 `d:\\Git\\tech-explainer-studio` 執行：`.\\.venv\\Scripts\\python.exe scripts/build_audio.py --script src/episodes/{episode_id}-script.json --dedup-visuals` 合成台灣繁中語音、自動檢查視覺去重並產出 `{episode_id}-timeline.json` 與 `out/{episode_id}.srt`（腳本會自動同步 `src/episodes/registry.ts`）。
 3. 執行 `npm run typecheck` 確認所有型別零錯誤（若有錯誤請立即修正）。
 {render_step}
 """
     return agent_prompt
+
+
+def _build_expand_storyboard_prompt(
+    episode_id: str,
+    comp_id: str,
+    storyboard_path: str,
+    brief_path: str,
+    job: dict[str, Any] | None,
+) -> str:
+    voice = (job or {}).get("voice", "zh-TW-HsiaoChenNeural")
+    rate = (job or {}).get("rate", "+10%")
+    theme_name = (job or {}).get("themeName", "innoluxDark")
+    channel_name = (job or {}).get("channelName", "YuKai AI影片")
+    auto_render = bool((job or {}).get("autoRenderMp4", False))
+    out_mp4_path = os.path.join(get_active_out_dir(), f"{episode_id}.mp4")
+    render_step = (
+        f'4. 執行完整 MP4 渲染：`npx remotion render src/index.ts {comp_id} "{out_mp4_path}" '
+        f'--props="{{\\"themeName\\":\\"{theme_name}\\",\\"channelName\\":\\"{channel_name}\\",\\"showSubtitles\\":true,\\"showBranding\\":true,\\"enableVoiceover\\":true,\\"enableSfx\\":true}}"`'
+        if auto_render
+        else "4. 確認 `<episodeId>-timeline.json` 已產生且 `npm run typecheck` 通過即可結束任務，無須執行耗時的 MP4 渲染。"
+    )
+    return f"""請在工作區 `d:\\Git\\tech-explainer-studio` 執行「第二階段：依審核後分鏡大綱展開劇本與合成語音」（單集 ID：`{episode_id}`）：
+
+請先讀取以下檔案：
+1. 製片技能規範：`{SKILL_PATH}`
+2. **人員已審核確認的分鏡大綱（以此為準）**：`{storyboard_path}`
+3. 本集需求與來源素材包（補充數據與細節用）：`{brief_path}`
+
+接著請嚴格依序完成（全程使用繁體中文台灣用語，無須詢問問題，直接自主完成）：
+1. 嚴格保留 `storyboard.json` 的幕數、順序、`title`、`narration`、`subtitleLines`、`chapter` 與每幕指定的 `visualType`（並依 `visualBrief` 展開完整的 `visual` 物件），寫入 `d:\\Git\\tech-explainer-studio\\src\\episodes\\{episode_id}-script.json`（voice 設為 `{voice}`，rate 設為 `{rate}`）。
+2. 在 `d:\\Git\\tech-explainer-studio` 執行：`.\\.venv\\Scripts\\python.exe scripts/build_audio.py --script src/episodes/{episode_id}-script.json --dedup-visuals` 合成語音與時間軸。
+3. 執行 `npm run typecheck` 確認型別零錯誤。
+{render_step}
+"""
 
 
 def _update_job_fields(job_id: str, **updates: Any) -> None:
@@ -733,6 +814,115 @@ def _fix_script_media_paths(episode_id: str, script_obj: dict[str, Any]) -> None
                         if cur not in avail_set:
                             st["imagePath"] = available[fallback_idx % len(available)]
                             fallback_idx += 1
+
+
+async def _run_direct_llm_storyboard(
+    job_id: str,
+    episode_id: str,
+    body: CreateJobBody,
+    brief_path: str,
+    multimodal_paths: list[str],
+    ai_cfg: dict[str, Any],
+) -> None:
+    """階段一：僅呼叫 Pass 1 規劃輕量分鏡大綱並寫入 briefs/<id>/storyboard.json"""
+    try:
+        provider_label = ai_cfg.get("provider", "local")
+        _update_job_fields(
+            job_id,
+            runState="RUN_STATE_RUNNING",
+            phase="storyboard_planning",
+            summary=f"正在呼叫 {provider_label} 模型規劃分鏡大綱...",
+        )
+        with open(brief_path, "r", encoding="utf-8") as bf:
+            brief_md = bf.read()
+
+        sb = await plan_storyboard_direct(
+            ai_cfg=ai_cfg,
+            episode_id=episode_id,
+            voice=body.voice,
+            rate=body.rate,
+            brief_markdown=brief_md,
+            multimodal_paths=multimodal_paths,
+        )
+        sb_path = os.path.join(BRIEFS_DIR, episode_id, "storyboard.json")
+        os.makedirs(os.path.dirname(sb_path), exist_ok=True)
+        with open(sb_path, "w", encoding="utf-8") as sf:
+            json.dump(sb, sf, ensure_ascii=False, indent=2)
+
+        _update_job_fields(
+            job_id,
+            runState="RUN_STATE_IDLE",
+            phase="storyboard_ready",
+            titleHint=sb.get("title") or episode_id,
+            summary=f"分鏡大綱已就緒（共 {len(sb.get('beats') or [])} 幕），請審核或修改後確認生成",
+        )
+    except Exception as exc:
+        _update_job_fields(
+            job_id,
+            runState="RUN_STATE_FAILED",
+            summary=f"分鏡大綱規劃失敗：{exc}",
+        )
+
+
+async def _run_direct_llm_expand_storyboard(
+    job_id: str,
+    episode_id: str,
+    storyboard: dict[str, Any],
+    brief_path: str,
+    ai_cfg: dict[str, Any],
+    auto_render: bool = False,
+    theme_name: str = "innoluxDark",
+    channel_name: str = "YuKai AI影片",
+) -> None:
+    """階段二：依人員審核後的 storyboard 展開完整 script.json 並執行語音合成"""
+    try:
+        provider_label = ai_cfg.get("provider", "local")
+        _update_job_fields(
+            job_id,
+            runState="RUN_STATE_RUNNING",
+            phase="generating_episode",
+            summary=f"正在呼叫 {provider_label} 模型將確認後分鏡展開為 102 種積木劇本...",
+        )
+        brief_md = ""
+        if os.path.exists(brief_path):
+            with open(brief_path, "r", encoding="utf-8") as bf:
+                brief_md = bf.read()
+
+        script_obj = await expand_storyboard_to_script(
+            ai_cfg=ai_cfg,
+            storyboard=storyboard,
+            episode_id=episode_id,
+            brief_markdown=brief_md,
+        )
+        _fix_script_media_paths(episode_id, script_obj)
+        script_path = os.path.join(EPISODES_DIR, f"{episode_id}-script.json")
+        with open(script_path, "w", encoding="utf-8") as sf:
+            json.dump(script_obj, sf, ensure_ascii=False, indent=2)
+
+        _update_job_fields(
+            job_id,
+            summary="劇本已展開，正在透過 Edge TTS 合成語音與對齊毫秒時間軸...",
+        )
+        await build_episode(script_path, force_regen=False)
+
+        if auto_render:
+            _update_job_fields(job_id, summary="語音時間軸已完成，正在啟動 MP4 渲染...")
+            await api_render_episode(
+                episode_id,
+                RenderEpisodeBody(
+                    variant="full",
+                    themeName=theme_name,
+                    channelName=channel_name,
+                ),
+            )
+
+        _update_job_fields(job_id, runState="RUN_STATE_IDLE", phase="done", summary="製片完成")
+    except Exception as exc:
+        _update_job_fields(
+            job_id,
+            runState="RUN_STATE_FAILED",
+            summary=f"展開生成失敗：{exc}",
+        )
 
 
 async def _run_direct_llm_job(
@@ -898,8 +1088,20 @@ async def api_create_job(body: CreateJobBody) -> dict[str, Any]:
         json.dump(packaged_sources, sf, ensure_ascii=False, indent=2)
 
     brief_path = os.path.join(ep_brief_dir, "BRIEF.md")
+    # 若為覆蓋重新建立任務，清除舊 storyboard.json 避免誤判
+    old_sb_path = os.path.join(ep_brief_dir, "storyboard.json")
+    if body.overwriteExisting and os.path.exists(old_sb_path):
+        try:
+            os.remove(old_sb_path)
+        except OSError:
+            pass
     agent_prompt = _build_brief_and_prompt(
-        episode_id, comp_id, body, packaged_sources, brief_path
+        episode_id,
+        comp_id,
+        body,
+        packaged_sources,
+        brief_path,
+        require_storyboard_review=body.requireStoryboardReview,
     )
 
     short_title = (
@@ -954,6 +1156,8 @@ async def api_create_job(body: CreateJobBody) -> dict[str, Any]:
         "rate": body.rate,
         "channelName": body.channelName,
         "autoRenderMp4": body.autoRenderMp4,
+        "requireStoryboardReview": body.requireStoryboardReview,
+        "phase": "storyboard_planning" if body.requireStoryboardReview else "generating_episode",
         "briefPath": brief_path,
         "runner": conv_info["runner"],
         "conversationId": conv_info["conversationId"],
@@ -968,11 +1172,16 @@ async def api_create_job(body: CreateJobBody) -> dict[str, Any]:
     save_jobs(jobs)
 
     if provider in ("local", "innolux", "gemini", "openai_compat"):
-        asyncio.create_task(
-            _run_direct_llm_job(
+        coro = (
+            _run_direct_llm_storyboard(
+                job_id, episode_id, body, brief_path, multimodal_paths, ai_cfg
+            )
+            if body.requireStoryboardReview
+            else _run_direct_llm_job(
                 job_id, episode_id, body, brief_path, multimodal_paths, ai_cfg
             )
         )
+        asyncio.create_task(coro)
 
     if body.clearStagedAfterSubmit:
         await api_clear_sources()
@@ -1217,8 +1426,20 @@ async def api_regenerate_episode(episode_id: str) -> dict[str, Any]:
         json.dump(packaged_sources, sf, ensure_ascii=False, indent=2)
 
     brief_path = os.path.join(ep_brief_dir, "BRIEF.md")
+    # 若為覆蓋重新建立任務，清除舊 storyboard.json 避免誤判
+    old_sb_path = os.path.join(ep_brief_dir, "storyboard.json")
+    if body.overwriteExisting and os.path.exists(old_sb_path):
+        try:
+            os.remove(old_sb_path)
+        except OSError:
+            pass
     agent_prompt = _build_brief_and_prompt(
-        episode_id, comp_id, body, packaged_sources, brief_path
+        episode_id,
+        comp_id,
+        body,
+        packaged_sources,
+        brief_path,
+        require_storyboard_review=body.requireStoryboardReview,
     )
 
     short_title = (
@@ -1366,6 +1587,8 @@ async def _refresh_active_jobs(jobs: list[dict[str, Any]]) -> list[dict[str, Any
         timeline_exists = os.path.exists(
             os.path.join(EPISODES_DIR, f"{ep_id}-timeline.json")
         )
+        sb_path = os.path.join(BRIEFS_DIR, ep_id, "storyboard.json")
+        sb_exists = os.path.exists(sb_path)
 
         if run_state == "RUN_STATE_RUNNING" and conv_id:
             if conv_id.startswith("direct-llm-"):
@@ -1373,6 +1596,12 @@ async def _refresh_active_jobs(jobs: list[dict[str, Any]]) -> list[dict[str, Any
             elif conv_id.startswith("cli-pid-"):
                 if timeline_exists:
                     job["runState"] = "RUN_STATE_IDLE"
+                    job["phase"] = "done"
+                    dirty = True
+                elif job.get("phase") == "storyboard_planning" and sb_exists:
+                    job["runState"] = "RUN_STATE_IDLE"
+                    job["phase"] = "storyboard_ready"
+                    job["summary"] = "分鏡大綱已就緒，請審核後確認生成"
                     dirty = True
                 else:
                     cli_stat = bridge.get_cli_process_status(conv_id)
@@ -1380,6 +1609,9 @@ async def _refresh_active_jobs(jobs: list[dict[str, Any]]) -> list[dict[str, Any
                         rc = cli_stat.get("returncode")
                         if rc == 0:
                             job["runState"] = "RUN_STATE_IDLE"
+                            if job.get("phase") == "storyboard_planning" and sb_exists:
+                                job["phase"] = "storyboard_ready"
+                                job["summary"] = "分鏡大綱已就緒，請審核後確認生成"
                         else:
                             job["runState"] = "RUN_STATE_FAILED"
                             err_tail = cli_stat.get("stderr") or f"CLI 結束碼 {rc}"
@@ -1399,6 +1631,16 @@ async def _refresh_active_jobs(jobs: list[dict[str, Any]]) -> list[dict[str, Any
             run_state = job.get("runState", "")
             new_state = (conv.get("state") or {}).get("runState", run_state)
             summary = (conv.get("state") or {}).get("summary", "")
+            ep_id = job.get("episodeId", "")
+            sb_exists = os.path.exists(os.path.join(BRIEFS_DIR, ep_id, "storyboard.json"))
+            if (
+                job.get("phase") == "storyboard_planning"
+                and new_state == "RUN_STATE_IDLE"
+                and sb_exists
+            ):
+                job["phase"] = "storyboard_ready"
+                summary = summary or "分鏡大綱已就緒，請審核後確認生成"
+                dirty = True
             if new_state != run_state or summary != job.get("summary", ""):
                 job["runState"] = new_state
                 if summary:
@@ -1458,6 +1700,17 @@ async def api_list_episodes() -> dict[str, Any]:
                     beat_count = len(sc.get("beats") or [])
             except Exception:
                 pass
+        else:
+            sb_path = os.path.join(BRIEFS_DIR, ep_id, "storyboard.json")
+            if os.path.exists(sb_path):
+                updated_at = max(updated_at, int(os.path.getmtime(sb_path) * 1000))
+                try:
+                    with open(sb_path, "r", encoding="utf-8") as sbf:
+                        sb = json.load(sbf)
+                        title = sb.get("title") or title
+                        beat_count = len(sb.get("beats") or [])
+                except Exception:
+                    pass
 
         job = jobs_by_ep.get(ep_id)
         if job:
@@ -1472,6 +1725,9 @@ async def api_list_episodes() -> dict[str, Any]:
                 "title": title,
                 "hasScript": has_script,
                 "hasTimeline": has_timeline,
+                "hasStoryboard": os.path.exists(
+                    os.path.join(BRIEFS_DIR, ep_id, "storyboard.json")
+                ),
                 "beatCount": beat_count,
                 "totalSeconds": total_seconds,
                 "updatedAt": updated_at,
@@ -1496,12 +1752,19 @@ async def api_get_episode(episode_id: str) -> dict[str, Any]:
 
     script_path = os.path.join(EPISODES_DIR, f"{episode_id}-script.json")
     timeline_path = os.path.join(EPISODES_DIR, f"{episode_id}-timeline.json")
+    storyboard_path = os.path.join(BRIEFS_DIR, episode_id, "storyboard.json")
 
-    if not os.path.exists(script_path) and not os.path.exists(timeline_path) and not job:
+    if (
+        not os.path.exists(script_path)
+        and not os.path.exists(timeline_path)
+        and not os.path.exists(storyboard_path)
+        and not job
+    ):
         raise HTTPException(status_code=404, detail=f"找不到單集 {episode_id}")
 
     script = None
     timeline = None
+    storyboard = None
     if os.path.exists(script_path):
         try:
             with open(script_path, "r", encoding="utf-8") as sf:
@@ -1514,6 +1777,12 @@ async def api_get_episode(episode_id: str) -> dict[str, Any]:
                 timeline = json.load(tf)
         except (json.JSONDecodeError, OSError) as exc:
             logger.debug("讀取時間軸 %s 失敗（可能正在寫入）: %s", timeline_path, exc)
+    if os.path.exists(storyboard_path):
+        try:
+            with open(storyboard_path, "r", encoding="utf-8") as sbf:
+                storyboard = normalize_storyboard(json.load(sbf), episode_id)
+        except (json.JSONDecodeError, OSError) as exc:
+            logger.debug("讀取分鏡大綱 %s 失敗（可能正在寫入）: %s", storyboard_path, exc)
 
     audio_dir = os.path.join(PUBLIC_DIR, "audio", episode_id)
     custom_beats: dict[str, str] = {}
@@ -1560,8 +1829,10 @@ async def api_get_episode(episode_id: str) -> dict[str, Any]:
         "outputs": _inspect_outputs(episode_id),
         "job": job,
         "briefMarkdown": brief_md,
+        "storyboard": storyboard,
         "generationProgress": {
             "hasBrief": has_brief,
+            "hasStoryboard": storyboard is not None,
             "hasScript": script is not None,
             "hasTimeline": timeline is not None,
             "totalBeats": total_beats,
@@ -1571,6 +1842,175 @@ async def api_get_episode(episode_id: str) -> dict[str, Any]:
             r for r in RENDER_TASKS.values() if r["episodeId"] == episode_id
         ],
     }
+
+
+def _load_or_init_storyboard(episode_id: str) -> dict[str, Any]:
+    sb_path = os.path.join(BRIEFS_DIR, episode_id, "storyboard.json")
+    if not os.path.exists(sb_path):
+        raise HTTPException(status_code=404, detail=f"找不到 {episode_id} 的分鏡大綱")
+    with open(sb_path, "r", encoding="utf-8") as f:
+        return normalize_storyboard(json.load(f), episode_id)
+
+
+def _save_storyboard_file(episode_id: str, sb_dict: dict[str, Any]) -> dict[str, Any]:
+    norm = normalize_storyboard(sb_dict, episode_id)
+    sb_path = os.path.join(BRIEFS_DIR, episode_id, "storyboard.json")
+    os.makedirs(os.path.dirname(sb_path), exist_ok=True)
+    with open(sb_path, "w", encoding="utf-8") as f:
+        json.dump(norm, f, ensure_ascii=False, indent=2)
+    return norm
+
+
+@app.put("/api/episodes/{episode_id}/storyboard")
+async def api_save_storyboard(episode_id: str, body: StoryboardSaveBody) -> dict[str, Any]:
+    sb_path = os.path.join(BRIEFS_DIR, episode_id, "storyboard.json")
+    base: dict[str, Any] = {}
+    if os.path.exists(sb_path):
+        try:
+            with open(sb_path, "r", encoding="utf-8") as f:
+                base = json.load(f)
+        except Exception:
+            base = {}
+    merged = {
+        "episodeId": episode_id,
+        "title": body.title or base.get("title") or episode_id,
+        "voice": base.get("voice") or "zh-TW-HsiaoChenNeural",
+        "rate": base.get("rate") or "+10%",
+        "fps": base.get("fps") or 30,
+        "beats": body.beats,
+    }
+    saved = _save_storyboard_file(episode_id, merged)
+    return {"ok": True, "storyboard": saved}
+
+
+@app.post("/api/episodes/{episode_id}/storyboard/regenerate")
+async def api_regenerate_storyboard(
+    episode_id: str, body: StoryboardRegenerateBody
+) -> dict[str, Any]:
+    cur_sb = (
+        _save_storyboard_file(episode_id, body.storyboard.model_dump())
+        if body.storyboard is not None
+        else _load_or_init_storyboard(episode_id)
+    )
+    brief_path = os.path.join(BRIEFS_DIR, episode_id, "BRIEF.md")
+    brief_md = ""
+    if os.path.exists(brief_path):
+        with open(brief_path, "r", encoding="utf-8") as bf:
+            brief_md = bf.read()
+
+    ai_cfg = load_ai_config(PROJECT_ROOT)
+    try:
+        updated = await revise_storyboard_direct(
+            ai_cfg=ai_cfg,
+            current_storyboard=cur_sb,
+            feedback=body.feedback,
+            episode_id=episode_id,
+            brief_markdown=brief_md,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"AI 重新規劃分鏡失敗：{exc}") from exc
+
+    saved = _save_storyboard_file(episode_id, updated)
+    return {"ok": True, "storyboard": saved}
+
+
+@app.post("/api/episodes/{episode_id}/storyboard/regenerate-beat")
+async def api_regenerate_storyboard_beat(
+    episode_id: str, body: StoryboardRegenerateBeatBody
+) -> dict[str, Any]:
+    cur_sb = (
+        _save_storyboard_file(episode_id, body.storyboard.model_dump())
+        if body.storyboard is not None
+        else _load_or_init_storyboard(episode_id)
+    )
+    ai_cfg = load_ai_config(PROJECT_ROOT)
+    try:
+        updated = await regenerate_storyboard_beat_direct(
+            ai_cfg=ai_cfg,
+            current_storyboard=cur_sb,
+            beat_index=body.beatIndex,
+            instruction=body.instruction,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"單幕分鏡 AI 重寫失敗：{exc}") from exc
+
+    saved = _save_storyboard_file(episode_id, updated)
+    return {"ok": True, "storyboard": saved}
+
+
+@app.post("/api/episodes/{episode_id}/storyboard/approve")
+async def api_approve_storyboard(
+    episode_id: str, body: StoryboardApproveBody
+) -> dict[str, Any]:
+    cur_sb = (
+        _save_storyboard_file(episode_id, body.storyboard.model_dump())
+        if body.storyboard is not None
+        else _load_or_init_storyboard(episode_id)
+    )
+    sb_path = os.path.join(BRIEFS_DIR, episode_id, "storyboard.json")
+    brief_path = os.path.join(BRIEFS_DIR, episode_id, "BRIEF.md")
+    comp_id = to_composition_id(episode_id)
+
+    jobs = load_jobs()
+    job = next((j for j in jobs if j.get("episodeId") == episode_id), None)
+    ai_cfg = load_ai_config(PROJECT_ROOT)
+    provider = ai_cfg.get("provider", "antigravity")
+
+    job_id = (job or {}).get("jobId") or f"job-{uuid.uuid4().hex[:8]}"
+    auto_render = bool((job or {}).get("autoRenderMp4", False))
+    theme_name = (job or {}).get("themeName", "innoluxDark")
+    channel_name = (job or {}).get("channelName", "YuKai AI影片")
+
+    if provider in ("local", "innolux", "gemini", "openai_compat"):
+        conv_info = {
+            "runner": provider,
+            "conversationId": f"direct-llm-{job_id}",
+            "runState": "RUN_STATE_RUNNING",
+        }
+        _update_job_fields(
+            job_id,
+            phase="generating_episode",
+            runner=conv_info["runner"],
+            conversationId=conv_info["conversationId"],
+            runState="RUN_STATE_RUNNING",
+            summary="已確認分鏡大綱，正在展開 102 種積木並合成語音...",
+        )
+        asyncio.create_task(
+            _run_direct_llm_expand_storyboard(
+                job_id=job_id,
+                episode_id=episode_id,
+                storyboard=cur_sb,
+                brief_path=brief_path,
+                ai_cfg=ai_cfg,
+                auto_render=auto_render,
+                theme_name=theme_name,
+                channel_name=channel_name,
+            )
+        )
+    else:
+        expand_prompt = _build_expand_storyboard_prompt(
+            episode_id=episode_id,
+            comp_id=comp_id,
+            storyboard_path=sb_path,
+            brief_path=brief_path,
+            job=job,
+        )
+        conv_info = await bridge.create_conversation(
+            title=f"🎬 展開出片：{cur_sb.get('title') or episode_id}",
+            prompt_text=expand_prompt,
+            model=(job or {}).get("model", "flash"),
+            tags=["tech-explainer-workbench", episode_id],
+        )
+        _update_job_fields(
+            job_id,
+            phase="generating_episode",
+            runner=conv_info["runner"],
+            conversationId=conv_info["conversationId"],
+            runState=conv_info["runState"],
+            summary="已派發階段二展開任務，正在生成完整劇本與合成語音...",
+        )
+
+    return {"ok": True, "episodeId": episode_id, "phase": "generating_episode"}
 
 
 @app.delete("/api/episodes/{episode_id}")

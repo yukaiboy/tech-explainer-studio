@@ -47,6 +47,27 @@ class CreateJobBody(BaseModel):
     autoRenderMp4: bool = False
     clearStagedAfterSubmit: bool = True
     overwriteExisting: bool = False
+    requireStoryboardReview: bool = True
+
+
+class StoryboardSaveBody(BaseModel):
+    title: str = ""
+    beats: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class StoryboardRegenerateBody(BaseModel):
+    feedback: str = ""
+    storyboard: StoryboardSaveBody | None = None
+
+
+class StoryboardRegenerateBeatBody(BaseModel):
+    beatIndex: int
+    instruction: str = ""
+    storyboard: StoryboardSaveBody | None = None
+
+
+class StoryboardApproveBody(BaseModel):
+    storyboard: StoryboardSaveBody | None = None
 
 
 class UpdateScriptBody(BaseModel):

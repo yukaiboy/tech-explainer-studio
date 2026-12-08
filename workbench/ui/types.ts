@@ -46,6 +46,8 @@ export interface JobRecord {
   rate?: string;
   channelName?: string;
   autoRenderMp4?: boolean;
+  requireStoryboardReview?: boolean;
+  phase?: 'storyboard_planning' | 'storyboard_ready' | 'generating_episode' | 'done';
   runner: string;
   conversationId: string;
   runState: string;
@@ -88,6 +90,7 @@ export interface EpisodeSummaryItem {
   title: string;
   hasScript: boolean;
   hasTimeline: boolean;
+  hasStoryboard?: boolean;
   beatCount: number;
   totalSeconds: number;
   updatedAt: number;
@@ -96,8 +99,34 @@ export interface EpisodeSummaryItem {
   activeRenders: RenderTask[];
 }
 
+export interface StoryboardBeat {
+  id: string;
+  chapter?: {
+    badgeText: string;
+    title: string;
+    bgPattern?: string;
+  } | null;
+  narration: string;
+  subtitleLines: string[];
+  highlights?: string[];
+  sfx?: string;
+  transition?: string;
+  visualType: string;
+  visualBrief: string;
+}
+
+export interface StoryboardData {
+  episodeId: string;
+  title: string;
+  voice: string;
+  rate: string;
+  fps: number;
+  beats: StoryboardBeat[];
+}
+
 export interface GenerationProgress {
   hasBrief: boolean;
+  hasStoryboard?: boolean;
   hasScript: boolean;
   hasTimeline: boolean;
   totalBeats: number;
@@ -114,6 +143,7 @@ export interface EpisodeDetailResponse {
   outputs: EpisodeOutputs;
   job?: JobRecord | null;
   briefMarkdown: string;
+  storyboard?: StoryboardData | null;
   generationProgress?: GenerationProgress;
   renders: RenderTask[];
 }
@@ -214,4 +244,5 @@ export interface WorkbenchPreferences {
   rate: string;
   channelName: string;
   autoRenderMp4: boolean;
+  requireStoryboardReview?: boolean;
 }
