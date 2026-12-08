@@ -109,7 +109,7 @@ from workbench.server.models import (
 from workbench.server.routes.renders import api_render_episode, router as renders_router
 from workbench.server.routes.sources import api_clear_sources, router as sources_router
 
-app = FastAPI(title="Tech Explainer Studio Workbench", version="1.1.3")
+app = FastAPI(title="Tech Explainer Studio Workbench", version="1.1.4")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -215,15 +215,69 @@ def slugify_episode_id(raw: str) -> str:
 # ============================================================================
 
 
+async def _probe_active_llm_health(agy_status: dict[str, Any]) -> dict[str, Any]:
+    """輕量檢查目前所選 LLM 引擎是否可連線（不消耗 Token），供側欄紅綠燈狀態顯示"""
+    import socket
+    from urllib.parse import urlparse
+
+    ai_cfg = load_ai_config(PROJECT_ROOT)
+    provider = ai_cfg.get("provider", "antigravity")
+
+    if provider == "antigravity":
+        return {
+            "provider": provider,
+            "connected": bool(agy_status.get("connected")),
+            "message": str(agy_status.get("message") or ""),
+        }
+
+    def _check_tcp(url: str, timeout: float = 1.8) -> tuple[bool, str]:
+        try:
+            parsed = urlparse(url)
+            host = parsed.hostname
+            port = parsed.port or (443 if parsed.scheme == "https" else 80)
+            if not host:
+                return False, "無效的端點網址"
+            with socket.create_connection((host, port), timeout=timeout):
+                return True, "端點可連線"
+        except Exception as exc:
+            return False, f"無法連線至 {url} ({exc})"
+
+    if provider in ("innolux", "gemini"):
+        key = str(ai_cfg.get("innoluxApiKey") or "").strip()
+        if not key:
+            return {"provider": provider, "connected": False, "message": "尚未填寫 INNOLUX API Key"}
+        from workbench.server.llm_runner import INNOLUX_PROXY_BASE
+
+        ok, msg = await asyncio.to_thread(_check_tcp, INNOLUX_PROXY_BASE)
+        return {"provider": provider, "connected": ok, "message": msg}
+
+    if provider == "openai_compat":
+        base = str(ai_cfg.get("openaiBaseUrl") or "").strip()
+        key = str(ai_cfg.get("openaiApiKey") or "").strip()
+        if not base or not key:
+            return {"provider": provider, "connected": False, "message": "尚未填寫自訂 API 端點或金鑰"}
+        ok, msg = await asyncio.to_thread(_check_tcp, base)
+        return {"provider": provider, "connected": ok, "message": msg}
+
+    # local (Ollama / LM Studio)
+    base = str(ai_cfg.get("localBaseUrl") or "").strip()
+    if not base:
+        return {"provider": provider, "connected": False, "message": "尚未填寫本機 AI 端點"}
+    ok, msg = await asyncio.to_thread(_check_tcp, base)
+    return {"provider": provider, "connected": ok, "message": msg}
+
+
 @app.get("/api/health")
 async def api_health() -> dict[str, Any]:
     agy_status = await bridge.check_status()
+    engine_status = await _probe_active_llm_health(agy_status)
     return {
         "ok": True,
         "version": app.version,
         "projectRoot": PROJECT_ROOT,
         "skillPath": SKILL_PATH,
         "antigravity": agy_status,
+        "engine": engine_status,
     }
 
 

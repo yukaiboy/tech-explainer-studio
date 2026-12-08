@@ -2,6 +2,31 @@
 
 本檔案記錄各版本的重要變更。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號遵循[語意化版本](https://semver.org/lang/zh-TW/)。
 
+## [1.1.4] - 2026-12-08
+
+### 新增
+
+- **插入新幕支援多張圖片與視覺積木挑選**（[InsertBeatModal.tsx](workbench/ui/workspace/InsertBeatModal.tsx)、[VisualBlockPickerModal.tsx](workbench/ui/VisualBlockPickerModal.tsx)、[EpisodeWorkspace.tsx](workbench/ui/EpisodeWorkspace.tsx)、[app.py](workbench/server/app.py)、[llm_runner.py](workbench/server/llm_runner.py)）：
+  - 支援多選上傳與連續 `Ctrl+V` 貼上多張截圖（單幕最多 6 張），提供前移／後移排序與單張移除控制。
+  - 整合 102 種動態視覺積木縮圖挑選器，預設「AI 自動推薦」，亦可指定任一積木並強制依其 Schema 與多張參考圖片生成單幕內容。
+- **多張截圖步驟輪播支援停留秒數與切換效果**（[ImageExplainBlocks.tsx](src/components/blocks/ImageExplainBlocks.tsx)、[EpisodePlayer.tsx](src/components/EpisodePlayer.tsx)、[VisualBlockEditor.tsx](workbench/ui/VisualBlockEditor.tsx)、[episode.ts](src/types/episode.ts)）：
+  - `image-sequence-steps` 新增整幕預設轉場與單步停留秒數（`durationSec`）／進入轉場（`fade-zoom`、`crossfade`、`slide-left`、`slide-up`、`zoom-in`、`none`），維持聲音先行不改旁白總長，並同步對齊步驟切換音效。
+- **全部重算語音與即時試聽按鈕**（[EpisodeWorkspace.tsx](workbench/ui/EpisodeWorkspace.tsx)、[app.py](workbench/server/app.py)）：
+  - 頂部新增「全部重算語音」按鈕與確認視窗，強制依目前人物與語速重錄全部 AI 語音（保留自備真人錄音檔）。
+  - 語音人物與語速右側新增 `POST /api/tts/preview` 試聽按鈕，支援瀏覽器快取免重複合成。
+- **標籤膠囊字幕高亮編輯、項目快速排序與模型擴充**（[HighlightChipsInput.tsx](workbench/ui/workspace/HighlightChipsInput.tsx)、[VisualBlockEditor.tsx](workbench/ui/VisualBlockEditor.tsx)、[types.ts](workbench/ui/types.ts)）：
+  - 字幕高亮詞改為標籤膠囊編輯器（Enter 新增、自動拆詞與去重），並將自動存檔防抖延長至 2.5 秒、避開中文輸入法組字期間並於失焦時即時儲存。
+  - 積木編輯器所有陣列項目新增「上移 ↑ / 下移 ↓」快速排序按鈕；INNOLUX 模型清單新增 `gemini-4-hydrogen`。
+
+### 修正
+
+- **修復 `image-sequence-steps` 播放後段黑屏與音軌上限錯誤**（[ImageExplainBlocks.tsx](src/components/blocks/ImageExplainBlocks.tsx)、[EpisodePlayer.tsx](src/components/EpisodePlayer.tsx)、[EpisodeWorkspace.tsx](workbench/ui/EpisodeWorkspace.tsx)）：
+  - 改為預先同時掛載全部步驟圖片（上限放寬至 6 張），避免播放中途切換 `src` 觸發 `delayRender` 卡死；並為音效 `<Sequence>` 補上 `durationInFrames` 釋放音軌、調高播放器 `numberOfSharedAudioTags={16}` 且補上詳細 `errorFallback`。
+- **AI 引擎狀態燈改為語意紅綠燈**（[app.py](workbench/server/app.py)、[App.tsx](workbench/ui/App.tsx)）：
+  - `/api/health` 新增輕量端點可達性探測，側欄狀態燈排除主題色影響，連線正常固定顯示綠燈、異常顯示閃爍紅燈。
+- **淺色主題編輯器配色與其他修正**（[VisualBlockEditor.tsx](workbench/ui/VisualBlockEditor.tsx)、[HighlightChipsInput.tsx](workbench/ui/workspace/HighlightChipsInput.tsx)、[App.tsx](workbench/ui/App.tsx)、[build_portable.ps1](scripts/build_portable.ps1)、[start_workbench.mjs](scripts/start_workbench.mjs)、[vite.config.mts](vite.config.mts)）：
+  - 修正積木編輯器與高亮詞膠囊在淺色主題下的深灰底色，全面改用主題變數；修正不存在單集 `404` 無限輪詢、重新產生模型白名單覆寫與 `build_portable.ps1` 漏包 `CHANGELOG.md`／`vite.config.mts` 問題；消除 Node.js `DEP0190` 與 Vite CJS API 棄用警告。
+
 ## [1.1.3] - 2026-12-06
 
 ### 新增與設計系統更新

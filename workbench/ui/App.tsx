@@ -93,6 +93,8 @@ export const App: React.FC = () => {
   const [activeDetail, setActiveDetail] = useState<EpisodeDetailResponse | null>(null);
   const [agyConnected, setAgyConnected] = useState<boolean | null>(null);
   const [agyMessage, setAgyMessage] = useState('');
+  const [engineConnected, setEngineConnected] = useState<boolean>(false);
+  const [engineMessage, setEngineMessage] = useState('');
   const [aiConfig, setAiConfig] = useState<AiEngineConfig | null>(null);
   const [showAiModal, setShowAiModal] = useState(false);
   const [isDraggingOver, setIsDraggingOver] = useState(false);
@@ -142,6 +144,13 @@ export const App: React.FC = () => {
         }
         setAgyConnected(Boolean(data.antigravity?.connected));
         setAgyMessage(data.antigravity?.message || '');
+        if (data.engine && typeof data.engine.connected === 'boolean') {
+          setEngineConnected(Boolean(data.engine.connected));
+          setEngineMessage(data.engine.message || '');
+        } else {
+          setEngineConnected(Boolean(data.antigravity?.connected));
+          setEngineMessage(data.antigravity?.message || '');
+        }
       }
       if (rAi.ok) {
         const aiData = await rAi.json();
@@ -154,6 +163,7 @@ export const App: React.FC = () => {
       }
     } catch {
       setAgyConnected(false);
+      setEngineConnected(false);
     }
   }, []);
 
@@ -184,6 +194,10 @@ export const App: React.FC = () => {
     if (r.ok) {
       const data: EpisodeDetailResponse = await r.json();
       setActiveDetail(data);
+    } else if (r.status === 404) {
+      // 若單集在伺服器上不存在（例如換機部署或已被刪除），自動退出該分鏡頁避免無限 404 輪詢
+      setActiveEpisodeId((cur) => (cur === epId ? null : cur));
+      setActiveDetail(null);
     }
   }, []);
 
@@ -826,7 +840,11 @@ export const App: React.FC = () => {
         <button
           type="button"
           onClick={() => setShowAiModal(true)}
-          title="點擊切換本機 Ollama / Gemini API / OpenAI 相容端點 / Antigravity"
+          title={
+            engineConnected
+              ? `點擊設定 AI 與語音引擎${engineMessage ? `（${engineMessage}）` : ''}`
+              : `引擎未連線：${engineMessage || agyMessage || '請點擊檢查設定'}`
+          }
           style={{
             width: '100%',
             padding: '9px 11px',
@@ -843,20 +861,16 @@ export const App: React.FC = () => {
           }}
         >
           <span
-            className={
-              aiConfig?.provider === 'antigravity' && !agyConnected ? 'wb-pulse' : ''
-            }
+            className={!engineConnected ? 'wb-pulse' : ''}
             style={{
               width: 8,
               height: 8,
               borderRadius: '50%',
               flexShrink: 0,
-              background:
-                aiConfig?.provider === 'antigravity'
-                  ? agyConnected
-                    ? 'var(--success)'
-                    : 'var(--warning)'
-                  : 'var(--accent-bright)',
+              background: engineConnected ? '#22c55e' : '#ef4444',
+              boxShadow: engineConnected
+                ? '0 0 6px rgba(34, 197, 94, 0.55)'
+                : '0 0 6px rgba(239, 68, 68, 0.55)',
             }}
           />
           <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

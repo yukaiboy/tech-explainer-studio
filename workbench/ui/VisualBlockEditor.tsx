@@ -703,8 +703,8 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
                     style={{
                       padding: '6px 8px',
                       borderRadius: 6,
-                      background: 'rgba(0,0,0,0.25)',
-                      border: '1px solid rgba(255,255,255,0.06)',
+                      background: 'var(--bg-subtle)',
+                      border: '1px solid var(--border-subtle)',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: 5,
@@ -803,8 +803,8 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
         marginTop: 6,
         padding: '10px 12px',
         borderRadius: 10,
-        background: 'rgba(0, 0, 0, 0.3)',
-        border: '1px solid rgba(255, 180, 90, 0.16)',
+        background: 'var(--bg-panel)',
+        border: '1px solid var(--border-subtle)',
         display: 'flex',
         flexDirection: 'column',
         gap: 10,
@@ -813,7 +813,7 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
       {/* 表單 vs JSON 切換列 */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <span style={{ fontSize: 11.5, color: 'var(--accent-bright)', fontWeight: 700 }}>
-          修改後右側預覽即時同步，停筆 1 秒自動存檔（0 Token）
+          修改後右側預覽即時同步，停筆 2.5 秒自動存檔（0 Token）
         </span>
         <button
           type="button"
@@ -1110,8 +1110,8 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
                         style={{
                           padding: '8px 10px',
                           borderRadius: 8,
-                          background: 'rgba(255,255,255,0.03)',
-                          border: '1px solid rgba(255,255,255,0.07)',
+                          background: 'var(--bg-card)',
+                          border: '1px solid var(--border-subtle)',
                           display: 'flex',
                           flexDirection: 'column',
                           gap: 6,
@@ -1185,7 +1185,7 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
                               gridTemplateColumns: '1fr 1.35fr',
                               gap: 8,
                               paddingTop: 4,
-                              borderTop: '1px dashed rgba(255,255,255,0.08)',
+                              borderTop: '1px dashed var(--border-subtle)',
                             }}
                           >
                             <div>
@@ -1265,8 +1265,8 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
                   style={{
                     padding: '9px 10px',
                     borderRadius: 8,
-                    background: 'rgba(255,255,255,0.03)',
-                    border: '1px solid rgba(255,255,255,0.08)',
+                    background: 'var(--bg-card)',
+                    border: '1px solid var(--border-subtle)',
                   }}
                 >
                   <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--accent-bright)', marginBottom: 6 }}>

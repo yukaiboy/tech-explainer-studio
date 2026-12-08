@@ -60,7 +60,7 @@ export const HighlightChipsInput: React.FC<HighlightChipsInputProps> = ({
         padding: '5px 8px',
         borderRadius: 8,
         border: '1px solid var(--border-subtle)',
-        background: 'rgba(0, 0, 0, 0.22)',
+        background: 'var(--bg-inset)',
         minHeight: 34,
       }}
     >
@@ -75,8 +75,8 @@ export const HighlightChipsInput: React.FC<HighlightChipsInputProps> = ({
             borderRadius: 999,
             fontSize: 12,
             fontWeight: 600,
-            background: 'rgba(255, 152, 0, 0.14)',
-            border: '1px solid rgba(255, 167, 38, 0.35)',
+            background: 'var(--accent-soft)',
+            border: '1px solid var(--border-accent)',
             color: 'var(--accent-bright)',
             lineHeight: 1.35,
           }}

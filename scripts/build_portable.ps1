@@ -143,7 +143,7 @@ Invoke-Robocopy -Source (Join-Path $ProjectRoot "workbench") -Dest (Join-Path $P
 )
 Invoke-Robocopy -Source (Join-Path $ProjectRoot "node_modules") -Dest (Join-Path $PortableDir "node_modules")
 
-$RootFiles = @("package.json", "tsconfig.json", "remotion.config.ts", "vite.config.ts", "requirements.txt", "README.md")
+$RootFiles = @("package.json", "tsconfig.json", "remotion.config.ts", "vite.config.mts", "requirements.txt", "README.md", "CHANGELOG.md")
 foreach ($f in $RootFiles) {
     $srcFile = Join-Path $ProjectRoot $f
     if (Test-Path $srcFile) {
