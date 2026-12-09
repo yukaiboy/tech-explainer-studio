@@ -52,6 +52,8 @@ interface QuickComposerProps {
   sources: StagedSource[];
   prefs: WorkbenchPreferences;
   aiConfig?: AiEngineConfig | null;
+  engineConnected?: boolean;
+  engineMessage?: string;
   uiTheme: 'dark' | 'light';
   onToggleUiTheme: (next: 'dark' | 'light') => void;
   initialDraft?: ComposerDraftPayload | null;
@@ -76,6 +78,8 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
   sources,
   prefs,
   aiConfig,
+  engineConnected = true,
+  engineMessage = '',
   uiTheme,
   onToggleUiTheme,
   initialDraft,
@@ -282,9 +286,32 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
             輸入技術關鍵字、貼上論文或長文逐字稿，或直接拖曳架構圖與 PDF 文件至下方工作區。
           </p>
         </div>
-        <div className="wb-studio-status-chip">
-          <span className="wb-hero-dot" />
-          <span>引擎就緒 · 支援繁體中文語音合成</span>
+        <div
+          className="wb-studio-status-chip"
+          title={
+            engineConnected
+              ? engineMessage || 'AI 引擎連線正常'
+              : `引擎未連線：${engineMessage || '請至左下角 AI 引擎設定檢查'}`
+          }
+        >
+          <span
+            className={!engineConnected ? 'wb-pulse' : ''}
+            style={{
+              width: 8,
+              height: 8,
+              borderRadius: '50%',
+              flexShrink: 0,
+              background: engineConnected ? '#22c55e' : '#ef4444',
+              boxShadow: engineConnected
+                ? '0 0 6px rgba(34, 197, 94, 0.55)'
+                : '0 0 6px rgba(239, 68, 68, 0.55)',
+            }}
+          />
+          <span>
+            {engineConnected
+              ? '引擎就緒 · 支援繁體中文語音合成'
+              : '引擎未連線 · 請檢查 AI 設定'}
+          </span>
         </div>
       </div>
 

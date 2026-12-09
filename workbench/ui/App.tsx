@@ -911,6 +911,8 @@ export const App: React.FC = () => {
             sources={sources}
             prefs={prefs}
             aiConfig={aiConfig}
+            engineConnected={engineConnected}
+            engineMessage={engineMessage}
             uiTheme={uiTheme}
             onToggleUiTheme={setUiTheme}
             initialDraft={composerDraft}
