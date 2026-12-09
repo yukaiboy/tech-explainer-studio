@@ -1,10 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
   BarChart3,
   Cpu,
-  Film,
   Layers,
   MessageSquare,
   Moon,
@@ -15,6 +14,7 @@ import {
 } from 'lucide-react';
 import { EpisodeSummaryItem, VisualStylePreset } from '../types';
 import { HeroStudioPreview } from './HeroStudioPreview';
+import { ProjectEffectPreview } from './ProjectEffectPreview';
 
 export interface LandingPageProps {
   readonly episodes: readonly EpisodeSummaryItem[];
@@ -61,6 +61,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   onOpenEpisode,
   onOpenSettings,
 }) => {
+  const [hoveredEpId, setHoveredEpId] = useState<string | null>(null);
+
   const scrollToProjects = () => {
     document.getElementById('landing-recent-projects')?.scrollIntoView({ behavior: 'smooth' });
   };
@@ -199,27 +201,23 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
           {episodes.length > 0 ? (
             <div className="wb-project-grid">
-              {episodes.slice(0, 4).map((ep, idx) => (
+              {episodes.slice(0, 6).map((ep, idx) => (
                 <article
                   key={ep.episodeId}
                   className="wb-project-card"
+                  onMouseEnter={() => setHoveredEpId(ep.episodeId)}
+                  onMouseLeave={() =>
+                    setHoveredEpId((cur) => (cur === ep.episodeId ? null : cur))
+                  }
                   onClick={() => onOpenEpisode(ep.episodeId)}
                 >
-                  <div className="wb-project-thumb">
-                    <span className="wb-project-spec-tag">1080P 60FPS</span>
-                    <div className="wb-project-thumb-diagram">
-                      <span className="wb-thumb-node">0{idx + 1}</span>
-                      <span className="wb-thumb-line" />
-                      <span className="wb-thumb-node accent">
-                        <Film size={13} />
-                        {ep.beatCount || 0} BEATS
-                      </span>
-                      <span className="wb-thumb-line" />
-                      <span className="wb-thumb-node">
-                        {ep.outputs.fullMp4 ? 'MP4 READY' : 'TIMELINE'}
-                      </span>
-                    </div>
-                  </div>
+                  <ProjectEffectPreview
+                    cardIndex={idx}
+                    hovered={hoveredEpId === ep.episodeId}
+                    uiTheme={uiTheme}
+                    isMp4Ready={Boolean(ep.outputs.fullMp4)}
+                    beatCount={ep.beatCount || 0}
+                  />
 
                   <div className="wb-project-body">
                     <h3 className="wb-project-title">{ep.title}</h3>
