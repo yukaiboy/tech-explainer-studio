@@ -52,6 +52,7 @@ import { HighlightChipsInput } from './workspace/HighlightChipsInput';
 import { StoryboardReview } from './workspace/StoryboardReview';
 import { VisualBlockEditor } from './VisualBlockEditor';
 import { buildTutorialSkeletonBeats } from './tutorialTemplate';
+import { extractClipboardImages } from './pasteCoordinator';
 
 interface EpisodeWorkspaceProps {
   detail: EpisodeDetailResponse;
@@ -397,25 +398,18 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   }, []);
 
   const updateBeatAudioField = (index: number, patch: Partial<ScriptBeatInput>) => {
-    if (!draftScript) return;
     audioEditSeqRef.current += 1;
-    const nextBeats = [...draftScript.beats];
-    nextBeats[index] = { ...nextBeats[index], ...patch };
-    setDraftScript({ ...draftScript, beats: nextBeats });
+    setDraftScript((prev) => {
+      if (!prev || index < 0 || index >= prev.beats.length) return prev;
+      const nextBeats = [...prev.beats];
+      nextBeats[index] = { ...nextBeats[index], ...patch };
+      return { ...prev, beats: nextBeats };
+    });
     setIsAudioDirty(true);
   };
 
-  const updateBeatVisualField = (index: number, patch: Partial<ScriptBeatInput>) => {
-    if (!draftScript) return;
-    visualEditSeqRef.current += 1;
-    const nextBeats = [...draftScript.beats];
-    nextBeats[index] = { ...nextBeats[index], ...patch };
-    setDraftScript({ ...draftScript, beats: nextBeats });
-    setIsVisualDirty(true);
-
-    // 編輯任一幕的投影片或字幕時，自動將右側預覽跳轉至該幕展開處，確保立即看見修改結果
-    const beatId = nextBeats[index]?.id;
-    const compiled = detail.timeline?.beats.find((b) => b.id === beatId);
+  const seekPreviewToBeat = (beatId: string | undefined) => {
+    const compiled = beatId ? detail.timeline?.beats.find((b) => b.id === beatId) : undefined;
     if (compiled && playerRef.current) {
       const curFrame = playerRef.current.getCurrentFrame?.() ?? -1;
       const inRange =
@@ -427,6 +421,27 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
         );
       }
     }
+  };
+
+  const updateBeatVisual = (
+    index: number,
+    updater: (prevBeat: ScriptBeatInput) => ScriptBeatInput
+  ) => {
+    visualEditSeqRef.current += 1;
+    let targetBeatId: string | undefined = draftScript?.beats[index]?.id;
+    setDraftScript((prev) => {
+      if (!prev || index < 0 || index >= prev.beats.length) return prev;
+      const nextBeats = [...prev.beats];
+      nextBeats[index] = updater(nextBeats[index]);
+      targetBeatId = nextBeats[index]?.id;
+      return { ...prev, beats: nextBeats };
+    });
+    setIsVisualDirty(true);
+    seekPreviewToBeat(targetBeatId);
+  };
+
+  const updateBeatVisualField = (index: number, patch: Partial<ScriptBeatInput>) => {
+    updateBeatVisual(index, (prevBeat) => ({ ...prevBeat, ...patch }));
   };
 
   const handleToggleChapter = (beatIdx: number, enabled: boolean) => {
@@ -591,12 +606,20 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
     if (arr.length === 0) return;
     setBatchItems((prev) => [
       ...prev,
-      ...arr.map((file, idx) => ({
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${idx}`,
-        file,
-        previewUrl: URL.createObjectURL(file),
-        title: file.name.replace(/\.[^.]+$/, '').slice(0, 18) || `步驟 ${prev.length + idx + 1}`,
-      })),
+      ...arr.map((file, idx) => {
+        const stem = file.name.replace(/\.[^.]+$/, '').trim();
+        const isGenericClipboardName =
+          !stem || /^(image|blob|paste-\d+-\d+|clipboard-\d+-\d+)$/i.test(stem);
+        const defaultTitle = isGenericClipboardName
+          ? `截圖 ${prev.length + idx + 1}`
+          : stem.slice(0, 18);
+        return {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${idx}`,
+          file,
+          previewUrl: URL.createObjectURL(file),
+          title: defaultTitle,
+        };
+      }),
     ]);
   };
 
@@ -2348,7 +2371,15 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                     beatDurationSec={
                       compiled ? compiled.durationInFrames / (detail.timeline?.fps || 30) : undefined
                     }
-                    onChange={(nextVis) => updateBeatVisualField(idx, { visual: nextVis })}
+                    onChange={(nextOrUpdater) =>
+                      updateBeatVisual(idx, (prevBeat) => ({
+                        ...prevBeat,
+                        visual:
+                          typeof nextOrUpdater === 'function'
+                            ? nextOrUpdater(prevBeat.visual)
+                            : nextOrUpdater,
+                      }))
+                    }
                   />
                 </details>
 
@@ -2571,21 +2602,10 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
               value={reviseInput}
               onChange={(e) => setReviseInput(e.target.value)}
               onPaste={(e) => {
-                const items = Array.from(e.clipboardData?.items || []);
-                const pastedImgs: File[] = [];
-                for (const item of items) {
-                  if (item.type.startsWith('image/')) {
-                    const blob = item.getAsFile();
-                    if (blob) {
-                      const ext = item.type.split('/')[1]?.replace('jpeg', 'jpg') || 'png';
-                      pastedImgs.push(
-                        new File([blob], `clipboard-${Date.now()}.${ext}`, { type: item.type })
-                      );
-                    }
-                  }
-                }
+                const pastedImgs = extractClipboardImages(e.clipboardData, 'clipboard');
                 if (pastedImgs.length > 0) {
                   e.preventDefault();
+                  e.stopPropagation();
                   setReviseFiles((prev) => [...prev, ...pastedImgs]);
                 }
               }}
@@ -3134,6 +3154,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
         maxImages={MAX_INSERT_IMAGES}
         selectedVisualType={insertVisualType}
         insertingBeat={insertingBeat}
+        suspendPaste={insertPickerOpen}
         onChangePrompt={setInsertPrompt}
         onAddImages={addInsertImages}
         onMoveImage={moveInsertImage}

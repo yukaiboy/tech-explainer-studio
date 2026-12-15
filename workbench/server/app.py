@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import hashlib
 import json
 import logging
 import os
@@ -155,12 +156,28 @@ def _list_episode_media(episode_id: str, exts: set[str] | None = None) -> list[s
     ]
 
 
+def _file_sha256(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _reset_episode_media(episode_id: str) -> None:
+    """清除指定單集在 public/media/ 的舊圖片，避免覆蓋重跑時沿用過期截圖"""
+    ep_media_dir = os.path.join(MEDIA_DIR, episode_id)
+    if os.path.isdir(ep_media_dir):
+        shutil.rmtree(ep_media_dir, ignore_errors=True)
+
+
 def _sync_media_for_episode(episode_id: str, file_paths: list[str]) -> dict[str, str]:
     """將來源與附件中的圖片同步至 public/media/<episodeId>/，回傳 {原始絕對路徑: 'media/<episodeId>/檔名'}"""
     ep_media_dir = os.path.join(MEDIA_DIR, episode_id)
     os.makedirs(ep_media_dir, exist_ok=True)
     mapping: dict[str, str] = {}
     used_names: set[str] = set(os.listdir(ep_media_dir))
+    dest_hashes: dict[str, str] = {}
 
     for src in file_paths:
         if not src or not os.path.isfile(src):
@@ -171,17 +188,23 @@ def _sync_media_for_episode(episode_id: str, file_paths: list[str]) -> dict[str,
         raw_base = os.path.basename(src)
         safe_stem = re.sub(r"[^a-zA-Z0-9._-]+", "-", os.path.splitext(raw_base)[0]).strip("-") or "image"
         candidate = f"{safe_stem}{ext}"
-        src_size = os.path.getsize(src)
+        src_hash = _file_sha256(src)
         idx = 2
         while candidate in used_names:
             dest_check = os.path.join(ep_media_dir, candidate)
-            if os.path.isfile(dest_check) and os.path.getsize(dest_check) == src_size:
-                break
+            if os.path.isfile(dest_check):
+                existing_hash = dest_hashes.get(candidate)
+                if existing_hash is None:
+                    existing_hash = _file_sha256(dest_check)
+                    dest_hashes[candidate] = existing_hash
+                if existing_hash == src_hash:
+                    break
             candidate = f"{safe_stem}-{idx}{ext}"
             idx += 1
         dest = os.path.join(ep_media_dir, candidate)
-        if not os.path.isfile(dest) or os.path.getsize(dest) != src_size:
+        if not os.path.isfile(dest) or dest_hashes.get(candidate) != src_hash:
             shutil.copyfile(src, dest)
+            dest_hashes[candidate] = src_hash
         used_names.add(candidate)
         mapping[src] = f"media/{episode_id}/{candidate}"
     return mapping
@@ -202,6 +225,14 @@ async def api_serve_output_file(filename: str) -> FileResponse:
 bridge = AntigravityBridge(PROJECT_ROOT)
 
 
+def _episode_id_exists(candidate: str) -> bool:
+    return (
+        os.path.exists(os.path.join(EPISODES_DIR, f"{candidate}-script.json"))
+        or os.path.exists(os.path.join(BRIEFS_DIR, candidate))
+        or os.path.exists(os.path.join(MEDIA_DIR, candidate))
+    )
+
+
 def slugify_episode_id(raw: str) -> str:
     ascii_part = re.sub(r"[^a-z0-9]+", "-", raw.lower()).strip("-")
     if len(ascii_part) >= 3:
@@ -210,10 +241,10 @@ def slugify_episode_id(raw: str) -> str:
         stamp = dt.datetime.now().strftime("%m%d-%H%M")
         base = f"ep-{stamp}-{uuid.uuid4().hex[:4]}"
 
-    # 避免與既有單集撞名（若已有 script 則補短碼）
+    # 避免與既有單集、尚未展開的 briefs 或殘留 media 目錄撞名
     candidate = base
     idx = 2
-    while os.path.exists(os.path.join(EPISODES_DIR, f"{candidate}-script.json")):
+    while _episode_id_exists(candidate):
         candidate = f"{base}-{idx}"
         idx += 1
     return candidate
@@ -1045,6 +1076,10 @@ async def api_create_job(body: CreateJobBody) -> dict[str, Any]:
 
     ep_brief_dir = os.path.join(BRIEFS_DIR, episode_id)
     ep_sources_dir = os.path.join(ep_brief_dir, "sources")
+    if body.overwriteExisting:
+        if os.path.isdir(ep_sources_dir):
+            shutil.rmtree(ep_sources_dir, ignore_errors=True)
+        _reset_episode_media(episode_id)
     os.makedirs(ep_sources_dir, exist_ok=True)
 
     packaged_sources: list[dict[str, Any]] = []
@@ -1405,6 +1440,7 @@ async def api_regenerate_episode(episode_id: str) -> dict[str, Any]:
     comp_id = to_composition_id(episode_id)
     ep_brief_dir = os.path.join(BRIEFS_DIR, episode_id)
     ep_sources_dir = os.path.join(ep_brief_dir, "sources")
+    _reset_episode_media(episode_id)
     os.makedirs(ep_sources_dir, exist_ok=True)
 
     multimodal_paths: list[str] = []

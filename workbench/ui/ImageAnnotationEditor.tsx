@@ -1,6 +1,16 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { Crosshair, Image as ImageIcon, Loader2, Plus, Upload, X } from 'lucide-react';
 import { ImageSpotlightFocus } from '../../src/types/episode';
+import {
+  extractClipboardImages,
+  getActiveAnnotationEditor,
+  getAnnotationEditorCount,
+  hasActiveModalPasteLock,
+  isEditableDomTarget,
+  registerAnnotationEditor,
+  setActiveAnnotationEditor,
+  subscribePasteTargetChange,
+} from './pasteCoordinator';
 
 export interface ImagePointMarker {
   label: string;
@@ -144,7 +154,18 @@ export const ImageAnnotationEditor: React.FC<ImageAnnotationEditorProps> = ({
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const editorId = useId();
+  const episodeIdRef = useRef(episodeId);
+  const onChangeImagePathRef = useRef(onChangeImagePath);
+  const uploadingRef = useRef(uploading);
 
+  const [isActivePasteTarget, setIsActivePasteTarget] = useState(false);
+  const [editorCount, setEditorCount] = useState(1);
+
+  episodeIdRef.current = episodeId;
+  onChangeImagePathRef.current = onChangeImagePath;
+  uploadingRef.current = uploading;
   focusesRef.current = focuses || [];
   onChangeFocusesRef.current = onChangeFocuses;
   pointsRef.current = points || [];
@@ -159,6 +180,18 @@ export const ImageAnnotationEditor: React.FC<ImageAnnotationEditorProps> = ({
         if (Array.isArray(data?.videos)) setVideoList(data.videos);
       })
       .catch(() => {});
+  }, [episodeId]);
+
+  useEffect(() => {
+    if (!episodeId) return;
+    const onMediaUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ episodeId?: string; images?: string[]; videos?: string[] }>).detail;
+      if (!detail || detail.episodeId !== episodeId) return;
+      if (Array.isArray(detail.images)) setMediaList(detail.images);
+      if (Array.isArray(detail.videos)) setVideoList(detail.videos);
+    };
+    window.addEventListener('wb-episode-media-updated', onMediaUpdated);
+    return () => window.removeEventListener('wb-episode-media-updated', onMediaUpdated);
   }, [episodeId]);
 
   const toPct = (clientX: number, clientY: number) => {
@@ -325,16 +358,18 @@ export const ImageAnnotationEditor: React.FC<ImageAnnotationEditorProps> = ({
   }, []);
 
   const handleUploadFile = async (file: File) => {
-    if (!episodeId) {
+    const targetEpisodeId = episodeIdRef.current;
+    if (!targetEpisodeId) {
       setUploadError('尚未載入單集 ID，無法上傳媒體');
       return;
     }
     setUploading(true);
+    uploadingRef.current = true;
     setUploadError('');
     try {
       const fd = new FormData();
       fd.append('file', file);
-      const r = await fetch(`/api/episodes/${encodeURIComponent(episodeId)}/media`, {
+      const r = await fetch(`/api/episodes/${encodeURIComponent(targetEpisodeId)}/media`, {
         method: 'POST',
         body: fd,
       });
@@ -352,61 +387,70 @@ export const ImageAnnotationEditor: React.FC<ImageAnnotationEditorProps> = ({
       const data = await r.json();
       if (Array.isArray(data.images)) setMediaList(data.images);
       if (Array.isArray(data.videos)) setVideoList(data.videos);
-      if (data.mediaPath || data.imagePath) onChangeImagePath(data.mediaPath || data.imagePath);
+      window.dispatchEvent(
+        new CustomEvent('wb-episode-media-updated', {
+          detail: { episodeId: targetEpisodeId, images: data.images, videos: data.videos },
+        })
+      );
+      if (data.mediaPath || data.imagePath) {
+        onChangeImagePathRef.current(data.mediaPath || data.imagePath);
+      }
     } catch (err: any) {
       console.error('媒體上傳失敗', err);
       setUploadError(`上傳失敗：${err?.message || '未知網路或伺服器錯誤'}`);
     } finally {
       setUploading(false);
+      uploadingRef.current = false;
     }
   };
 
-  const extractClipboardImage = (cd: DataTransfer | null | undefined): File | null => {
-    if (!cd) return null;
-    if (cd.items) {
-      for (let i = 0; i < cd.items.length; i += 1) {
-        const item = cd.items[i];
-        if (item.type.startsWith('image/')) {
-          const blob = item.getAsFile();
-          if (blob) {
-            const ext = item.type.split('/')[1]?.replace('jpeg', 'jpg') || 'png';
-            return new File([blob], `paste_${Date.now()}.${ext}`, { type: item.type });
-          }
-        }
-      }
-    }
-    if (cd.files && cd.files.length > 0) {
-      for (let i = 0; i < cd.files.length; i += 1) {
-        const f = cd.files[i];
-        if (f.type.startsWith('image/')) return f;
-      }
-    }
-    return null;
-  };
-
-  const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
-    if (!episodeId || uploading) return;
-    const namedFile = extractClipboardImage(e.clipboardData);
-    if (namedFile) {
-      e.preventDefault();
-      e.stopPropagation();
-      handleUploadFile(namedFile);
-    }
-  };
+  const handleUploadFileRef = useRef(handleUploadFile);
+  handleUploadFileRef.current = handleUploadFile;
 
   useEffect(() => {
-    if (!episodeId || mediaType === 'video') return;
+    if (!episodeId || mediaType === 'video') {
+      setIsActivePasteTarget(false);
+      return;
+    }
+
+    const syncTargetState = () => {
+      setIsActivePasteTarget(getActiveAnnotationEditor() === editorId);
+      setEditorCount(getAnnotationEditorCount());
+    };
+
+    const unregister = registerAnnotationEditor(editorId);
+    const unsubscribe = subscribePasteTargetChange(syncTargetState);
+    syncTargetState();
+
     const onWindowPaste = (e: ClipboardEvent) => {
-      if (uploading) return;
-      const namedFile = extractClipboardImage(e.clipboardData);
-      if (namedFile) {
+      if (hasActiveModalPasteLock() || uploadingRef.current) return;
+
+      const targetEl = e.target;
+      const isInsideSelf =
+        targetEl instanceof Node && Boolean(containerRef.current?.contains(targetEl));
+
+      if (isInsideSelf) {
+        setActiveAnnotationEditor(editorId);
+      } else {
+        if (isEditableDomTarget(targetEl)) return;
+        if (getActiveAnnotationEditor() !== editorId) return;
+      }
+
+      const imgs = extractClipboardImages(e.clipboardData, 'paste');
+      if (imgs.length > 0) {
         e.preventDefault();
-        handleUploadFile(namedFile);
+        e.stopPropagation();
+        handleUploadFileRef.current(imgs[0]);
       }
     };
+
     window.addEventListener('paste', onWindowPaste);
-    return () => window.removeEventListener('paste', onWindowPaste);
-  }, [episodeId, mediaType, uploading]);
+    return () => {
+      window.removeEventListener('paste', onWindowPaste);
+      unsubscribe();
+      unregister();
+    };
+  }, [episodeId, mediaType, editorId]);
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
@@ -525,8 +569,14 @@ export const ImageAnnotationEditor: React.FC<ImageAnnotationEditorProps> = ({
 
   return (
     <div
+      ref={containerRef}
       tabIndex={0}
-      onPaste={handlePaste}
+      onMouseDownCapture={() => {
+        if (mediaType !== 'video') setActiveAnnotationEditor(editorId);
+      }}
+      onFocusCapture={() => {
+        if (mediaType !== 'video') setActiveAnnotationEditor(editorId);
+      }}
       onDragOver={(e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -542,8 +592,16 @@ export const ImageAnnotationEditor: React.FC<ImageAnnotationEditorProps> = ({
       style={{
         padding: '10px 12px',
         borderRadius: 10,
-        background: isDragging ? 'rgba(255, 152, 0, 0.16)' : 'rgba(255, 152, 0, 0.06)',
-        border: isDragging ? '2px dashed var(--accent-bright)' : '1px solid var(--border-accent)',
+        background: isDragging
+          ? 'rgba(255, 152, 0, 0.16)'
+          : isActivePasteTarget && editorCount > 1
+            ? 'rgba(255, 152, 0, 0.1)'
+            : 'rgba(255, 152, 0, 0.06)',
+        border: isDragging
+          ? '2px dashed var(--accent-bright)'
+          : isActivePasteTarget && editorCount > 1
+            ? '1.5px solid var(--accent-bright)'
+            : '1px solid var(--border-accent)',
         display: 'flex',
         flexDirection: 'column',
         gap: 9,
@@ -585,11 +643,25 @@ export const ImageAnnotationEditor: React.FC<ImageAnnotationEditorProps> = ({
         </div>
       )}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent-bright)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+        <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--accent-bright)', display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
           <ImageIcon size={13} />{' '}
           {mediaType === 'video'
             ? '錄影短片素材設定（支援拖拉上傳 MP4 / WebM / MOV）'
             : '原圖素材與標註設定（支援拖拉圖片或直接 Ctrl+V 貼上截圖）'}
+          {mediaType !== 'video' && editorCount > 1 && (
+            <span
+              className="wb-pill"
+              style={{
+                fontSize: 10.5,
+                padding: '1px 7px',
+                background: isActivePasteTarget ? 'var(--accent-soft)' : 'rgba(255,255,255,0.04)',
+                borderColor: isActivePasteTarget ? 'var(--accent-bright)' : 'var(--border-subtle)',
+                color: isActivePasteTarget ? 'var(--accent-bright)' : 'var(--text-muted)',
+              }}
+            >
+              {isActivePasteTarget ? '✓ 目前貼圖目標' : '點擊此區後按 Ctrl+V 貼圖'}
+            </span>
+          )}
         </span>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
           {(mediaType === 'video' ? videoList : mediaList).length > 0 && (

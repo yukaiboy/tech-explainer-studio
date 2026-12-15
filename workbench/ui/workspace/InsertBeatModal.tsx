@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { VisualBlockType } from '../../../src/types/episode';
 import { CATALOG_BY_TYPE } from '../visualCatalog';
+import { acquireModalPasteLock, extractClipboardImages } from '../pasteCoordinator';
 
 export interface InsertImageItem {
   id: string;
@@ -24,6 +25,7 @@ export interface InsertBeatModalProps {
   maxImages?: number;
   selectedVisualType: VisualBlockType | null;
   insertingBeat: boolean;
+  suspendPaste?: boolean;
   onChangePrompt: (val: string) => void;
   onAddImages: (files: FileList | File[]) => void;
   onMoveImage: (index: number, delta: -1 | 1) => void;
@@ -42,6 +44,7 @@ export const InsertBeatModal: React.FC<InsertBeatModalProps> = ({
   maxImages = 6,
   selectedVisualType,
   insertingBeat,
+  suspendPaste = false,
   onChangePrompt,
   onAddImages,
   onMoveImage,
@@ -52,6 +55,34 @@ export const InsertBeatModal: React.FC<InsertBeatModalProps> = ({
   onInsertBlank,
   onInsertWithAi,
 }) => {
+  const onAddImagesRef = useRef(onAddImages);
+  onAddImagesRef.current = onAddImages;
+  const insertingRef = useRef(insertingBeat);
+  insertingRef.current = insertingBeat;
+  const suspendRef = useRef(suspendPaste);
+  suspendRef.current = suspendPaste;
+
+  const isOpen = insertAtIndex !== null;
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const releaseLock = acquireModalPasteLock('insert-beat-modal');
+    const onWindowPaste = (e: ClipboardEvent) => {
+      if (insertingRef.current || suspendRef.current) return;
+      const files = extractClipboardImages(e.clipboardData, 'insert');
+      if (files.length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        onAddImagesRef.current(files);
+      }
+    };
+    window.addEventListener('paste', onWindowPaste);
+    return () => {
+      window.removeEventListener('paste', onWindowPaste);
+      releaseLock();
+    };
+  }, [isOpen]);
+
   if (insertAtIndex === null) return null;
 
   const selectedSpec = selectedVisualType ? CATALOG_BY_TYPE[selectedVisualType] : null;
@@ -63,26 +94,6 @@ export const InsertBeatModal: React.FC<InsertBeatModalProps> = ({
         className="wb-modal"
         style={{ width: 'min(620px, 95vw)', maxHeight: '90vh', overflowY: 'auto' }}
         onClick={(e) => e.stopPropagation()}
-        onPaste={(e) => {
-          const items = Array.from(e.clipboardData?.items || []);
-          const files: File[] = [];
-          for (const it of items) {
-            if (it.type.startsWith('image/')) {
-              const f = it.getAsFile();
-              if (f) {
-                files.push(
-                  new File([f], `insert-${Date.now()}-${files.length + 1}.png`, {
-                    type: f.type || 'image/png',
-                  })
-                );
-              }
-            }
-          }
-          if (files.length > 0) {
-            e.preventDefault();
-            onAddImages(files);
-          }
-        }}
       >
         <div
           style={{

@@ -498,7 +498,7 @@ interface VisualBlockEditorProps {
   visual: VisualBlockSpec;
   episodeId?: string;
   beatDurationSec?: number;
-  onChange: (nextVisual: VisualBlockSpec) => void;
+  onChange: (nextVisual: VisualBlockSpec | ((prevVisual: VisualBlockSpec) => VisualBlockSpec)) => void;
 }
 
 export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
@@ -520,7 +520,7 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
   const currentMeta = VISUAL_CATALOG.find((item) => item.type === visual.type);
 
   const setField = (key: string, val: any) => {
-    onChange({ ...anyVis, [key]: val } as VisualBlockSpec);
+    onChange((prevVis) => ({ ...(prevVis as Record<string, any>), [key]: val }) as VisualBlockSpec);
   };
 
   const renderScalarInput = (
@@ -612,18 +612,24 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
     );
   };
 
+  type ObjectUpdater =
+    | Record<string, any>
+    | ((prevObj: Record<string, any>) => Record<string, any>);
+
   const renderObjectFields = (
     obj: Record<string, any>,
-    onObjChange: (nextObj: Record<string, any>) => void
+    onObjChange: (nextObj: ObjectUpdater) => void
   ) => {
     return (
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
         {Object.entries(obj).map(([k, v]) => {
           if (k === 'type') return null;
+          const setProp = (nv: any) =>
+            onObjChange((prevObj) => ({ ...prevObj, [k]: nv }));
           if (typeof v === 'boolean') {
             return (
               <div key={k} style={{ display: 'flex', alignItems: 'center', paddingTop: 14 }}>
-                {renderScalarInput(k, v, (nv) => onObjChange({ ...obj, [k]: nv }))}
+                {renderScalarInput(k, v, setProp)}
               </div>
             );
           }
@@ -646,7 +652,7 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
                       .split(/[,，\s]+/)
                       .filter(Boolean)
                       .map((s) => parseFloat(s) || 0);
-                    onObjChange({ ...obj, [k]: nums });
+                    setProp(nums);
                   }}
                 />
               </div>
@@ -668,7 +674,7 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
                       .split(/[、,，]+/)
                       .map((s) => s.trim())
                       .filter(Boolean);
-                    onObjChange({ ...obj, [k]: arr });
+                    setProp(arr);
                   }}
                 />
               </div>
@@ -688,9 +694,12 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
                     className="wb-btn"
                     style={{ padding: '1px 7px', fontSize: 10.5 }}
                     onClick={() =>
-                      onObjChange({
-                        ...obj,
-                        [k]: [...subArr, createDefaultArrayItem(subArr[subArr.length - 1])],
+                      onObjChange((prevObj) => {
+                        const cur = Array.isArray(prevObj[k]) ? prevObj[k] : subArr;
+                        return {
+                          ...prevObj,
+                          [k]: [...cur, createDefaultArrayItem(cur[cur.length - 1])],
+                        };
                       })
                     }
                   >
@@ -724,7 +733,10 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
                               style={{ padding: '1px 5px', fontSize: 10.5 }}
                               disabled={sIdx === 0}
                               onClick={() =>
-                                onObjChange({ ...obj, [k]: moveArrayItem(subArr, sIdx, -1) })
+                                onObjChange((prevObj) => ({
+                                  ...prevObj,
+                                  [k]: moveArrayItem(Array.isArray(prevObj[k]) ? prevObj[k] : subArr, sIdx, -1),
+                                }))
                               }
                             >
                               <ArrowUp size={10} />
@@ -736,7 +748,10 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
                               style={{ padding: '1px 5px', fontSize: 10.5 }}
                               disabled={sIdx === subArr.length - 1}
                               onClick={() =>
-                                onObjChange({ ...obj, [k]: moveArrayItem(subArr, sIdx, 1) })
+                                onObjChange((prevObj) => ({
+                                  ...prevObj,
+                                  [k]: moveArrayItem(Array.isArray(prevObj[k]) ? prevObj[k] : subArr, sIdx, 1),
+                                }))
                               }
                             >
                               <ArrowDown size={10} />
@@ -747,10 +762,12 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
                               title="移除此子項"
                               style={{ padding: '1px 5px', fontSize: 10.5, color: 'var(--danger)' }}
                               onClick={() =>
-                                onObjChange({
-                                  ...obj,
-                                  [k]: subArr.filter((_, i) => i !== sIdx),
-                                })
+                                onObjChange((prevObj) => ({
+                                  ...prevObj,
+                                  [k]: (Array.isArray(prevObj[k]) ? prevObj[k] : subArr).filter(
+                                    (_: any, i: number) => i !== sIdx
+                                  ),
+                                }))
                               }
                             >
                               <Trash2 size={10} />
@@ -759,10 +776,17 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
                         )}
                       </div>
                     </div>
-                    {renderObjectFields(subItem, (nextLeaf) => {
-                      const copy = [...subArr];
-                      copy[sIdx] = nextLeaf;
-                      onObjChange({ ...obj, [k]: copy });
+                    {renderObjectFields(subItem, (leafOrUpdater) => {
+                      onObjChange((prevObj) => {
+                        const prevList = Array.isArray(prevObj[k]) ? prevObj[k] : subArr;
+                        if (sIdx < 0 || sIdx >= prevList.length) return prevObj;
+                        const copy = [...prevList];
+                        copy[sIdx] =
+                          typeof leafOrUpdater === 'function'
+                            ? leafOrUpdater(copy[sIdx] || {})
+                            : leafOrUpdater;
+                        return { ...prevObj, [k]: copy };
+                      });
                     })}
                   </div>
                 ))}
@@ -775,11 +799,11 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
                 <label style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)' }}>
                   {FIELD_LABELS[k] || k}
                 </label>
-                {renderScalarInput(k, v, (nv) => onObjChange({ ...obj, [k]: nv }))}
+                {renderScalarInput(k, v, setProp)}
                 <ImageAnnotationEditor
                   episodeId={episodeId}
                   imagePath={String(v || '')}
-                  onChangeImagePath={(nextPath) => onObjChange({ ...obj, [k]: nextPath })}
+                  onChangeImagePath={setProp}
                 />
               </div>
             );
@@ -789,7 +813,7 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
               <label style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)', marginBottom: 3 }}>
                 {FIELD_LABELS[k] || k}
               </label>
-              {renderScalarInput(k, v, (nv) => onObjChange({ ...obj, [k]: nv }))}
+              {renderScalarInput(k, v, setProp)}
             </div>
           );
         })}
@@ -1167,16 +1191,32 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
                             )}
                           </div>
                         </div>
-                        {renderObjectFields(filteredItemObj, (nextSub) => {
-                          const nextArr = [...objArr];
-                          nextArr[idx] = isImageSeqStep
-                            ? {
-                                ...nextSub,
-                                ...(itemObj.durationSec !== undefined ? { durationSec: itemObj.durationSec } : {}),
-                                ...(itemObj.transition !== undefined ? { transition: itemObj.transition } : {}),
-                              }
-                            : nextSub;
-                          setField(key, nextArr);
+                        {renderObjectFields(filteredItemObj, (subOrUpdater) => {
+                          onChange((prevVis) => {
+                            const prevAny = prevVis as Record<string, any>;
+                            const prevArr = Array.isArray(prevAny[key])
+                              ? (prevAny[key] as Array<Record<string, any>>)
+                              : objArr;
+                            if (idx < 0 || idx >= prevArr.length) return prevVis;
+                            const curItem = prevArr[idx] || {};
+                            const nextSub =
+                              typeof subOrUpdater === 'function'
+                                ? subOrUpdater(curItem)
+                                : subOrUpdater;
+                            const nextArr = [...prevArr];
+                            nextArr[idx] = isImageSeqStep
+                              ? {
+                                  ...nextSub,
+                                  ...(curItem.durationSec !== undefined
+                                    ? { durationSec: curItem.durationSec }
+                                    : {}),
+                                  ...(curItem.transition !== undefined
+                                    ? { transition: curItem.transition }
+                                    : {}),
+                                }
+                              : nextSub;
+                            return { ...prevAny, [key]: nextArr } as VisualBlockSpec;
+                          });
                         })}
                         {isImageSeqStep && (
                           <div
@@ -1272,7 +1312,15 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
                   <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--accent-bright)', marginBottom: 6 }}>
                     {FIELD_LABELS[key] || key}
                   </div>
-                  {renderObjectFields(val, (nextSub) => setField(key, nextSub))}
+                  {renderObjectFields(val, (subOrUpdater) =>
+                    onChange((prevVis) => {
+                      const prevAny = prevVis as Record<string, any>;
+                      const curSub = prevAny[key] || val;
+                      const nextSub =
+                        typeof subOrUpdater === 'function' ? subOrUpdater(curSub) : subOrUpdater;
+                      return { ...prevAny, [key]: nextSub } as VisualBlockSpec;
+                    })
+                  )}
                 </div>
               );
             }

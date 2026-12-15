@@ -29,6 +29,7 @@ import { LandingPage } from './components/LandingPage';
 import { EpisodeWorkspace } from './EpisodeWorkspace';
 import { AiSettingsModal } from './AiSettingsModal';
 import { ChangelogModal } from './ChangelogModal';
+import { acquireModalPasteLock } from './pasteCoordinator';
 
 // 由 vite.config.ts 於建置時從 package.json 注入
 declare const __APP_VERSION__: string;
@@ -109,6 +110,11 @@ export const App: React.FC = () => {
   const [composerDraft, setComposerDraft] = useState<ComposerDraftPayload | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [showChangelogModal, setShowChangelogModal] = useState(false);
+
+  useEffect(() => {
+    if (!showAiModal && !showChangelogModal && !confirmDeleteEp && !confirmRegenEp) return;
+    return acquireModalPasteLock('app-shell-modal');
+  }, [showAiModal, showChangelogModal, confirmDeleteEp, confirmRegenEp]);
   const [appVersion, setAppVersion] = useState<string>(() =>
     typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.1.0'
   );
@@ -305,20 +311,28 @@ export const App: React.FC = () => {
     setSources(data.sources || []);
   };
 
-  const handleUploadFiles = useCallback(async (files: File[]) => {
-    let latest: StagedSource[] = [];
-    for (const f of files) {
-      const form = new FormData();
-      form.append('file', f);
-      const r = await fetch('/api/sources/upload', { method: 'POST', body: form });
-      if (!r.ok) {
-        const err = await r.json().catch(() => ({}));
-        throw new Error(err.detail || `上傳 ${f.name} 失敗`);
+  const uploadQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  const handleUploadFiles = useCallback((files: File[]) => {
+    const task = uploadQueueRef.current.then(async () => {
+      let latest: StagedSource[] | null = null;
+      for (const f of files) {
+        const form = new FormData();
+        form.append('file', f);
+        const r = await fetch('/api/sources/upload', { method: 'POST', body: form });
+        if (!r.ok) {
+          const err = await r.json().catch(() => ({}));
+          throw new Error(err.detail || `上傳 ${f.name} 失敗`);
+        }
+        const data = await r.json();
+        latest = data.sources || [];
       }
-      const data = await r.json();
-      latest = data.sources || [];
-    }
-    setSources(latest);
+      if (latest !== null) {
+        setSources(latest);
+      }
+    });
+    uploadQueueRef.current = task.catch(() => {});
+    return task;
   }, []);
 
   const handleUpdateSource = async (

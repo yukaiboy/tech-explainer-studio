@@ -217,6 +217,56 @@ class TestWorkbenchApiRoutes(unittest.TestCase):
         self.assertIn("episodes", eps)
         self.assertIsInstance(eps["episodes"], list)
 
+    def test_sync_media_sha256_and_slugify_collision(self) -> None:
+        import shutil
+        import tempfile
+        from workbench.server.app import (
+            MEDIA_DIR,
+            _reset_episode_media,
+            _sync_media_for_episode,
+            slugify_episode_id,
+        )
+        from workbench.server.store import BRIEFS_DIR
+
+        ep_id = "__test_sync_hash_ep__"
+        slug_base = "test-brief-collision-xyz"
+        brief_dir = os.path.join(BRIEFS_DIR, slug_base)
+        tmp_dir = tempfile.mkdtemp(prefix="tes_sync_")
+        try:
+            _reset_episode_media(ep_id)
+            img_a_dir = os.path.join(tmp_dir, "a")
+            img_b_dir = os.path.join(tmp_dir, "b")
+            img_c_dir = os.path.join(tmp_dir, "c")
+            os.makedirs(img_a_dir, exist_ok=True)
+            os.makedirs(img_b_dir, exist_ok=True)
+            os.makedirs(img_c_dir, exist_ok=True)
+
+            img_a = os.path.join(img_a_dir, "image.png")
+            img_b = os.path.join(img_b_dir, "image.png")
+            img_c = os.path.join(img_c_dir, "image.png")
+            # 等長但內容不同的兩張圖，以及一張內容與 img_a 完全相同的圖
+            with open(img_a, "wb") as fa:
+                fa.write(b"\x89PNG\r\n\x1a\n" + b"AAAA" * 32)
+            with open(img_b, "wb") as fb:
+                fb.write(b"\x89PNG\r\n\x1a\n" + b"BBBB" * 32)
+            with open(img_c, "wb") as fc:
+                fc.write(b"\x89PNG\r\n\x1a\n" + b"AAAA" * 32)
+
+            mapping = _sync_media_for_episode(ep_id, [img_a, img_b, img_c])
+            self.assertNotEqual(mapping[img_a], mapping[img_b])
+            self.assertEqual(mapping[img_a], mapping[img_c])
+
+            _reset_episode_media(ep_id)
+            self.assertFalse(os.path.exists(os.path.join(MEDIA_DIR, ep_id)))
+
+            os.makedirs(brief_dir, exist_ok=True)
+            next_slug = slugify_episode_id(slug_base)
+            self.assertEqual(next_slug, f"{slug_base}-2")
+        finally:
+            _reset_episode_media(ep_id)
+            shutil.rmtree(brief_dir, ignore_errors=True)
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()

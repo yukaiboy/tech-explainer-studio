@@ -41,6 +41,11 @@ import {
 import { AiEngineConfig, INNOLUX_TTS_VOICES, StagedSource, WorkbenchPreferences } from './types';
 import { THEME_OPTIONS } from '../../src/theme/tokens';
 import { SourceDrawerModal } from './SourceDrawerModal';
+import {
+  acquireModalPasteLock,
+  extractClipboardImages,
+  hasActiveModalPasteLock,
+} from './pasteCoordinator';
 
 export interface ComposerDraftPayload {
   key: number;
@@ -117,31 +122,25 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
     setErrorMsg('');
   }, [initialDraft]);
 
-  // 支援全頁 Ctrl+V 直接貼上截圖
+  useEffect(() => {
+    if (!showTextModal && !inspectSource) return;
+    return acquireModalPasteLock('quick-composer-modal');
+  }, [showTextModal, inspectSource]);
+
+  const onUploadFilesRef = useRef(onUploadFiles);
+  onUploadFilesRef.current = onUploadFiles;
+
+  // 支援全頁 Ctrl+V 直接貼上截圖（彈窗開啟時暫停背景貼圖）
   useEffect(() => {
     const onPaste = async (e: ClipboardEvent) => {
-      const items = e.clipboardData?.items;
-      if (!items) return;
-      const imageFiles: File[] = [];
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        if (item.type.startsWith('image/')) {
-          const f = item.getAsFile();
-          if (f) {
-            const ext = item.type.split('/')[1] || 'png';
-            const named = new File([f], `screenshot-${Date.now()}.${ext}`, {
-              type: item.type,
-            });
-            imageFiles.push(named);
-          }
-        }
-      }
+      if (hasActiveModalPasteLock()) return;
+      const imageFiles = extractClipboardImages(e.clipboardData, 'screenshot');
       if (imageFiles.length > 0) {
         e.preventDefault();
-        setIngestingLabel('正在讀取剪貼簿截圖...');
+        setIngestingLabel(`正在讀取剪貼簿截圖（${imageFiles.length} 張）...`);
         setErrorMsg('');
         try {
-          await onUploadFiles(imageFiles);
+          await onUploadFilesRef.current(imageFiles);
         } catch (err: any) {
           setErrorMsg(err?.message || '貼上截圖失敗');
         } finally {
@@ -151,7 +150,7 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
     };
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
-  }, [onUploadFiles]);
+  }, []);
 
   const handleUrlSubmit = async () => {
     if (!urlInput.trim()) return;
@@ -515,6 +514,32 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
                         {src.title}
                       </span>
                     </div>
+
+                    {src.kind === 'image' && (
+                      <div
+                        style={{
+                          height: 76,
+                          borderRadius: 7,
+                          overflow: 'hidden',
+                          background: 'rgba(0, 0, 0, 0.28)',
+                          border: '1px solid rgba(255, 255, 255, 0.08)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <img
+                          src={`/api/sources/${encodeURIComponent(src.id)}/raw`}
+                          alt={src.title}
+                          style={{
+                            width: '100%',
+                            height: '100%',
+                            objectFit: 'cover',
+                            display: 'block',
+                          }}
+                        />
+                      </div>
+                    )}
 
                     <div
                       style={{

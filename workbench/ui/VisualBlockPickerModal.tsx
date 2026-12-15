@@ -9,6 +9,7 @@ import {
   BlockCategoryKey,
   VISUAL_CATALOG,
 } from './visualCatalog';
+import { acquireModalPasteLock } from './pasteCoordinator';
 
 interface VisualBlockPickerModalProps {
   currentType: VisualBlockType | null;
@@ -102,6 +103,8 @@ export const VisualBlockPickerModal: React.FC<VisualBlockPickerModalProps> = ({
 }) => {
   const [category, setCategory] = useState<BlockCategoryKey>('all');
   const [query, setQuery] = useState('');
+
+  useEffect(() => acquireModalPasteLock('visual-block-picker'), []);
 
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = { all: VISUAL_CATALOG.length };

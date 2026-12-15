@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Image as ImageIcon, Loader2, Trash2, X } from 'lucide-react';
+import { acquireModalPasteLock, extractClipboardImages } from '../pasteCoordinator';
 
 export interface BatchImageItem {
   id: string;
@@ -43,6 +44,30 @@ export const BatchImageModal: React.FC<BatchImageModalProps> = ({
   onRemoveItem,
   onSubmit,
 }) => {
+  const onAddFilesRef = useRef(onAddFiles);
+  onAddFilesRef.current = onAddFiles;
+  const submittingRef = useRef(batchSubmitting);
+  submittingRef.current = batchSubmitting;
+
+  useEffect(() => {
+    if (!open) return;
+    const releaseLock = acquireModalPasteLock('batch-image-modal');
+    const onWindowPaste = (e: ClipboardEvent) => {
+      if (submittingRef.current) return;
+      const files = extractClipboardImages(e.clipboardData, 'paste');
+      if (files.length > 0) {
+        e.preventDefault();
+        e.stopPropagation();
+        onAddFilesRef.current(files);
+      }
+    };
+    window.addEventListener('paste', onWindowPaste);
+    return () => {
+      window.removeEventListener('paste', onWindowPaste);
+      releaseLock();
+    };
+  }, [open]);
+
   if (!open) return null;
 
   return (
@@ -58,21 +83,6 @@ export const BatchImageModal: React.FC<BatchImageModalProps> = ({
           overflowY: 'auto',
         }}
         onClick={(e) => e.stopPropagation()}
-        onPaste={(e) => {
-          const items = e.clipboardData?.items;
-          if (!items) return;
-          const files: File[] = [];
-          for (let i = 0; i < items.length; i += 1) {
-            if (items[i].type.startsWith('image/')) {
-              const f = items[i].getAsFile();
-              if (f) files.push(f);
-            }
-          }
-          if (files.length > 0) {
-            e.preventDefault();
-            onAddFiles(files);
-          }
-        }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span style={{ fontWeight: 800, fontSize: 15 }}>📸 批次多圖一鍵排鏡（0 Token 秒速建幕）</span>
