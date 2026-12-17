@@ -2,6 +2,23 @@
 
 本檔案記錄各版本的重要變更。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號遵循[語意化版本](https://semver.org/lang/zh-TW/)。
 
+## [1.2.3] - 2026-12-17
+
+### 新增與設計系統更新
+
+- **全站離線思源黑體與幾何英數雙拼升級**（[fonts.ts](src/theme/fonts.ts)、[tokens.ts](src/theme/tokens.ts)、[EpisodePlayer.tsx](src/components/EpisodePlayer.tsx)、[main.tsx](workbench/ui/main.tsx)、[styles.css](workbench/ui/styles.css)、[index.html](workbench/ui/index.html)、[package.json](package.json)）：
+  - 安裝離線字型套件 `@fontsource/noto-sans-tc`（400 / 500 / 700 / 900）、`@fontsource/outfit`（400 / 500 / 600 / 700 / 800 / 900）與 `@fontsource/jetbrains-mono`（400 / 600 / 700），集中由 [fonts.ts](src/theme/fonts.ts) 導入並移除 [index.html](workbench/ui/index.html) 對 `fonts.googleapis.com` 的外網依賴，確保內網離線渲染與工作台介面 100% 穩定載入。
+  - 統一影片主題（`FONT_SANS` / `FONT_MONO`）與工作台（`--font-sans`）字型優先順序為 **`'Outfit', 'Noto Sans TC'`**，兼具幾何英數現代感與思源黑體完整字重層次。
+- **版本更新履歷視窗改版為下拉選擇與單版本瀏覽**（[ChangelogModal.tsx](workbench/ui/ChangelogModal.tsx)）：
+  - 左上角靜態版本標籤升級為版本下拉選單（預設僅顯示目前／最新版本，大幅減少長滾動），支援切換任一歷史版本或「全部版本（一次瀏覽）」，並於切換時自動將視窗捲回頂端。
+  - 下拉選單旁新增「上一版 / 下一版」快速切換按鈕，單手即可連續前後瀏覽歷代變更。
+
+### 修正
+
+- **更新履歷淺色主題對比與粗體內反引號解析修正**（[ChangelogModal.tsx](workbench/ui/ChangelogModal.tsx)）：
+  - 擴充 `renderInlineText` 以 `renderCodeAndLinks` 遞迴解析 `**粗體**` 內嵌套的 `` `程式碼` `` 與連結，修正粗體標題內直接印出反引號字元的問題。
+  - 將 `<code>` 背景、版本卡片與分類徽章（「新增」／「效能與架構優化」／「修正」）全面改為主題 Token（`var(--bg-inset)`、`var(--bg-elevated)`、`var(--success)`、`var(--warning)`、`var(--accent-bright)`），確保淺色與深色主題皆具備清晰對比。
+
 ## [1.2.2] - 2026-12-17
 
 ### 新增

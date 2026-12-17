@@ -32,7 +32,7 @@
   --shadow-md: 0 10px 30px rgba(0, 0, 0, 0.36);
   --shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.55);
   --grid-line: rgba(255, 255, 255, 0.022);
-  --font-sans: 'Outfit', 'PingFang TC', 'Microsoft JhengHei UI', 'Noto Sans TC', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Outfit', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei UI', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', 'Cascadia Code', ui-monospace, 'Consolas', monospace;
 }
 

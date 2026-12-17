@@ -10,6 +10,7 @@ import {
   useVideoConfig,
 } from 'remotion';
 import { z } from 'zod';
+import '../theme/fonts';
 import { THEMES, THEME_NAMES, ThemeName } from '../theme/tokens';
 import { BGM_TRACK_IDS, BgmTrackId } from '../theme/bgm';
 import { ChapterInfo, StageCanvas } from './StageCanvas';

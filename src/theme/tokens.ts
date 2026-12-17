@@ -37,9 +37,9 @@ export interface ThemeTokens {
 }
 
 const FONT_SANS =
-  "'Microsoft JhengHei UI', 'Microsoft JhengHei', 'PingFang TC', 'Noto Sans TC', system-ui, -apple-system, sans-serif";
+  "'Outfit', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei UI', system-ui, -apple-system, sans-serif";
 const FONT_MONO =
-  "'Cascadia Code', 'JetBrains Mono', 'Consolas', 'Courier New', monospace";
+  "'JetBrains Mono', 'Cascadia Code', 'Consolas', 'Courier New', monospace";
 
 const DARK_SURFACE_DEFAULTS = {
   isLight: false,

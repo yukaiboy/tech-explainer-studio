@@ -1,6 +1,6 @@
 {
   "name": "tech-explainer-studio",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "description": "程式化 2D 向量 UI 動態圖解科技解說影片工作室（Remotion + Edge TTS）",
   "private": true,
   "scripts": {
@@ -22,6 +22,9 @@
     "postinstall": "node scripts/patch_studio.mjs && node scripts/sync_registry.mjs"
   },
   "dependencies": {
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/noto-sans-tc": "^5.3.2",
+    "@fontsource/outfit": "^5.3.1",
     "@remotion/cli": "4.0.547",
     "@remotion/player": "^4.0.547",
     "@remotion/zod-types": "4.0.547",
