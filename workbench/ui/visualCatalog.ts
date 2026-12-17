@@ -1448,7 +1448,7 @@ export const VISUAL_CATALOG: VisualCatalogItem[] = [
       heading: '三步完成操作示範',
       imagePath: '__demo__',
       caption: 'Interactive Walkthrough',
-      zoomOnAction: true,
+      zoomOnAction: false,
       frameStyle: 'macos',
       steps: [
         { label: '點選輸入來源', desc: '上傳截圖或貼上網址素材', x: 20, y: 48, action: 'click' },
@@ -1743,7 +1743,7 @@ export const VISUAL_CATALOG: VisualCatalogItem[] = [
     type: 'custom-svg',
     label: '自由繪圖分層 SVG 圖卡',
     category: 'custom',
-    desc: '自由創作逃生門：直接用分層 SVG 繪製原創不對稱構圖，自動賦予錯峰動畫與微浮動',
+    desc: '自由創作逃生門：直接用分層 SVG 繪製原創不對稱構圖，自動賦予分層錯峰進場動畫',
     sampleVisual: {
       type: 'custom-svg',
       title: '客製化原創向量圖解範例',
@@ -1751,10 +1751,10 @@ export const VISUAL_CATALOG: VisualCatalogItem[] = [
       viewBox: '0 0 1600 760',
       motion: 'stagger-up',
       svgLayers: [
-        '<rect x="140" y="90" width="1320" height="560" rx="32" fill="rgba(25,101,162,0.16)" stroke="#47A8F5" stroke-width="3" stroke-dasharray="10 8" />',
-        '<rect x="240" y="190" width="380" height="340" rx="24" fill="rgba(14,33,58,0.92)" stroke="#47A8F5" stroke-width="2.5" /><text x="430" y="340" text-anchor="middle" fill="#FFFFFF" font-size="34" font-weight="900">輸入資料源</text><text x="430" y="395" text-anchor="middle" fill="#9EA8B3" font-size="22">原始文件 / 數據 / 程式碼</text>',
-        '<path d="M 640 360 L 940 360" stroke="#5CC932" stroke-width="6" stroke-linecap="round" /><polygon points="940,346 972,360 940,374" fill="#5CC932" />',
-        '<rect x="980" y="190" width="380" height="340" rx="24" fill="rgba(25,101,162,0.32)" stroke="#5CC932" stroke-width="3" /><text x="1170" y="340" text-anchor="middle" fill="#FFFFFF" font-size="34" font-weight="900">原創動態畫面</text><text x="1170" y="395" text-anchor="middle" fill="#DCE6F0" font-size="22">自動分層錯峰彈出</text>',
+        '<rect x="140" y="90" width="1320" height="560" rx="32" fill="var(--accent-soft)" stroke="var(--accent-bright)" stroke-width="3" stroke-dasharray="10 8" />',
+        '<rect x="240" y="190" width="380" height="340" rx="24" fill="var(--bg-card-elevated)" stroke="var(--accent-bright)" stroke-width="2.5" /><text x="430" y="340" text-anchor="middle" fill="var(--text-primary)" font-size="34" font-weight="900">輸入資料源</text><text x="430" y="395" text-anchor="middle" fill="var(--text-muted)" font-size="22">原始文件 / 數據 / 程式碼</text>',
+        '<path d="M 640 360 L 940 360" stroke="var(--success)" stroke-width="6" stroke-linecap="round" /><polygon points="940,346 972,360 940,374" fill="var(--success)" />',
+        '<rect x="980" y="190" width="380" height="340" rx="24" fill="var(--bg-card)" stroke="var(--success)" stroke-width="3" /><text x="1170" y="340" text-anchor="middle" fill="var(--text-primary)" font-size="34" font-weight="900">原創動態畫面</text><text x="1170" y="395" text-anchor="middle" fill="var(--text-secondary)" font-size="22">自動分層錯峰彈出</text>',
       ],
     },
   },
@@ -2840,7 +2840,7 @@ export function convertVisualBlock(
         heading: title,
         imagePath: '__demo__',
         caption: sub || '操作示範',
-        zoomOnAction: true,
+        zoomOnAction: false,
         frameStyle: 'macos',
         steps: extractedItems.slice(0, 3).map((x, i) => ({
           label: x.title.slice(0, 16),

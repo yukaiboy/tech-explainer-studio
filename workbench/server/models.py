@@ -73,6 +73,7 @@ class StoryboardApproveBody(BaseModel):
 class UpdateScriptBody(BaseModel):
     script: dict[str, Any]
     forceAllVoices: bool = False
+    onlyBeats: list[str] | None = None
 
 
 class PatchVisualsBody(BaseModel):
@@ -83,6 +84,16 @@ class PatchVisualsBody(BaseModel):
 class RegenerateBeatVisualBody(BaseModel):
     targetType: str
     narration: str
+    episodeTitle: str = ""
+
+
+class RegenerateBeatNarrationBody(BaseModel):
+    visual: dict[str, Any]
+    instruction: str = ""
+    currentNarration: str = ""
+    prevNarration: str = ""
+    nextNarration: str = ""
+    chapterTitle: str = ""
     episodeTitle: str = ""
 
 

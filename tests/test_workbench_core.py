@@ -217,6 +217,72 @@ class TestWorkbenchApiRoutes(unittest.TestCase):
         self.assertIn("episodes", eps)
         self.assertIsInstance(eps["episodes"], list)
 
+    def test_patch_visuals_reorder_recomputes_start_frames(self) -> None:
+        import json
+        from workbench.server.store import EPISODES_DIR, OUT_DIR
+
+        ep_id = "__test_reorder_ep__"
+        script_path = os.path.join(EPISODES_DIR, f"{ep_id}-script.json")
+        timeline_path = os.path.join(EPISODES_DIR, f"{ep_id}-timeline.json")
+        srt_path = os.path.join(OUT_DIR, f"{ep_id}.srt")
+        try:
+            beat_a = {
+                "id": "beat-01",
+                "narration": "第一幕原始內容。",
+                "subtitleLines": ["第一幕原始內容。"],
+                "highlights": [],
+                "sfx": "pop",
+                "visual": {"type": "hero-orbit", "headline": "第一幕"},
+            }
+            beat_b = {
+                "id": "beat-02",
+                "narration": "第二幕原始內容。",
+                "subtitleLines": ["第二幕原始內容。"],
+                "highlights": [],
+                "sfx": "pop",
+                "visual": {"type": "tldr-banner", "statement": "第二幕"},
+            }
+            with open(script_path, "w", encoding="utf-8") as f:
+                json.dump({"episodeId": ep_id, "title": "重排測試", "beats": [beat_a, beat_b]}, f)
+            with open(timeline_path, "w", encoding="utf-8") as f:
+                json.dump(
+                    {
+                        "episodeId": ep_id,
+                        "title": "重排測試",
+                        "fps": 30,
+                        "totalFrames": 240,
+                        "beats": [
+                            {**beat_a, "startFrame": 8, "durationInFrames": 90, "audioDurationFrames": 80, "audioFile": "beat-01.mp3", "subtitles": []},
+                            {**beat_b, "startFrame": 98, "durationInFrames": 120, "audioDurationFrames": 110, "audioFile": "beat-02.mp3", "subtitles": []},
+                        ],
+                    },
+                    f,
+                )
+
+            resp = self.client.patch(
+                f"/api/episodes/{ep_id}/visuals",
+                json={
+                    "title": "重排測試",
+                    "beats": [
+                        {**beat_b, "chapter": {"badgeText": "1", "title": "章節一"}},
+                        {**beat_a, "chapter": None},
+                    ],
+                },
+            )
+            self.assertEqual(resp.status_code, 200)
+            body = resp.json()
+            self.assertEqual([b["id"] for b in body["script"]["beats"]], ["beat-02", "beat-01"])
+            tl_beats = body["timeline"]["beats"]
+            self.assertEqual([b["id"] for b in tl_beats], ["beat-02", "beat-01"])
+            self.assertEqual(tl_beats[0]["startFrame"], 8)
+            self.assertEqual(tl_beats[1]["startFrame"], 128)
+            self.assertEqual(tl_beats[0]["chapter"]["title"], "章節一")
+            self.assertNotIn("chapter", tl_beats[1])
+        finally:
+            for fp in (script_path, timeline_path, srt_path):
+                if os.path.exists(fp):
+                    os.remove(fp)
+
     def test_sync_media_sha256_and_slugify_collision(self) -> None:
         import shutil
         import tempfile
@@ -266,6 +332,236 @@ class TestWorkbenchApiRoutes(unittest.TestCase):
             _reset_episode_media(ep_id)
             shutil.rmtree(brief_dir, ignore_errors=True)
             shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    def test_custom_svg_keeps_up_to_16_layers(self) -> None:
+        raw = {
+            "type": "custom-svg",
+            "title": "分層架構圖",
+            "svgLayers": [
+                f'<g id="layer-{i}"><rect x="{i*10}" y="10" width="20" height="20"/></g>'
+                for i in range(18)
+            ],
+        }
+        sanitized = _sanitize_visual(raw, "完整架構圖分層解說")
+        self.assertEqual(sanitized["type"], "custom-svg")
+        self.assertEqual(len(sanitized["svgLayers"]), 16)
+        self.assertIn('id="layer-0"', sanitized["svgLayers"][0])
+        self.assertIn('id="layer-15"', sanitized["svgLayers"][15])
+
+    def test_patch_visuals_hold_sec_recalculates_duration_and_clears(self) -> None:
+        import json
+        from workbench.server.app import EPISODES_DIR, get_active_out_dir
+
+        ep_id = "__test-hold-sec__"
+        script_path = os.path.join(EPISODES_DIR, f"{ep_id}-script.json")
+        timeline_path = os.path.join(EPISODES_DIR, f"{ep_id}-timeline.json")
+        srt_path = os.path.join(get_active_out_dir(), f"{ep_id}.srt")
+        os.makedirs(EPISODES_DIR, exist_ok=True)
+        try:
+            beat_a = {
+                "id": "beat-01",
+                "narration": "第一幕旁白",
+                "visual": {"type": "hero-title", "title": "A"},
+            }
+            beat_b = {
+                "id": "beat-02",
+                "narration": "第二幕旁白",
+                "visual": {"type": "key-takeaway", "title": "B", "summary": "C"},
+            }
+            with open(script_path, "w", encoding="utf-8") as f:
+                json.dump({"episodeId": ep_id, "title": "停頓測試", "beats": [beat_a, beat_b]}, f)
+            with open(timeline_path, "w", encoding="utf-8") as f:
+                json.dump(
+                    {
+                        "episodeId": ep_id,
+                        "title": "停頓測試",
+                        "fps": 30,
+                        "totalFrames": 245,
+                        "totalSeconds": 8.167,
+                        "beats": [
+                            {**beat_a, "startFrame": 8, "durationInFrames": 107, "audioDurationFrames": 90, "audioFile": "beat-01.mp3", "subtitles": []},
+                            {**beat_b, "startFrame": 115, "durationInFrames": 117, "audioDurationFrames": 100, "audioFile": "beat-02.mp3", "subtitles": []},
+                        ],
+                    },
+                    f,
+                )
+
+            # 1) 設定 beat-01 額外停留 2.0 秒，beat-02 維持原樣
+            resp = self.client.patch(
+                f"/api/episodes/{ep_id}/visuals",
+                json={
+                    "title": "停頓測試",
+                    "beats": [
+                        {**beat_a, "holdSec": 2.0},
+                        {**beat_b, "holdSec": None},
+                    ],
+                },
+            )
+            self.assertEqual(resp.status_code, 200)
+            body = resp.json()
+            self.assertEqual(body["script"]["beats"][0]["holdSec"], 2.0)
+            self.assertNotIn("holdSec", body["script"]["beats"][1])
+            tl_beats = body["timeline"]["beats"]
+            self.assertEqual(tl_beats[0]["holdSec"], 2.0)
+            self.assertEqual(tl_beats[0]["durationInFrames"], 150)  # 90 + round(2.0 * 30)
+            self.assertEqual(tl_beats[0]["startFrame"], 8)
+            self.assertEqual(tl_beats[1]["startFrame"], 158)
+            self.assertEqual(tl_beats[1]["durationInFrames"], 117)
+            self.assertEqual(body["timeline"]["totalFrames"], 295)  # 8 + 150 + 117 + 20
+
+            # 2) 清空 beat-01 的 holdSec，應回復預設 0.55 秒 (17 frames)
+            resp_clear = self.client.patch(
+                f"/api/episodes/{ep_id}/visuals",
+                json={
+                    "title": "停頓測試",
+                    "beats": [
+                        {**beat_a, "holdSec": None},
+                        {**beat_b, "holdSec": None},
+                    ],
+                },
+            )
+            self.assertEqual(resp_clear.status_code, 200)
+            body2 = resp_clear.json()
+            self.assertNotIn("holdSec", body2["script"]["beats"][0])
+            tl2 = body2["timeline"]["beats"]
+            self.assertNotIn("holdSec", tl2[0])
+            self.assertEqual(tl2[0]["durationInFrames"], 107)  # 90 + round(0.55 * 30)
+            self.assertEqual(tl2[1]["startFrame"], 115)
+            self.assertEqual(body2["timeline"]["totalFrames"], 252)  # 8 + 107 + 117 + 20
+        finally:
+            for fp in (script_path, timeline_path, srt_path):
+                if os.path.exists(fp):
+                    os.remove(fp)
+
+    def test_extract_visual_image_paths_and_regenerate_narration_route(self) -> None:
+        import shutil
+        import tempfile
+        from unittest.mock import AsyncMock, patch
+        from workbench.server.app import MEDIA_DIR
+        from workbench.server.llm_runner import extract_visual_image_paths
+
+        tmp_pub = tempfile.mkdtemp(prefix="pub_vis_")
+        ep_id = "__test-regen-narration__"
+        ep_media = os.path.join(MEDIA_DIR, ep_id)
+        try:
+            real_media = os.path.join(tmp_pub, "media", ep_id)
+            os.makedirs(real_media, exist_ok=True)
+            img1 = os.path.join(real_media, "diag.png")
+            img2 = os.path.join(real_media, "step2.jpg")
+            with open(img1, "wb") as f1:
+                f1.write(b"\x89PNG\r\n\x1a\n" + b"0" * 16)
+            with open(img2, "wb") as f2:
+                f2.write(b"\xff\xd8\xff\xe0" + b"0" * 16)
+
+            found = extract_visual_image_paths(
+                {
+                    "type": "image-sequence-steps",
+                    "imagePath": f"/media/{ep_id}/diag.png",
+                    "steps": [
+                        {"imagePath": f"media/{ep_id}/diag.png"},
+                        {"imagePath": f"media/{ep_id}/step2.jpg"},
+                        {"imagePath": "media/__missing__/nope.png"},
+                        {"imagePath": "../../secret.png"},
+                    ],
+                },
+                tmp_pub,
+            )
+            self.assertEqual(found, [os.path.realpath(img1), os.path.realpath(img2)])
+
+            os.makedirs(ep_media, exist_ok=True)
+            route_img = os.path.join(ep_media, "chart.png")
+            with open(route_img, "wb") as rf:
+                rf.write(b"\x89PNG\r\n\x1a\n" + b"0" * 16)
+
+            mock_regen = AsyncMock(
+                return_value={
+                    "narration": "從畫面架構圖可以看出系統分成三大階段處理資料。",
+                    "subtitleLines": ["從畫面架構圖可以看出", "系統分成三大階段處理資料。"],
+                    "highlights": ["三大階段"],
+                }
+            )
+            with patch("workbench.server.app.regenerate_single_beat_narration", mock_regen):
+                resp = self.client.post(
+                    f"/api/episodes/{ep_id}/beats/beat-01/regenerate-narration",
+                    json={
+                        "visual": {"type": "image-spotlight", "imagePath": f"media/{ep_id}/chart.png"},
+                        "instruction": "講精簡一點",
+                        "currentNarration": "舊旁白",
+                        "prevNarration": "上一幕",
+                        "nextNarration": "下一幕",
+                        "chapterTitle": "核心架構",
+                        "episodeTitle": "測試單集",
+                    },
+                )
+            self.assertEqual(resp.status_code, 200)
+            body = resp.json()
+            self.assertTrue(body["ok"])
+            self.assertEqual(body["beatId"], "beat-01")
+            self.assertIn("三大階段", body["narration"])
+            self.assertEqual(len(body["subtitleLines"]), 2)
+            kwargs = mock_regen.call_args.kwargs
+            self.assertEqual(kwargs["instruction"], "講精簡一點")
+            self.assertEqual(kwargs["multimodal_paths"], [os.path.realpath(route_img)])
+        finally:
+            shutil.rmtree(tmp_pub, ignore_errors=True)
+            shutil.rmtree(ep_media, ignore_errors=True)
+
+    def test_custom_svg_fallback_and_schema_use_theme_vars(self) -> None:
+        from workbench.server.llm_runner import build_pass2_system_prompt
+        from workbench.server.visual_registry import ALL_SCHEMA_EXAMPLES
+
+        fallback = _sanitize_visual({"type": "custom-svg", "svgLayers": []}, "圖解")
+        joined = "\n".join(fallback["svgLayers"])
+        self.assertIn("var(--bg-card)", joined)
+        self.assertIn("var(--text-primary)", joined)
+        self.assertIn("var(--bg-card)", ALL_SCHEMA_EXAMPLES["custom-svg"])
+        p2 = build_pass2_system_prompt(["custom-svg"])
+        self.assertIn("var(--bg-card)", p2)
+
+    def test_build_innolux_tts_prompt_and_update_script_only_beats(self) -> None:
+        from unittest.mock import AsyncMock, patch
+        from scripts.build_audio import build_innolux_tts_prompt
+        from workbench.server.app import EPISODES_DIR
+
+        male_prompt = build_innolux_tts_prompt("測試男聲台詞", "Puck")
+        self.assertIn("male narrator voice", male_prompt)
+        self.assertIn("#### TRANSCRIPT\n測試男聲台詞", male_prompt)
+
+        female_prompt = build_innolux_tts_prompt("測試女聲台詞", "Kore")
+        self.assertIn("female narrator voice", female_prompt)
+        self.assertIn("#### TRANSCRIPT\n測試女聲台詞", female_prompt)
+
+        ep_id = "__test-only-beats__"
+        script_path = os.path.join(EPISODES_DIR, f"{ep_id}-script.json")
+        mock_build = AsyncMock(return_value=None)
+        mock_get = AsyncMock(return_value={"episodeId": ep_id, "script": None, "timeline": None})
+        try:
+            with patch("workbench.server.app.build_episode", mock_build), patch(
+                "workbench.server.app.api_get_episode", mock_get
+            ):
+                resp = self.client.put(
+                    f"/api/episodes/{ep_id}/script",
+                    json={
+                        "script": {
+                            "episodeId": ep_id,
+                            "title": "單幕重配測試",
+                            "voice": "Puck",
+                            "beats": [
+                                {"id": "beat-01", "narration": "第一幕", "visual": {"type": "hero-title", "title": "A"}},
+                                {"id": "beat-02", "narration": "第二幕", "visual": {"type": "key-takeaway", "title": "B", "summary": "C"}},
+                            ],
+                        },
+                        "forceAllVoices": False,
+                        "onlyBeats": ["beat-02"],
+                    },
+                )
+            self.assertEqual(resp.status_code, 200)
+            kwargs = mock_build.call_args.kwargs
+            self.assertFalse(kwargs["force_regen"])
+            self.assertEqual(kwargs["only_beats"], {"beat-02"})
+        finally:
+            if os.path.exists(script_path):
+                os.remove(script_path)
 
 
 if __name__ == "__main__":

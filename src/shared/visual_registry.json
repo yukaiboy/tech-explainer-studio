@@ -1201,7 +1201,7 @@
       "type": "image-cursor-walkthrough",
       "category": "圖影解說",
       "summary": "滑鼠游標點擊演出（擬真游標移動至按鈕觸發點擊波紋與微縮放跟隨，軟體教學首選）",
-      "schemaExample": "`image-cursor-walkthrough`（滑鼠游標點擊演出，x/y 為 0~100 百分比座標）: { \"type\": \"image-cursor-walkthrough\", \"heading\": \"操作示範\", \"imagePath\": \"media/<episodeId>/img.png\", \"caption\": \"步驟說明\", \"zoomOnAction\": true, \"frameStyle\": \"macos\", \"steps\": [{ \"label\": \"點擊按鈕\", \"desc\": \"說明\", \"x\": 30, \"y\": 45, \"action\": \"click\" }] }",
+      "schemaExample": "`image-cursor-walkthrough`（滑鼠游標點擊演出，x/y 為 0~100 百分比座標）: { \"type\": \"image-cursor-walkthrough\", \"heading\": \"操作示範\", \"imagePath\": \"media/<episodeId>/img.png\", \"caption\": \"步驟說明\", \"zoomOnAction\": false, \"frameStyle\": \"macos\", \"steps\": [{ \"label\": \"點擊按鈕\", \"desc\": \"說明\", \"x\": 30, \"y\": 45, \"action\": \"click\" }] }",
       "siblings": [
         "image-spotlight",
         "image-sequence-steps",
@@ -1467,7 +1467,7 @@
       "type": "custom-svg",
       "category": "自由繪圖逃生門",
       "summary": "僅在「87 個標準積木皆無法表達」或「使用者明確要求原創插畫」時才使用，否則一律優先使用上述 87 個標準積木。",
-      "schemaExample": "`custom-svg`（自由繪圖分層SVG，僅於無合適標準積木時使用）: { \"type\": \"custom-svg\", \"title\": \"主標\", \"subtitle\": \"副標\", \"viewBox\": \"0 0 1600 760\", \"motion\": \"stagger-up\", \"svgLayers\": [\"<rect .../>\", \"<text ...>內容</text>\"] }",
+      "schemaExample": "`custom-svg`（自由繪圖分層SVG，深淺主題皆適用，僅於無合適標準積木時使用）: { \"type\": \"custom-svg\", \"title\": \"主標\", \"subtitle\": \"副標\", \"viewBox\": \"0 0 1600 760\", \"motion\": \"stagger-up\", \"svgLayers\": [\"<rect fill=\\\"var(--bg-card)\\\" stroke=\\\"var(--border-subtle)\\\" .../>\", \"<text fill=\\\"var(--text-primary)\\\" ...>內容</text>\"] }",
       "siblings": [],
       "isEscape": true,
       "isMedia": false

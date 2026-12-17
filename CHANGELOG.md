@@ -2,6 +2,39 @@
 
 本檔案記錄各版本的重要變更。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號遵循[語意化版本](https://semver.org/lang/zh-TW/)。
 
+## [1.2.2] - 2026-12-17
+
+### 新增
+
+- **工作台即時幕次顯示與快速定位**（[EpisodeWorkspace.tsx](workbench/ui/EpisodeWorkspace.tsx)）：
+  - 右側 16:9 播放器上方新增即時狀態列，跨幕切換或拖曳時間軸時即時顯示 `目前：#N beat-XX / 總幕數`、章節名稱與積木類型，採跨幕才更新機制避免 30fps 逐格重繪，且不影響匯出 MP4 畫面。
+  - 新增 `上一幕` / `下一幕` 快速跳轉、`🎯 定位此幕` 一鍵置中捲動至左側對應分鏡卡片，以及預設關閉的「跟隨捲動」開關；左側正在播放的分鏡卡片同步亮框並顯示 `● 目前播放畫面` 徽章。
+- **Word 式還原／重做與單幕「依畫面重寫旁白」／「重配 AI 語音」**（[EpisodeWorkspace.tsx](workbench/ui/EpisodeWorkspace.tsx)、[app.py](workbench/server/app.py)、[llm_runner.py](workbench/server/llm_runner.py)、[models.py](workbench/server/models.py)）：
+  - 編修工作台加入最多 50 步的還原（Undo）與重做（Redo）堆疊及快捷鍵 `Ctrl+Z` / `Ctrl+Y`（避開輸入框原生編輯與 IME 組字中）。
+  - 口播旁白區新增 `POST /api/episodes/{episode_id}/beats/{beat_id}/regenerate-narration`（依該幕畫面欄位與視覺圖檔重新生成口播稿，支援精簡／詳細等風格補充指示）。
+  - 頂部「儲存變更並同步」按鈕精簡整合並只在左側頂部保留「全部重算語音」，將 AI 單幕重配下放至每幕卡片內（支援 `onlyBeats` 僅重算指定幕並保留其他幕音訊）。
+- **單幕結尾額外停留時間（`holdSec`）與分鏡拖曳調序**（[episode.ts](src/types/episode.ts)、[EpisodeWorkspace.tsx](workbench/ui/EpisodeWorkspace.tsx)、[build_audio.py](scripts/build_audio.py)、[app.py](workbench/server/app.py)）：
+  - 各幕支援設定 0～10 秒停留延長時間，避免口播較短時動畫未演完即換幕，並於工作台即時更新 `liveTimeline` 預覽長度。
+  - 支援左側分鏡卡片拖曳手柄即時調換順序、自動重新編號章節，且僅在實際調整配音／台詞時才標記語音需重配。
+- **專案設計由來與操作指南整合網頁**（[studio-guide.html](doc/studio-guide.html)、[README.md](README.md)）：
+  - 新增中文化視覺指南文件 `doc/studio-guide.html`，完整收錄系統設計由來、雙軌架構圖與 101+1 積木操作流程。
+
+### 效能與架構優化
+
+- **`custom-svg` 雙主題自動適配與高對比配色**（[customSvgTheme.ts](src/components/blocks/customSvgTheme.ts)、[CustomSvgScene.tsx](src/components/blocks/CustomSvgScene.tsx)、[llm_runner.py](workbench/server/llm_runner.py)、[visual_sanitizer.py](workbench/server/visual_sanitizer.py)）：
+  - 抽出 `customSvgTheme` 統一提供 `__THEME_*__` token 與色盲／低對比配色解析，讓 AI 自由繪製的 `custom-svg` 圖卡能同時通吃深色與淺色主題；預設動畫改為 `none`（關閉懸浮擺動）、擴充安全邊距（Safe Inset）防邊緣裁切、支援最多 16 層分層繪製，並改進 Layer 0 背景與連結線段及均勻進場時間軸配置，避免起手只見箭頭或瞬間同時彈出。
+- **`image-cursor-walkthrough` 排版與語音對齊優化**（[ImageExplainBlocks.tsx](src/components/blocks/ImageExplainBlocks.tsx)、[VisualBlockEditor.tsx](workbench/ui/VisualBlockEditor.tsx)、[EpisodeWorkspace.tsx](workbench/ui/EpisodeWorkspace.tsx)）：
+  - 透過 `TightImageStage` 保持原圖真實長寬比不拉寬變形，改採底部步驟解說條避免遮擋截圖互動區域，並以 `computeCursorWalkthroughSchedule` 貼齊口播分句與各步驟停留時間預覽。
+- **字幕低位安全區調整**（[KineticSubtitle.tsx](src/components/KineticSubtitle.tsx)、[EpisodePlayer.tsx](src/components/EpisodePlayer.tsx)）：
+  - 調降字幕預設基準位置（`bottomOffset` 82 / 34）並改為貼底向上自然延展（字體 46px），大幅減少對自由繪圖 SVG 圖層與標題區的遮擋。
+
+### 修正
+
+- **鎖定 Gemini TTS 性別聲線避免飄音**（[build_audio.py](scripts/build_audio.py)、[test_workbench_core.py](tests/test_workbench_core.py)）：
+  - 新增 `_resolve_innolux_voice` 與 `build_innolux_tts_prompt`，以明確導演提示詞與 `#### TRANSCRIPT` 分隔符鎖定 Puck 等男聲與 Kore 等女聲音域，修正部分劇本重算後男聲誤變成女聲的問題；並同步擴充完整核心迴歸測試至 15 項。
+- **多編輯器 `Ctrl+V` 貼圖與教學模板微調**（[tutorialTemplate.ts](workbench/ui/tutorialTemplate.ts)、[visualCatalog.ts](workbench/ui/visualCatalog.ts)、[visual_registry.json](src/shared/visual_registry.json)）：
+  - 延續修復多編輯器 `Ctrl+V` 貼圖覆寫問題（commit `78917bb`），並同步更新教學骨架模板與視覺目錄設定。
+
 ## [1.2.1] - 2026-12-08
 
 ### 新增

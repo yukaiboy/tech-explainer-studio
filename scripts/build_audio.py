@@ -314,6 +314,73 @@ def _resolve_innolux_voice(script_voice: str, tts_settings: dict[str, str]) -> s
     return (tts_settings.get("innoluxTtsVoice") or "Kore").strip() or "Kore"
 
 
+_INNOLUX_MALE_VOICES = {
+    "puck",
+    "enceladus",
+    "orus",
+    "iapetus",
+    "charon",
+    "fenrir",
+    "algenib",
+    "alnilam",
+    "rasalgethi",
+    "umbriel",
+    "algieba",
+    "schedar",
+    "zubenelgenubi",
+    "sadaltager",
+    "achird",
+}
+_INNOLUX_FEMALE_VOICES = {
+    "kore",
+    "zephyr",
+    "aoede",
+    "leda",
+    "callirrhoe",
+    "autonoe",
+    "despina",
+    "erinome",
+    "laomedeia",
+    "achernar",
+    "gacrux",
+    "pulcherrima",
+    "vindemiatrix",
+    "sadachbia",
+    "sulafat",
+}
+
+
+def build_innolux_tts_prompt(text: str, voice_name: str) -> str:
+    """為 Gemini TTS 包裝結構化導演指令與 #### TRANSCRIPT 分隔符，鎖定男女聲線音域避免飄音"""
+    v_lower = (voice_name or "Kore").strip().lower()
+    if v_lower in _INNOLUX_MALE_VOICES:
+        gender_note = (
+            "Consistent, steady male narrator voice in natural Taiwan Mandarin; "
+            "keep a stable male pitch register throughout without shifting into a female register."
+        )
+    elif v_lower in _INNOLUX_FEMALE_VOICES:
+        gender_note = (
+            "Consistent, steady female narrator voice in natural Taiwan Mandarin; "
+            "keep a stable female pitch register throughout."
+        )
+    else:
+        gender_note = (
+            "Consistent, steady narrator voice in natural Taiwan Mandarin; "
+            "keep a stable pitch register throughout."
+        )
+
+    return (
+        "Synthesize speech for the narrator performance defined below. "
+        "Only speak the words inside #### TRANSCRIPT and do not read the notes aloud.\n\n"
+        "### DIRECTOR'S NOTES\n"
+        f"- Audio Profile: {gender_note}\n"
+        "- Style: Clear, natural Taiwanese Mandarin tech explainer delivery\n"
+        "- Pace: Steady, smooth, well-paced\n\n"
+        "#### TRANSCRIPT\n"
+        f"{text}"
+    )
+
+
 async def _synthesize_innolux_tts(
     text: str,
     endpoint: str,
@@ -331,6 +398,9 @@ async def _synthesize_innolux_tts(
     if not key:
         raise RuntimeError("尚未填寫 INNOLUX 語音 API Key")
 
+    resolved_voice = (voice_name or "Kore").strip() or "Kore"
+    directed_prompt = build_innolux_tts_prompt(text, resolved_voice)
+
     headers = {
         "Content-Type": "application/json",
         "X-API-KEY": key,
@@ -339,7 +409,7 @@ async def _synthesize_innolux_tts(
         "contents": [
             {
                 "parts": [
-                    {"text": text},
+                    {"text": directed_prompt},
                 ]
             }
         ],
@@ -348,7 +418,7 @@ async def _synthesize_innolux_tts(
             "speechConfig": {
                 "voiceConfig": {
                     "prebuiltVoiceConfig": {
-                        "voiceName": (voice_name or "Kore").strip() or "Kore",
+                        "voiceName": resolved_voice,
                     }
                 }
             },
@@ -1054,9 +1124,9 @@ async def build_episode(
         json.dump(tts_meta, mf, ensure_ascii=False, indent=2)
 
     # 計算精準影格時間軸與字幕切分
-    lead_in_frames = int(round(0.25 * fps))   # 開場留白 0.25 秒
-    gap_frames = int(round(0.32 * fps))       # 段落之間自然呼吸停頓 0.32 秒
-    tail_frames = int(round(0.65 * fps))      # 片尾留白 0.65 秒
+    lead_in_frames = int(round(0.25 * fps))                   # 開場留白 0.25 秒
+    default_gap_frames = int(math.floor(0.55 * fps + 0.5))    # 預設段落呼吸停頓 0.55 秒（與前端 Math.round 對齊）
+    tail_frames = int(round(0.65 * fps))                      # 片尾留白 0.65 秒
 
     current_frame = lead_in_frames
     compiled_beats: list[dict[str, Any]] = []
@@ -1071,7 +1141,18 @@ async def build_episode(
             raise RuntimeError(f"無法讀取音檔長度: {audio_path}")
         audio_sec = float(audio_info.info.length)
         audio_frames = max(15, int(math.ceil(audio_sec * fps)))
-        beat_duration_frames = audio_frames + gap_frames
+        raw_hold = beat.get("holdSec")
+        if (
+            isinstance(raw_hold, (int, float))
+            and not isinstance(raw_hold, bool)
+            and not math.isnan(float(raw_hold))
+            and not math.isinf(float(raw_hold))
+        ):
+            hold_sec = max(0.0, min(10.0, float(raw_hold)))
+            beat_gap_frames = int(math.floor(hold_sec * fps + 0.5))
+        else:
+            beat_gap_frames = default_gap_frames
+        beat_duration_frames = audio_frames + beat_gap_frames
 
         compiled_beat = {
             **beat,

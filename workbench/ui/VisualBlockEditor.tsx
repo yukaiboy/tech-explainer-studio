@@ -1,7 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, Code2, FormInput, Plus, Trash2 } from 'lucide-react';
 import { ImageStepTransition, VisualBlockSpec } from '../../src/types/episode';
-import { computeImageSequenceSchedule } from '../../src/components/blocks/ImageExplainBlocks';
+import { BeatSubtitleSpan } from '../../src/components/BeatPacingContext';
+import {
+  computeCursorWalkthroughSchedule,
+  computeImageSequenceSchedule,
+} from '../../src/components/blocks/ImageExplainBlocks';
 import { ICON_OPTIONS, VISUAL_CATALOG } from './visualCatalog';
 import { ImageAnnotationEditor } from './ImageAnnotationEditor';
 
@@ -498,6 +502,8 @@ interface VisualBlockEditorProps {
   visual: VisualBlockSpec;
   episodeId?: string;
   beatDurationSec?: number;
+  beatAudioDurationSec?: number;
+  beatSubtitles?: BeatSubtitleSpan[];
   onChange: (nextVisual: VisualBlockSpec | ((prevVisual: VisualBlockSpec) => VisualBlockSpec)) => void;
 }
 
@@ -505,6 +511,8 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
   visual,
   episodeId,
   beatDurationSec,
+  beatAudioDurationSec,
+  beatSubtitles,
   onChange,
 }) => {
   const [mode, setMode] = useState<'form' | 'json'>('form');
@@ -928,6 +936,12 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
                         nextPts.map((pt, idx) => ({
                           ...pt,
                           action: prevSteps[idx]?.action || 'click',
+                          ...(prevSteps[idx]?.shortcutKey !== undefined
+                            ? { shortcutKey: prevSteps[idx].shortcutKey }
+                            : {}),
+                          ...(prevSteps[idx]?.durationSec !== undefined
+                            ? { durationSec: prevSteps[idx].durationSec }
+                            : {}),
                         }))
                       );
                     }
@@ -937,6 +951,52 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
               }
             />
           )}
+          {visual.type === 'image-cursor-walkthrough' && (() => {
+            const fps = 30;
+            const totalFrames = Math.max(36, Math.round((beatDurationSec || 10) * fps));
+            const audioFrames = beatAudioDurationSec
+              ? Math.max(30, Math.round(beatAudioDurationSec * fps))
+              : totalFrames;
+            const schedule = computeCursorWalkthroughSchedule(
+              visual.steps || [],
+              totalFrames,
+              fps,
+              beatSubtitles || [],
+              audioFrames
+            );
+            return (
+              <div
+                style={{
+                  fontSize: 11.5,
+                  padding: '7px 10px',
+                  borderRadius: 8,
+                  background: 'rgba(56, 189, 248, 0.06)',
+                  border: '1px solid rgba(56, 189, 248, 0.24)',
+                  color: schedule.overflowScaled ? '#fbbf24' : 'var(--text-muted)',
+                  lineHeight: 1.5,
+                }}
+              >
+                {beatDurationSec ? (
+                  <>
+                    ⏱️ 本幕總長 <strong>{beatDurationSec.toFixed(1)}s</strong>（切換區間{' '}
+                    <strong>{schedule.totalSec.toFixed(1)}s</strong>）
+                    {schedule.specifiedSumSec > 0 ? (
+                      <>
+                        {' '}｜ 已指定步驟 <strong>{schedule.specifiedSumSec.toFixed(1)}s</strong>
+                        {schedule.overflowScaled && '（⚠️ 超出總長，已等比縮放對齊）'}
+                      </>
+                    ) : schedule.alignedToSubtitles ? (
+                      <> ｜ ✨ 預設已自動對齊 <strong>{beatSubtitles?.length || 0} 段字幕句首</strong>（下方仍可填入秒數微調）</>
+                    ) : (
+                      <> ｜ 留空秒數將依口播自動切分（或於下方各項目手動填入停留秒數）</>
+                    )}
+                  </>
+                ) : (
+                  '⏱️ 留空停留秒數將優先貼齊口播字幕句段；亦可於下方各步驟手動填入停留秒數精準對拍。'
+                )}
+              </div>
+            );
+          })()}
           {visual.type === 'image-sequence-steps' && (() => {
             const fps = 30;
             const totalFrames = Math.max(36, Math.round((beatDurationSec || 10) * fps));
@@ -1112,15 +1172,25 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
 
                   {objArr.map((itemObj, idx) => {
                     const isImageSeqStep = visual.type === 'image-sequence-steps' && key === 'steps';
+                    const isCursorStep = visual.type === 'image-cursor-walkthrough' && key === 'steps';
+                    const hasTimedStep = isImageSeqStep || isCursorStep;
+                    const totalFrames = Math.max(36, Math.round((beatDurationSec || 10) * 30));
+                    const audioFrames = beatAudioDurationSec
+                      ? Math.max(30, Math.round(beatAudioDurationSec * 30))
+                      : totalFrames;
                     const stepSchedule = isImageSeqStep
-                      ? computeImageSequenceSchedule(
-                          visual.steps || [],
-                          Math.max(36, Math.round((beatDurationSec || 10) * 30)),
-                          30
-                        )
-                      : null;
+                      ? computeImageSequenceSchedule(visual.steps || [], totalFrames, 30)
+                      : isCursorStep
+                        ? computeCursorWalkthroughSchedule(
+                            visual.steps || [],
+                            totalFrames,
+                            30,
+                            beatSubtitles || [],
+                            audioFrames
+                          )
+                        : null;
                     const effectiveSec = stepSchedule?.timings[idx]?.effectiveSec;
-                    const filteredItemObj = isImageSeqStep
+                    const filteredItemObj = hasTimedStep
                       ? Object.fromEntries(
                           Object.entries(itemObj).filter(
                             ([subK]) => subK !== 'durationSec' && subK !== 'transition'
@@ -1146,11 +1216,11 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
                             <span style={{ fontSize: 11, color: 'var(--text-muted)', fontWeight: 700 }}>
                               項目 #{idx + 1}
                             </span>
-                            {isImageSeqStep && effectiveSec !== undefined && (
+                            {hasTimedStep && effectiveSec !== undefined && (
                               <span
                                 className="wb-pill"
                                 style={{ fontSize: 10.5, padding: '1px 6px' }}
-                                title="此畫面在本幕中實際停留時間"
+                                title="此步驟在本幕中實際停留時間"
                               >
                                 實際約 {effectiveSec.toFixed(1)}s
                               </span>
@@ -1204,7 +1274,7 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
                                 ? subOrUpdater(curItem)
                                 : subOrUpdater;
                             const nextArr = [...prevArr];
-                            nextArr[idx] = isImageSeqStep
+                            nextArr[idx] = hasTimedStep
                               ? {
                                   ...nextSub,
                                   ...(curItem.durationSec !== undefined
@@ -1218,11 +1288,11 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
                             return { ...prevAny, [key]: nextArr } as VisualBlockSpec;
                           });
                         })}
-                        {isImageSeqStep && (
+                        {hasTimedStep && (
                           <div
                             style={{
-                              display: 'grid',
-                              gridTemplateColumns: '1fr 1.35fr',
+                              display: isImageSeqStep ? 'grid' : 'block',
+                              gridTemplateColumns: isImageSeqStep ? '1fr 1.35fr' : undefined,
                               gap: 8,
                               paddingTop: 4,
                               borderTop: '1px dashed var(--border-subtle)',
@@ -1230,13 +1300,15 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
                           >
                             <div>
                               <label style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)', marginBottom: 2 }}>
-                                ⏱️ 停留秒數（留空自動）
+                                {isCursorStep
+                                  ? '⏱️ 停留秒數（留空自動對齊口播）'
+                                  : '⏱️ 停留秒數（留空自動）'}
                               </label>
                               <input
                                 type="number"
                                 step="0.1"
                                 min="0"
-                                placeholder="自動平分"
+                                placeholder={isCursorStep ? '自動對齊' : '自動平分'}
                                 className="wb-input"
                                 style={{ padding: '4px 8px', fontSize: 12 }}
                                 value={itemObj.durationSec ?? ''}
@@ -1259,35 +1331,37 @@ export const VisualBlockEditor: React.FC<VisualBlockEditorProps> = ({
                                 }}
                               />
                             </div>
-                            <div>
-                              <label style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)', marginBottom: 2 }}>
-                                🎬 進入切換效果
-                              </label>
-                              <select
-                                className="wb-select"
-                                style={{ padding: '4px 8px', fontSize: 12 }}
-                                value={itemObj.transition || ''}
-                                onChange={(e) => {
-                                  const raw = e.target.value;
-                                  const nextArr = [...objArr];
-                                  const updated = { ...itemObj };
-                                  if (!raw) {
-                                    delete updated.transition;
-                                  } else {
-                                    updated.transition = raw as ImageStepTransition;
-                                  }
-                                  nextArr[idx] = updated;
-                                  setField(key, nextArr);
-                                }}
-                              >
-                                <option value="">跟隨整幕預設</option>
-                                {IMAGE_STEP_TRANSITION_OPTIONS.map((opt) => (
-                                  <option key={opt.value} value={opt.value}>
-                                    {opt.label}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
+                            {isImageSeqStep && (
+                              <div>
+                                <label style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)', marginBottom: 2 }}>
+                                  🎬 進入切換效果
+                                </label>
+                                <select
+                                  className="wb-select"
+                                  style={{ padding: '4px 8px', fontSize: 12 }}
+                                  value={itemObj.transition || ''}
+                                  onChange={(e) => {
+                                    const raw = e.target.value;
+                                    const nextArr = [...objArr];
+                                    const updated = { ...itemObj };
+                                    if (!raw) {
+                                      delete updated.transition;
+                                    } else {
+                                      updated.transition = raw as ImageStepTransition;
+                                    }
+                                    nextArr[idx] = updated;
+                                    setField(key, nextArr);
+                                  }}
+                                >
+                                  <option value="">跟隨整幕預設</option>
+                                  {IMAGE_STEP_TRANSITION_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>

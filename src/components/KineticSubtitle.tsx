@@ -45,7 +45,7 @@ function splitWithHighlights(
 export const KineticSubtitle: React.FC<KineticSubtitleProps> = ({
   cues,
   theme,
-  bottomOffset = 84,
+  bottomOffset = 82,
 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -69,12 +69,11 @@ export const KineticSubtitle: React.FC<KineticSubtitleProps> = ({
         bottom: bottomOffset,
         left: 110,
         right: 110,
-        // 固定保留兩行字幕槽位高度（50px * 1.3 * 2 = 130px）並靠上對齊，
-        // 讓單行字幕固定停在兩行字幕的「第一行高度」，切換單／雙行時不上下跳動
-        minHeight: 130,
+        // 靠底對齊進度條上方，單行維持低位不佔雙行空高，換成雙行時僅自然向上延展
+        minHeight: 60,
         display: 'flex',
         justifyContent: 'center',
-        alignItems: 'flex-start',
+        alignItems: 'flex-end',
         pointerEvents: 'none',
         zIndex: 50,
       }}
@@ -82,9 +81,9 @@ export const KineticSubtitle: React.FC<KineticSubtitleProps> = ({
       <div
         style={{
           fontFamily: theme.fontSans,
-          fontSize: 50,
+          fontSize: 46,
           fontWeight: 900,
-          letterSpacing: 1.5,
+          letterSpacing: 1.4,
           lineHeight: 1.3,
           textAlign: 'center',
           transform: `scale(${interpolate(pop, [0, 1], [0.93, 1])}) translateY(${interpolate(
@@ -93,8 +92,8 @@ export const KineticSubtitle: React.FC<KineticSubtitleProps> = ({
             [8, 0]
           )}px) skewX(-6deg)`,
           WebkitTextStroke: theme.isLight
-            ? '11px rgba(255, 255, 255, 0.98)'
-            : '11px rgba(8, 6, 4, 0.96)',
+            ? '10px rgba(255, 255, 255, 0.98)'
+            : '10px rgba(8, 6, 4, 0.96)',
           paintOrder: 'stroke fill',
           filter: theme.isLight
             ? 'drop-shadow(0 4px 14px rgba(15, 42, 74, 0.22))'

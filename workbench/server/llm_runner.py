@@ -58,6 +58,16 @@ VALID_TRANSITIONS = {
 }
 VALID_PATTERNS = {"grid", "dots", "diagonal", "scanline", "plain"}
 
+_CUSTOM_SVG_THEME_RULE = (
+    "【custom-svg 深淺主題通吃與分層順序規範】：\n"
+    "1. 所有卡片底框、分隔線與文字顏色一律優先使用 CSS 語意變數 "
+    "`var(--bg-card)`（卡片主底）、`var(--bg-card-elevated)`（次級區塊底）、`var(--surface-muted)`（內嵌條列或淺霧膠囊底）、"
+    "`var(--border-subtle)`（外框與格線）、`var(--text-primary)`（主要深／淺文字）、`var(--text-secondary)`（副標說明）、"
+    "`var(--text-muted)`（輔助文字）、`var(--accent)`／`var(--accent-bright)`／`var(--accent-soft)`（主強調色）、"
+    "`var(--success)`、`var(--danger)`；**強調色文字、項目符號與細線描邊請優先用 `var(--accent-bright)`（深淺主題皆清晰）**，而 `var(--accent)` 適合用於實心膠囊或按鈕底色；**若在 `var(--accent)`、`var(--accent-bright)`、`var(--success)`、`var(--danger)` 等實心強調色膠囊標籤內放文字，文字必須用 `var(--text-on-accent)`**（或改用 `var(--accent-soft)` 淺底＋`var(--accent)` 框線配 `var(--text-primary)`），**嚴禁把 `var(--text-primary)` 直接放在 `var(--accent)` 實心底上，也嚴禁硬編碼深色外底框 `#0f172a`／`#1e293b`**。\n"
+    "2. **嚴禁把箭頭與流程連線放在 `svgLayers[0]`（第 0 層）**！第 0 層只能放最外層底框／背景容器（不可出現任何孤立指向空氣的箭頭）；所有連接線與箭頭必須放在被連接的卡片都登場之後的圖層（例如中後段獨立『流程連線』圖層）。"
+)
+
 INNOLUX_PROXY_BASE = "http://innoai.cminl.oa/agency/proxy"
 
 INNOLUX_LLM_MODELS: list[dict[str, str]] = [
@@ -663,12 +673,14 @@ PASS1_PLANNER_INSTRUCTION = f"""你是台灣頂尖的 2D 動態圖解科技解�
 
 def build_pass2_system_prompt(selected_types: list[str]) -> str:
     subset_catalog = build_subset_schema_catalog(selected_types, VISUAL_SPECS_CATALOG)
+    svg_extra = f"\n\n{_CUSTOM_SVG_THEME_RULE}" if "custom-svg" in selected_types else ""
     return (
         "你是台灣頂尖的 2D 動態圖解資料結構工程師（兩階段生成 — Pass 2：精準填寫 visual JSON 欄位）。\n"
         "請根據 Pass 1 規劃好的劇本分鏡，為每一幕填入嚴格符合下方指定 `type` 規格的完整 `visual` 物件。\n"
         "請輸出純 JSON 物件（不要加 Markdown 外框），保留 Pass 1 的 `title`、`narration`、`subtitleLines`、`highlights`、`chapter`、`sfx`、`transition`，\n"
         "並將每幕的 `visualType` + `visualBrief` 展開為完整的 `visual` 物件。\n"
-        "注意：`icon` 僅能使用 `star`, `wrench`, `shield`, `terminal`, `folder`, `cpu`, `zap`, `globe`, `smartphone`, `laptop`, `alert`, `check`, `x`, `bot`, `layers`, `lock`, `unlock`, `code`, `git`, `thumbs-up`, `help`, `file`, `image`, `wand`, `type`。\n\n"
+        "注意：`icon` 僅能使用 `star`, `wrench`, `shield`, `terminal`, `folder`, `cpu`, `zap`, `globe`, `smartphone`, `laptop`, `alert`, `check`, `x`, `bot`, `layers`, `lock`, `unlock`, `code`, `git`, `thumbs-up`, `help`, `file`, `image`, `wand`, `type`。"
+        f"{svg_extra}\n\n"
         f"{subset_catalog}"
     )
 
@@ -813,10 +825,15 @@ async def revise_script_direct(
         else ""
     )
 
+    svg_hint = (
+        f"\n⚠️ {_CUSTOM_SVG_THEME_RULE}"
+        if "custom-svg" in focus_types
+        else ""
+    )
     subset_sys = (
         "你是台灣頂尖的 2D 動態圖解科技解說影片導演與編劇。\n"
         "請依據使用者的修改指令調整劇本，輸出純 JSON 物件（全程繁體中文台灣用語，保留未被要求改動的分鏡，同一集內 visual.type 不可重複；每條 subtitleLines 控制在自然單行 18～28 字內，不折行也不切出過碎短句，且 narration／subtitleLines 嚴禁使用分號 ； 或 ;）。"
-        f"{media_hint}\n\n"
+        f"{media_hint}{svg_hint}\n\n"
         f"{build_subset_schema_catalog(focus_types, VISUAL_SPECS_CATALOG)}"
     )
     attachment_block = (
@@ -894,14 +911,44 @@ async def generate_single_beat_draft(
         else "4. `visual` 必須從下方規格挑一種最適合的 `type` 並填滿所需欄位。"
     )
 
+    rich_visual_types = {
+        "custom-svg",
+        "image-sequence-steps",
+        "image-callout-pins",
+        "image-cursor-walkthrough",
+        "image-spotlight",
+        "image-split",
+        "architecture-layers",
+        "sequence-diagram",
+        "topology-flow",
+        "swimlane-board",
+        "mind-map",
+    }
+    has_rich_visual = bool(available_media or multimodal_paths) or (
+        normalized_target in rich_visual_types
+    )
+    narration_rule = (
+        "1. 全程使用繁體中文（台灣用語）。因本幕包含圖片或複雜圖解架構，請撰寫約 55～110 字（切分為 2～4 句）的完整口播旁白，"
+        "依架構分區或圖層順序逐步講解重點，切勿只寫十幾個字的過短一句話（否則畫面動畫還沒演完就會換頁）。"
+        if has_rich_visual
+        else "1. 全程使用繁體中文（台灣用語），`narration` 長度約 25～55 字，語氣自然銜接前後幕。"
+    )
+    svg_layer_rule = (
+        f"\n5. 若使用 `custom-svg`，請將元件有條理地整併為 4～6 個語意清楚的 `svgLayers`（例如分區底框、階段一、階段二、階段三、流程連線），"
+        f"確保原圖所有區塊與文字皆完整包含於 `svgLayers` 內，並與旁白句數節奏呼應。{_CUSTOM_SVG_THEME_RULE}"
+        if (normalized_target == "custom-svg" or not normalized_target)
+        else ""
+    )
+
     sys_p = (
         "你是台灣頂尖的 2D 動態圖解科技解說影片導演與編劇。\n"
         "請根據使用者想補充的內容（與附加圖片），產出一幕可直接插入影片的單一分鏡 JSON（純 JSON 物件，不要加 Markdown 外框）。\n"
         "規範：\n"
-        "1. 全程使用繁體中文（台灣用語），`narration` 長度約 18～45 字，語氣自然銜接前後幕。\n"
+        f"{narration_rule}\n"
         "2. `subtitleLines` 為 `narration` 的逐字切分（每行約 16～26 字），`narration` 與 `subtitleLines` 嚴禁使用分號（`；` 或 `;`）。\n"
         "3. `highlights` 挑選 2～3 個關鍵詞；`sfx` 從 `whoosh`, `pop`, `click`, `chime` 挑一。\n"
-        f"{visual_rule}\n"
+        f"{visual_rule}"
+        f"{svg_layer_rule}\n"
         "輸出格式：\n"
         '{ "narration": "...", "subtitleLines": ["..."], "highlights": ["..."], "sfx": "pop", "visual": { "type": "...", ... } }\n\n'
         f"{build_subset_schema_catalog(focus_types, VISUAL_SPECS_CATALOG)}"
@@ -995,13 +1042,91 @@ async def generate_single_beat_draft(
         elif visual.get("type") != "video-clip" and visual.get("imagePath") not in available_media:
             visual["imagePath"] = available_media[0]
 
-    return {
+    out_beat: dict[str, Any] = {
         "narration": narration,
         "subtitleLines": sub_lines,
         "highlights": highlights,
         "sfx": sfx,
         "visual": visual,
     }
+    if visual.get("type") == "custom-svg":
+        out_beat["holdSec"] = 1.2
+    return out_beat
+
+
+_LOCAL_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
+
+
+def extract_visual_image_paths(visual: dict[str, Any] | None, public_dir: str) -> list[str]:
+    """遞迴掃描單幕 visual 內的本地圖片路徑（media/...），驗證存在且不越界 public_dir 後回傳最多 6 筆"""
+    if not isinstance(visual, dict) or not public_dir:
+        return []
+    public_root = os.path.realpath(public_dir)
+    found: list[str] = []
+    seen: set[str] = set()
+
+    def _walk(node: Any) -> None:
+        if len(found) >= 6:
+            return
+        if isinstance(node, dict):
+            for v in node.values():
+                _walk(v)
+        elif isinstance(node, list):
+            for item in node:
+                _walk(item)
+        elif isinstance(node, str):
+            raw = node.strip().replace("\\", "/")
+            if not raw:
+                return
+            if raw.startswith("/public/"):
+                raw = raw[len("/public/") :]
+            elif raw.startswith("/"):
+                raw = raw.lstrip("/")
+            if not raw.startswith("media/"):
+                return
+            ext = os.path.splitext(raw)[1].lower()
+            if ext not in _LOCAL_IMAGE_EXTS:
+                return
+            candidate = os.path.realpath(os.path.join(public_root, raw))
+            try:
+                if os.path.commonpath([public_root, candidate]) != public_root:
+                    return
+            except ValueError:
+                return
+            if os.path.isfile(candidate) and candidate not in seen:
+                seen.add(candidate)
+                found.append(candidate)
+
+    _walk(visual)
+    return found
+
+
+async def _call_single_beat_llm(
+    ai_cfg: dict[str, Any],
+    usr_p: str,
+    sys_p: str,
+    multimodal_paths: list[str] | None = None,
+) -> str:
+    """單幕快速重寫共用的 AI 引擎呼叫（支援 Antigravity CLI 備援及各 API 端點）"""
+    provider = ai_cfg.get("provider", "antigravity")
+    if provider in ("innolux", "gemini", "openai_compat", "local"):
+        return await _call_provider(
+            ai_cfg=ai_cfg,
+            user_prompt=usr_p,
+            system_prompt=sys_p,
+            multimodal_paths=multimodal_paths,
+        )
+    raw = await _call_antigravity_cli_or_fallback(
+        ai_cfg=ai_cfg,
+        usr_p=usr_p,
+        sys_p=sys_p,
+        multimodal_paths=multimodal_paths,
+    )
+    if not raw:
+        raise RuntimeError(
+            "本機 Gemini/Claude CLI 執行失敗（若使用 Google Workspace 帳號請設定 GOOGLE_CLOUD_PROJECT 環境變數），且備援引擎均無法連線，請於「AI 引擎設定」檢查端點或金鑰"
+        )
+    return raw
 
 
 async def regenerate_single_beat_visual(
@@ -1015,9 +1140,15 @@ async def regenerate_single_beat_visual(
         raise ValueError(f"不支援的視覺積木類型: {target_type}")
 
     target_schema = build_subset_schema_catalog([target_type], VISUAL_SPECS_CATALOG)
+    svg_theme_extra = (
+        f"\n\n{_CUSTOM_SVG_THEME_RULE}"
+        "請將元件有條理地分為 4～6 個語意清楚的 `svgLayers`。"
+        if target_type == "custom-svg"
+        else ""
+    )
     sys_p = (
         "你是台灣繁體中文 2D 動態圖解設計師。請根據使用者提供的單幕口播台詞，"
-        f"產出嚴格符合 `{target_type}` 規格的單一 JSON 物件（直接輸出 `visual` 物件本身，不要包外層 markdown，全程繁體中文台灣用語）。\n\n"
+        f"產出嚴格符合 `{target_type}` 規格的單一 JSON 物件（直接輸出 `visual` 物件本身，不要包外層 markdown，全程繁體中文台灣用語）。{svg_theme_extra}\n\n"
         f"{target_schema}"
     )
     usr_p = (
@@ -1027,32 +1158,110 @@ async def regenerate_single_beat_visual(
         f"請直接輸出 `{{\"type\": \"{target_type}\", ...}}` 完整 JSON："
     )
 
-    provider = ai_cfg.get("provider", "antigravity")
-    raw = ""
-
-    if provider in ("innolux", "gemini", "openai_compat", "local"):
-        raw = await _call_provider(
-            ai_cfg=ai_cfg,
-            user_prompt=usr_p,
-            system_prompt=sys_p,
-        )
-    else:
-        # Antigravity 模式下，單幕快速重寫優先呼叫本機 CLI，失敗時自動備援已設定之 API / 本機端點
-        raw = await _call_antigravity_cli_or_fallback(
-            ai_cfg=ai_cfg,
-            usr_p=usr_p,
-            sys_p=sys_p,
-        )
-        if not raw:
-            raise RuntimeError(
-                "本機 Gemini/Claude CLI 執行失敗（若使用 Google Workspace 帳號請設定 GOOGLE_CLOUD_PROJECT 環境變數），且備援引擎均無法連線，請於「AI 引擎設定」檢查端點或金鑰"
-            )
+    raw = await _call_single_beat_llm(ai_cfg=ai_cfg, usr_p=usr_p, sys_p=sys_p)
 
     parsed = _parse_json_object_loose(raw)
     if "visual" in parsed and isinstance(parsed["visual"], dict):
         parsed = parsed["visual"]
     parsed["type"] = target_type
     return _sanitize_visual(parsed, narration)
+
+
+async def regenerate_single_beat_narration(
+    ai_cfg: dict[str, Any],
+    visual: dict[str, Any],
+    instruction: str = "",
+    current_narration: str = "",
+    prev_narration: str = "",
+    next_narration: str = "",
+    chapter_title: str = "",
+    episode_title: str = "",
+    multimodal_paths: list[str] | None = None,
+) -> dict[str, Any]:
+    """依據單一分鏡目前的視覺畫面（JSON＋原圖）與前後幕脈絡，重新生成口播旁白、字幕斷句與高亮關鍵字"""
+    vtype = str((visual or {}).get("type") or "").strip()
+    rich_visual_types = {
+        "custom-svg",
+        "diagram-card",
+        "image-annotated",
+        "image-compare",
+        "image-sequence-steps",
+        "image-callout-pins",
+        "image-cursor-walkthrough",
+        "image-spotlight",
+        "image-split",
+        "architecture-layers",
+        "sequence-diagram",
+        "topology-flow",
+        "swimlane-board",
+        "mind-map",
+    }
+    has_rich_visual = bool(multimodal_paths) or (vtype in rich_visual_types)
+    length_rule = (
+        "若使用者未另行指定字數，因畫面包含圖片或複雜圖解架構，請撰寫約 55～110 字（切分為 2～4 句）的完整口播旁白，"
+        "依畫面分區、步驟或圖層順序逐步說明重點，讓旁白能配合畫面動畫完整說完。"
+        if has_rich_visual
+        else "若使用者未另行指定字數，請撰寫約 25～60 字（1～2 句）精準呼應畫面文字與重點的口播旁白，語氣自然銜接前後幕。"
+    )
+
+    sys_p = (
+        "你是台灣頂尖的 2D 動態圖解科技解說影片編劇。\n"
+        "請仔細閱讀這幕的「畫面積木資料 JSON」（若有附加截圖／原圖請一併看圖辨識），"
+        "並結合前後幕旁白與使用者的補充指令，重新撰寫這一幕的口播旁白、字幕斷句與高亮關鍵詞（輸出純 JSON 物件，不要加 Markdown 外框）。\n"
+        "規範：\n"
+        f"1. 全程使用繁體中文（台灣用語）。{length_rule}\n"
+        "2. 若使用者在補充指令指定了長度、語氣或著重區域，請優先遵守使用者指令。\n"
+        "3. `subtitleLines` 為 `narration` 的逐字切分（每行約 16～26 字，不要切出少於 8 字的零碎短句），`narration` 與 `subtitleLines` 嚴禁使用分號（`；` 或 `;`）。\n"
+        "4. `highlights` 挑選 2～4 個必須實際出現於 `narration` 內的關鍵詞。\n"
+        "輸出格式：\n"
+        '{ "narration": "...", "subtitleLines": ["..."], "highlights": ["..."] }'
+    )
+
+    visual_json = json.dumps(visual or {}, ensure_ascii=False, indent=2)
+    if len(visual_json) > 9000:
+        visual_json = visual_json[:9000] + "\n...（視覺內容過長已截斷）"
+
+    usr_p = (
+        f"影片主題：{episode_title}\n"
+        f"本幕章節：{chapter_title.strip() or '（無）'}\n"
+        f"上一幕旁白：{prev_narration.strip() or '（此為第一幕）'}\n"
+        f"下一幕旁白：{next_narration.strip() or '（此為最後一幕）'}\n"
+        f"既有旁白參考（可大幅改寫）：{current_narration.strip() or '（無）'}\n"
+        f"【使用者補充指令】：{instruction.strip() or '請忠實依照目前畫面內容與重點，產出流暢自然的口播旁白'}\n\n"
+        f"【目前畫面積木 JSON (`{vtype}`)】：\n```json\n{visual_json}\n```\n\n"
+        "請輸出 `{ \"narration\": ..., \"subtitleLines\": [...], \"highlights\": [...] }` 純 JSON："
+    )
+
+    raw = await _call_single_beat_llm(
+        ai_cfg=ai_cfg,
+        usr_p=usr_p,
+        sys_p=sys_p,
+        multimodal_paths=multimodal_paths or None,
+    )
+
+    from scripts.build_audio import resolve_subtitle_lines, sanitize_no_semicolon
+
+    parsed = _parse_json_object_loose(raw) if raw else {}
+    narration = sanitize_no_semicolon(str(parsed.get("narration") or "").strip()).strip()
+    if not narration:
+        raise RuntimeError("AI 未能產生有效的旁白文字，請重試或調整指令")
+
+    sub_raw = parsed.get("subtitleLines")
+    sub_lines = resolve_subtitle_lines(
+        narration,
+        [str(x) for x in sub_raw] if isinstance(sub_raw, list) else None,
+    ) or [narration]
+    hl_raw = parsed.get("highlights")
+    highlights = (
+        [str(x).strip() for x in hl_raw if str(x).strip() and str(x).strip() in narration][:4]
+        if isinstance(hl_raw, list)
+        else []
+    )
+    return {
+        "narration": narration,
+        "subtitleLines": sub_lines,
+        "highlights": highlights,
+    }
 
 
 async def test_ai_connection(ai_cfg: dict[str, Any]) -> dict[str, Any]:

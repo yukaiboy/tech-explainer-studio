@@ -10,7 +10,7 @@ import {
   ImageStepTransition,
 } from '../../types/episode';
 import { IconName, IconResolver } from '../IconResolver';
-import { useBeatPacing } from '../BeatPacingContext';
+import { BeatSubtitleSpan, useBeatPacing } from '../BeatPacingContext';
 
 /** 縮圖預覽或尚未指定圖片時的示範架構圖（內嵌 SVG Data URI，免依賴外部檔案） */
 const DEMO_PLACEHOLDER_SVG =
@@ -693,6 +693,7 @@ const TightImageStage: React.FC<{
       width: '100%',
       height: '100%',
       position: 'relative',
+      containerType: 'size',
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
@@ -702,9 +703,7 @@ const TightImageStage: React.FC<{
     <div
       style={{
         position: 'relative',
-        display: 'inline-flex',
-        maxWidth: '100%',
-        maxHeight: '100%',
+        display: 'inline-block',
         lineHeight: 0,
         transform,
         transformOrigin: 'center center',
@@ -713,11 +712,11 @@ const TightImageStage: React.FC<{
       <Img
         src={src}
         style={{
-          maxWidth: '100%',
-          maxHeight: '100%',
+          display: 'block',
           width: 'auto',
           height: 'auto',
-          display: 'block',
+          maxWidth: '100cqw',
+          maxHeight: '100cqh',
         }}
       />
       {children}
@@ -782,12 +781,13 @@ export const ImageCursorWalkthroughScene: React.FC<{
   heading,
   imagePath,
   caption,
-  zoomOnAction = true,
+  zoomOnAction = false,
   frameStyle = 'macos',
   steps = [],
   durationInFrames,
   theme,
 }) => {
+  const { subtitles, audioDurationFrames } = useBeatPacing();
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
@@ -801,13 +801,32 @@ export const ImageCursorWalkthroughScene: React.FC<{
 
   const introFrames = Math.min(12, Math.floor(safeDur * 0.16));
   const stepCount = safeSteps.length;
-  const perStep = stepCount > 0 ? Math.max(18, (safeDur - introFrames) / stepCount) : safeDur;
+  const cursorSchedule = computeCursorWalkthroughSchedule(
+    safeSteps,
+    safeDur,
+    fps,
+    subtitles,
+    audioDurationFrames || safeDur
+  );
 
   let activeIdx = -1;
   let localFrame = 0;
+  let activeStepDur = Math.max(18, safeDur - introFrames);
   if (stepCount > 0 && frame >= introFrames) {
-    activeIdx = Math.min(stepCount - 1, Math.floor((frame - introFrames) / perStep));
-    localFrame = frame - introFrames - activeIdx * perStep;
+    for (let i = 0; i < cursorSchedule.timings.length; i += 1) {
+      const t = cursorSchedule.timings[i];
+      const isLast = i === cursorSchedule.timings.length - 1;
+      if (frame >= t.startFrame && (isLast || frame < t.endFrame)) {
+        activeIdx = i;
+        localFrame = frame - t.startFrame;
+        activeStepDur = t.durationFrames;
+        break;
+      }
+    }
+    if (activeIdx < 0) {
+      activeIdx = 0;
+      localFrame = Math.max(0, frame - introFrames);
+    }
   }
 
   const activeStep = activeIdx >= 0 ? safeSteps[activeIdx] : null;
@@ -828,7 +847,7 @@ export const ImageCursorWalkthroughScene: React.FC<{
     ? interpolate(moveProgress, [0, 1], [prevStep ? prevStep.y : 55, activeStep.y])
     : 55;
 
-  const clickStart = Math.min(10, Math.floor(perStep * 0.32));
+  const clickStart = Math.min(10, Math.floor(activeStepDur * 0.32));
   const isClick = activeStep?.action !== 'hover';
   const clickProgress =
     activeStep && isClick && localFrame >= clickStart
@@ -846,8 +865,15 @@ export const ImageCursorWalkthroughScene: React.FC<{
   const zoomTarget = zoomOnAction && activeStep ? 1.24 : 1;
   const prevZoom = zoomOnAction && prevStep ? 1.24 : 1;
   const curZoom = activeStep ? interpolate(moveProgress, [0, 1], [prevZoom, zoomTarget]) : 1;
-  const panX = zoomOnAction && activeStep ? (50 - curX) * (curZoom - 1) * 0.55 : 0;
-  const panY = zoomOnAction && activeStep ? (50 - curY) * (curZoom - 1) * 0.55 : 0;
+  const maxPan = Math.max(0, (curZoom - 1) * 50);
+  const panX =
+    zoomOnAction && activeStep
+      ? Math.max(-maxPan, Math.min(maxPan, (50 - curX) * (curZoom - 1)))
+      : 0;
+  const panY =
+    zoomOnAction && activeStep
+      ? Math.max(-maxPan, Math.min(maxPan, (50 - curY) * (curZoom - 1)))
+      : 0;
 
   const src = resolveImageSrc(imagePath);
 
@@ -856,12 +882,13 @@ export const ImageCursorWalkthroughScene: React.FC<{
       style={{
         width: '100%',
         height: '100%',
+        boxSizing: 'border-box',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: '92px 72px 168px',
-        gap: 14,
+        padding: '116px 72px 152px',
+        gap: 12,
       }}
     >
       <div
@@ -872,13 +899,14 @@ export const ImageCursorWalkthroughScene: React.FC<{
           justifyContent: 'space-between',
           gap: 16,
           opacity: enterIn,
+          flexShrink: 0,
         }}
       >
-        <div style={{ fontSize: 32, fontWeight: 900, color: theme.textPrimary }}>
+        <div style={{ fontSize: 30, fontWeight: 900, color: theme.textPrimary, whiteSpace: 'nowrap' }}>
           {heading || '操作步驟動態示範'}
         </div>
         {stepCount > 0 && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             {safeSteps.map((s, idx) => {
               const isAct = idx === activeIdx;
               return (
@@ -983,104 +1011,114 @@ export const ImageCursorWalkthroughScene: React.FC<{
                 />
               </svg>
             </TightImageStage>
-
-            {activeStep && (
-              <div
-                style={{
-                  position: 'absolute',
-                  left: 24,
-                  bottom: 20,
-                  maxWidth: 620,
-                  padding: '12px 20px',
-                  borderRadius: 14,
-                  background: theme.isLight ? 'rgba(255,255,255,0.92)' : 'rgba(15,23,42,0.88)',
-                  border: `1.5px solid ${theme.accentBorder}`,
-                  backdropFilter: 'blur(8px)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 12,
-                  opacity: moveProgress,
-                }}
-              >
-                <div
-                  style={{
-                    padding: '4px 10px',
-                    borderRadius: 8,
-                    background: theme.accent,
-                    color: theme.textOnAccent,
-                    fontSize: 13,
-                    fontWeight: 900,
-                  }}
-                >
-                  {isClick ? 'CLICK' : 'HOVER'} #{activeIdx + 1}
-                </div>
-                <div>
-                  <div style={{ fontSize: 19, fontWeight: 900, color: theme.textPrimary }}>
-                    {activeStep.label}
-                  </div>
-                  {activeStep.desc && (
-                    <div style={{ fontSize: 14, color: theme.textSecondary, marginTop: 2 }}>
-                      {activeStep.desc}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* 立體鍵盤快捷鍵提示（Keycap） */}
-            {activeStep?.shortcutKey && activeStep.shortcutKey.trim() && (
-              <div
-                style={{
-                  position: 'absolute',
-                  right: 24,
-                  bottom: 20,
-                  padding: '10px 16px',
-                  borderRadius: 14,
-                  background: theme.isLight ? 'rgba(255,255,255,0.92)' : 'rgba(15,23,42,0.88)',
-                  border: `1.5px solid ${theme.borderSubtle}`,
-                  backdropFilter: 'blur(8px)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  opacity: moveProgress,
-                  transform: `scale(${cursorPressScale})`,
-                }}
-              >
-                <span style={{ fontSize: 13, fontWeight: 800, color: theme.textMuted, marginRight: 2 }}>
-                  ⌨️
-                </span>
-                {activeStep.shortcutKey
-                  .split('+')
-                  .map((k) => k.trim())
-                  .filter(Boolean)
-                  .map((keyCap, kIdx, arr) => (
-                    <React.Fragment key={`${keyCap}-${kIdx}`}>
-                      <span
-                        style={{
-                          padding: '5px 12px',
-                          borderRadius: 8,
-                          background: theme.bgCardElevated,
-                          border: `1.5px solid ${theme.accentBorder}`,
-                          boxShadow: `0 4px 0 ${theme.borderSubtle}`,
-                          color: theme.textPrimary,
-                          fontFamily: theme.fontMono,
-                          fontSize: 17,
-                          fontWeight: 900,
-                          letterSpacing: 0.5,
-                        }}
-                      >
-                        {keyCap}
-                      </span>
-                      {kIdx < arr.length - 1 && (
-                        <span style={{ fontSize: 16, fontWeight: 900, color: theme.textMuted }}>+</span>
-                      )}
-                    </React.Fragment>
-                  ))}
-              </div>
-            )}
           </div>
         </ImageFrameShell>
       </div>
+
+      {/* 步驟說明與快捷鍵固定置於截圖正下方獨立欄，0% 遮擋截圖區域 */}
+      {stepCount > 0 && (
+        <div
+          style={{
+            width: 1460,
+            minHeight: 64,
+            flexShrink: 0,
+            padding: '10px 20px',
+            borderRadius: 14,
+            background: theme.bgCard,
+            border: `1.5px solid ${activeStep ? theme.accentBorder : theme.borderSubtle}`,
+            boxShadow: theme.isLight ? theme.shadowCard : undefined,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 16,
+            opacity: enterIn,
+          }}
+        >
+          {activeStep ? (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 12,
+                minWidth: 0,
+                opacity: moveProgress,
+              }}
+            >
+              <div
+                style={{
+                  padding: '4px 10px',
+                  borderRadius: 8,
+                  background: theme.accent,
+                  color: theme.textOnAccent,
+                  fontSize: 13,
+                  fontWeight: 900,
+                  flexShrink: 0,
+                }}
+              >
+                {isClick ? 'CLICK' : 'HOVER'} #{activeIdx + 1}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, minWidth: 0, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 19, fontWeight: 900, color: theme.textPrimary }}>
+                  {activeStep.label}
+                </span>
+                {activeStep.desc && (
+                  <span style={{ fontSize: 15, color: theme.textSecondary }}>
+                    {activeStep.desc}
+                  </span>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div style={{ fontSize: 15, color: theme.textMuted, fontWeight: 600 }}>
+              {caption || '即將依序示範各操作重點...'}
+            </div>
+          )}
+
+          {activeStep?.shortcutKey && activeStep.shortcutKey.trim() && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                flexShrink: 0,
+                opacity: moveProgress,
+                transform: `scale(${cursorPressScale})`,
+              }}
+            >
+              <span style={{ fontSize: 13, fontWeight: 800, color: theme.textMuted, marginRight: 2 }}>
+                ⌨️
+              </span>
+              {activeStep.shortcutKey
+                .split('+')
+                .map((k) => k.trim())
+                .filter(Boolean)
+                .map((keyCap, kIdx, arr) => (
+                  <React.Fragment key={`${keyCap}-${kIdx}`}>
+                    <span
+                      style={{
+                        padding: '4px 11px',
+                        borderRadius: 8,
+                        background: theme.bgCardElevated,
+                        border: `1.5px solid ${theme.accentBorder}`,
+                        boxShadow: `0 3px 0 ${theme.borderSubtle}`,
+                        color: theme.textPrimary,
+                        fontFamily: theme.fontMono,
+                        fontSize: 16,
+                        fontWeight: 900,
+                        letterSpacing: 0.5,
+                      }}
+                    >
+                      {keyCap}
+                    </span>
+                    {kIdx < arr.length - 1 && (
+                      <span style={{ fontSize: 15, fontWeight: 900, color: theme.textMuted }}>+</span>
+                    )}
+                  </React.Fragment>
+                ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };
@@ -1357,6 +1395,135 @@ export function computeImageSequenceSchedule(
     specifiedSumSec,
     autoCount,
     overflowScaled,
+  };
+}
+
+export interface CursorWalkthroughSchedule extends ImageSequenceSchedule {
+  alignedToSubtitles: boolean;
+}
+
+/**
+ * 計算滑鼠游標點擊演出（image-cursor-walkthrough）的各步驟切換時間：
+ * 1. 若有任一步驟填入 durationSec > 0：扣除進場 introFrames 後，依手動秒數與剩餘平分規則計算（沿用 computeImageSequenceSchedule）。
+ * 2. 若全部皆留空（自動模式）且字幕句段數 >= 2：優先將各步驟切換點自動貼齊口播字幕句段開頭，讓游標切換緊貼旁白節奏。
+ * 3. 若無可用字幕句段：在有效語音長度內等距切換，最後一步延伸停留至本幕結尾。
+ */
+export function computeCursorWalkthroughSchedule(
+  steps: ImageCursorStep[],
+  durationInFrames: number,
+  fps = 30,
+  subtitles: BeatSubtitleSpan[] = [],
+  audioDurationFrames?: number
+): CursorWalkthroughSchedule {
+  const safeFps = Math.max(1, fps || 30);
+  const safeDur = Math.max(36, durationInFrames || 120);
+  const introFrames = Math.min(12, Math.floor(safeDur * 0.16));
+  const activeSpan = Math.max(18, safeDur - introFrames);
+  const safeSteps = (steps || []).slice(0, 6);
+  const count = safeSteps.length;
+
+  if (count === 0) {
+    return {
+      timings: [],
+      totalSec: activeSpan / safeFps,
+      specifiedSumSec: 0,
+      autoCount: 0,
+      overflowScaled: false,
+      alignedToSubtitles: false,
+    };
+  }
+
+  const hasManual = safeSteps.some((s) => {
+    const n = Number(s.durationSec);
+    return Number.isFinite(n) && n > 0;
+  });
+
+  if (hasManual) {
+    const base = computeImageSequenceSchedule(
+      safeSteps.map((s) => ({
+        imagePath: '',
+        stepTitle: s.label,
+        durationSec: s.durationSec,
+      })),
+      activeSpan,
+      safeFps
+    );
+    return {
+      ...base,
+      timings: base.timings.map((t, idx) => ({
+        startFrame: idx === 0 ? introFrames : introFrames + t.startFrame,
+        endFrame: introFrames + t.endFrame,
+        durationFrames: t.durationFrames,
+        effectiveSec: t.effectiveSec,
+      })),
+      alignedToSubtitles: false,
+    };
+  }
+
+  const effectiveAudio = Math.max(
+    activeSpan > 30 ? 30 : activeSpan,
+    Math.min(safeDur, audioDurationFrames || safeDur)
+  );
+  const validSubs = (subtitles || []).filter(
+    (s) => Number.isFinite(s.startFrame) && s.startFrame >= 0 && s.startFrame < safeDur - 6
+  );
+
+  if (count >= 2 && validSubs.length >= 2) {
+    const starts: number[] = [introFrames];
+    for (let i = 1; i < count; i += 1) {
+      const subIdx = Math.min(
+        validSubs.length - 1,
+        Math.round((i / count) * validSubs.length)
+      );
+      const raw = Math.max(introFrames + i * 8, validSubs[subIdx].startFrame);
+      const maxAllowed = safeDur - (count - i) * 8;
+      const prev = starts[i - 1];
+      starts.push(Math.min(maxAllowed, Math.max(prev + 8, raw)));
+    }
+    const timings: ComputedImageStepTiming[] = starts.map((sf, i) => {
+      const ef = i === count - 1 ? safeDur : Math.max(sf + 1, starts[i + 1]);
+      const df = Math.max(1, ef - sf);
+      return {
+        startFrame: sf,
+        endFrame: ef,
+        durationFrames: df,
+        effectiveSec: df / safeFps,
+      };
+    });
+    return {
+      timings,
+      totalSec: activeSpan / safeFps,
+      specifiedSumSec: 0,
+      autoCount: count,
+      overflowScaled: false,
+      alignedToSubtitles: true,
+    };
+  }
+
+  const speechSpan = Math.max(18, effectiveAudio - introFrames);
+  const stepSpan = speechSpan / count;
+  const timings: ComputedImageStepTiming[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const sf = i === 0 ? introFrames : Math.round(introFrames + i * stepSpan);
+    const ef =
+      i === count - 1
+        ? safeDur
+        : Math.max(sf + 1, Math.round(introFrames + (i + 1) * stepSpan));
+    const df = Math.max(1, ef - sf);
+    timings.push({
+      startFrame: sf,
+      endFrame: ef,
+      durationFrames: df,
+      effectiveSec: df / safeFps,
+    });
+  }
+  return {
+    timings,
+    totalSec: activeSpan / safeFps,
+    specifiedSumSec: 0,
+    autoCount: count,
+    overflowScaled: false,
+    alignedToSubtitles: false,
   };
 }
 

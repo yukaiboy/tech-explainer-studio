@@ -1588,7 +1588,7 @@ export const EpisodePlayer: React.FC<EpisodePlayerProps> = ({
         <KineticSubtitle
           cues={allSubtitles}
           theme={theme}
-          bottomOffset={showProgressBar ? 84 : 52}
+          bottomOffset={showProgressBar ? 82 : 34}
         />
       )}
 

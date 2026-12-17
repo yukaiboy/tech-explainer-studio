@@ -75,7 +75,7 @@ export function buildTutorialSkeletonBeats(
         heading: '實際操作點擊示範',
         imagePath: '__demo__',
         caption: '點選或拖曳下方畫布可設定游標移動與點擊座標',
-        zoomOnAction: true,
+        zoomOnAction: false,
         frameStyle: 'macos',
         steps: [
           {

@@ -1,24 +1,32 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Player, PlayerRef } from '@remotion/player';
+import { CallbackListener, Player, PlayerRef } from '@remotion/player';
 import {
+  ArrowDown,
+  ArrowUp,
   Camera,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Crosshair,
   Download,
   Film,
   FolderOpen,
+  GripVertical,
   Loader2,
   Mic,
   Palette,
   Paperclip,
   Play,
   Plus,
+  Redo2,
   RotateCcw,
   Save,
   Send,
   Sparkles,
   Square,
   Trash2,
+  Undo2,
   Upload,
   Image as ImageIcon,
   Volume2,
@@ -124,6 +132,67 @@ function computeGenerationProgress(
 /** 比對字幕與旁白時只看文字本身（去除空白與標點），與後端 build_audio 的 _text_key 一致 */
 const textKey = (s: string): string => s.replace(/[\s\p{P}\p{S}]/gu, '');
 
+const MAX_UNDO_STEPS = 50;
+
+const cloneScriptSnapshot = (script: EpisodeScriptInput): EpisodeScriptInput =>
+  JSON.parse(JSON.stringify(script)) as EpisodeScriptInput;
+
+/** 比對還原後的劇本與後端已存檔版本，精準決定 isAudioDirty 與 isVisualDirty 旗標 */
+const computeScriptDirtyDiff = (
+  target: EpisodeScriptInput,
+  baseline: EpisodeScriptInput | null
+): { audioDirty: boolean; visualDirty: boolean } => {
+  if (!baseline) return { audioDirty: true, visualDirty: true };
+  if (
+    target.voice !== baseline.voice ||
+    target.rate !== baseline.rate ||
+    (target.subtitleLeadSeconds ?? 0.5) !== (baseline.subtitleLeadSeconds ?? 0.5)
+  ) {
+    return { audioDirty: true, visualDirty: false };
+  }
+
+  const tIds = target.beats.map((b) => b.id);
+  const bIds = baseline.beats.map((b) => b.id);
+  const sameBeatSet =
+    tIds.length === bIds.length &&
+    new Set(tIds).size === tIds.length &&
+    tIds.every((id) => bIds.includes(id));
+  if (!sameBeatSet) {
+    return { audioDirty: true, visualDirty: false };
+  }
+
+  const baseById = new Map(baseline.beats.map((b) => [b.id, b]));
+  let audioDirty = false;
+  let visualDirty =
+    target.title !== baseline.title ||
+    (target.bgPattern ?? '') !== (baseline.bgPattern ?? '') ||
+    tIds.some((id, idx) => id !== bIds[idx]);
+
+  for (const tb of target.beats) {
+    const bb = baseById.get(tb.id)!;
+    if (
+      textKey(tb.narration) !== textKey(bb.narration) ||
+      (tb.sfx ?? 'pop') !== (bb.sfx ?? 'pop')
+    ) {
+      audioDirty = true;
+    }
+    if (
+      tb.narration !== bb.narration ||
+      JSON.stringify(tb.visual) !== JSON.stringify(bb.visual) ||
+      JSON.stringify(tb.subtitleLines ?? []) !== JSON.stringify(bb.subtitleLines ?? []) ||
+      JSON.stringify(tb.highlights ?? []) !== JSON.stringify(bb.highlights ?? []) ||
+      (tb.transition ?? '') !== (bb.transition ?? '') ||
+      (tb.visualScale ?? 1) !== (bb.visualScale ?? 1) ||
+      (tb.fontScale ?? 1.15) !== (bb.fontScale ?? 1.15) ||
+      (tb.holdSec ?? null) !== (bb.holdSec ?? null) ||
+      JSON.stringify(tb.chapter ?? null) !== JSON.stringify(bb.chapter ?? null)
+    ) {
+      visualDirty = true;
+    }
+  }
+  return { audioDirty, visualDirty };
+};
+
 /** 依目前各幕勾選的章節開頭，由上而下重新連續編號（1, 2, 3...） */
 const renumberChapters = (beats: ScriptBeatInput[]): ScriptBeatInput[] => {
   let chapterNum = 0;
@@ -182,6 +251,14 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   // 視覺積木挑選器彈窗、插入新幕彈窗與單幕 AI 重寫狀態
   const [pickerBeatIndex, setPickerBeatIndex] = useState<number | null>(null);
   const [regeneratingBeatId, setRegeneratingBeatId] = useState<string | null>(null);
+  const [regenNarrationTarget, setRegenNarrationTarget] = useState<{
+    beatIdx: number;
+    beatId: string;
+  } | null>(null);
+  const [regenNarrationInstruction, setRegenNarrationInstruction] = useState('');
+  const [regeneratingNarrationBeatId, setRegeneratingNarrationBeatId] = useState<string | null>(null);
+  const [draggedBeatIdx, setDraggedBeatIdx] = useState<number | null>(null);
+  const [dragOverBeatIdx, setDragOverBeatIdx] = useState<number | null>(null);
   const [dismissedRenderIds, setDismissedRenderIds] = useState<string[]>([]);
   const [insertAtIndex, setInsertAtIndex] = useState<number | null>(null);
   const [insertPrompt, setInsertPrompt] = useState('');
@@ -190,6 +267,9 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   const [insertPickerOpen, setInsertPickerOpen] = useState(false);
   const [insertingBeat, setInsertingBeat] = useState(false);
   const [playerRetryKey, setPlayerRetryKey] = useState(0);
+  const [activePlayBeatId, setActivePlayBeatId] = useState<string | null>(null);
+  const [followPlayhead, setFollowPlayhead] = useState(false);
+  const beatCardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
   // 批次多圖一鍵排鏡狀態
   const [batchOpen, setBatchOpen] = useState(false);
@@ -231,11 +311,12 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   const reviseFileInputRef = useRef<HTMLInputElement | null>(null);
   const [submittingRevise, setSubmittingRevise] = useState(false);
 
-  // 單段真人錄音狀態
+  // 單段真人錄音與單幕 AI 重配狀態
   const [recordingBeatId, setRecordingBeatId] = useState<string | null>(null);
   const [recordSec, setRecordSec] = useState(0);
   const recorderRef = useRef<ActiveWavRecorder | null>(null);
   const [uploadingAudioBeatId, setUploadingAudioBeatId] = useState<string | null>(null);
+  const [rebuildingBeatId, setRebuildingBeatId] = useState<string | null>(null);
 
   // 渲染請求狀態與畫質壓縮預設
   const [qualityPreset, setQualityPreset] = useState<RenderQualityPreset>('high');
@@ -293,14 +374,131 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   const audioEditSeqRef = useRef<number>(0);
   const isComposingRef = useRef<boolean>(false);
   const visualSaveTimerRef = useRef<number | null>(null);
+  const visualSaveDelayMsRef = useRef<number>(2500);
+  const pendingReorderBeatIdRef = useRef<string | null>(null);
   const dirtyStateRef = useRef({ isAudioDirty: false, isVisualDirty: false });
   dirtyStateRef.current = { isAudioDirty, isVisualDirty };
 
+  // 類似 Word 的全域還原／重做歷史堆疊（連續打字 550ms 內自動合併為一步，離散操作立即存一步）
+  const draftScriptRef = useRef<EpisodeScriptInput | null>(detail.script);
+  const undoStackRef = useRef<EpisodeScriptInput[]>([]);
+  const redoStackRef = useRef<EpisodeScriptInput[]>([]);
+  const typingBaselineRef = useRef<EpisodeScriptInput | null>(null);
+  const typingMergeKeyRef = useRef<string | null>(null);
+  const typingTimerRef = useRef<number | null>(null);
+  const [historyCounts, setHistoryCounts] = useState<{ undo: number; redo: number }>({
+    undo: 0,
+    redo: 0,
+  });
+
+  const syncHistoryCounts = useCallback(() => {
+    setHistoryCounts({
+      undo: undoStackRef.current.length + (typingBaselineRef.current ? 1 : 0),
+      redo: redoStackRef.current.length,
+    });
+  }, []);
+
+  const pushUndoSnapshot = useCallback((snapshot: EpisodeScriptInput) => {
+    const stack = undoStackRef.current;
+    if (
+      stack.length > 0 &&
+      JSON.stringify(stack[stack.length - 1]) === JSON.stringify(snapshot)
+    ) {
+      return;
+    }
+    stack.push(cloneScriptSnapshot(snapshot));
+    if (stack.length > MAX_UNDO_STEPS) {
+      stack.shift();
+    }
+  }, []);
+
+  const flushTypingUndo = useCallback(() => {
+    if (typingTimerRef.current !== null) {
+      window.clearTimeout(typingTimerRef.current);
+      typingTimerRef.current = null;
+    }
+    const base = typingBaselineRef.current;
+    const cur = draftScriptRef.current;
+    typingBaselineRef.current = null;
+    typingMergeKeyRef.current = null;
+    if (base && cur && JSON.stringify(base) !== JSON.stringify(cur)) {
+      pushUndoSnapshot(base);
+    }
+  }, [pushUndoSnapshot]);
+
+  const commitDraftScript = useCallback(
+    (
+      nextOrUpdater:
+        | EpisodeScriptInput
+        | ((prev: EpisodeScriptInput) => EpisodeScriptInput),
+      options?: { mode?: 'immediate' | 'debounced'; mergeKey?: string }
+    ) => {
+      const cur = draftScriptRef.current;
+      if (!cur) return;
+      const mode = options?.mode ?? 'immediate';
+      const mergeKey = options?.mergeKey ?? null;
+      const next =
+        typeof nextOrUpdater === 'function' ? nextOrUpdater(cur) : nextOrUpdater;
+      if (next === cur) return;
+
+      if (mode === 'debounced') {
+        if (typingBaselineRef.current && typingMergeKeyRef.current !== mergeKey) {
+          flushTypingUndo();
+        }
+        if (!typingBaselineRef.current) {
+          typingBaselineRef.current = cloneScriptSnapshot(cur);
+          typingMergeKeyRef.current = mergeKey;
+        }
+        if (typingTimerRef.current !== null) {
+          window.clearTimeout(typingTimerRef.current);
+        }
+        typingTimerRef.current = window.setTimeout(() => {
+          typingTimerRef.current = null;
+          flushTypingUndo();
+          syncHistoryCounts();
+        }, 550);
+      } else {
+        flushTypingUndo();
+        if (JSON.stringify(cur) !== JSON.stringify(next)) {
+          pushUndoSnapshot(cur);
+        }
+      }
+
+      redoStackRef.current = [];
+      draftScriptRef.current = next;
+      setDraftScript(next);
+      syncHistoryCounts();
+    },
+    [flushTypingUndo, pushUndoSnapshot, syncHistoryCounts]
+  );
+
   useEffect(() => {
+    return () => {
+      if (typingTimerRef.current !== null) {
+        window.clearTimeout(typingTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typingTimerRef.current !== null) {
+      window.clearTimeout(typingTimerRef.current);
+      typingTimerRef.current = null;
+    }
+    typingBaselineRef.current = null;
+    typingMergeKeyRef.current = null;
+    undoStackRef.current = [];
+    redoStackRef.current = [];
+    setHistoryCounts({ undo: 0, redo: 0 });
+    draftScriptRef.current = detail.script;
     setDraftScript(detail.script);
+    setRegenNarrationTarget(null);
+    setRegenNarrationInstruction('');
     prevDetailScriptSigRef.current = detail.script ? JSON.stringify(detail.script) : '';
     visualEditSeqRef.current = 0;
     audioEditSeqRef.current = 0;
+    visualSaveDelayMsRef.current = 2500;
+    pendingReorderBeatIdRef.current = null;
     setIsAudioDirty(false);
     setIsVisualDirty(false);
     setAutoSaveStatus('idle');
@@ -315,14 +513,25 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
     prevDetailScriptSigRef.current = incomingSig;
 
     if (!dirtyStateRef.current.isAudioDirty && !dirtyStateRef.current.isVisualDirty) {
+      if (
+        draftScriptRef.current &&
+        incomingSig !== JSON.stringify(draftScriptRef.current)
+      ) {
+        flushTypingUndo();
+        pushUndoSnapshot(draftScriptRef.current);
+        redoStackRef.current = [];
+        syncHistoryCounts();
+      }
+      draftScriptRef.current = detail.script;
       setDraftScript(detail.script);
     }
-  }, [detail.script]);
+  }, [detail.script, flushTypingUndo, pushUndoSnapshot, syncHistoryCounts]);
 
-  // 停筆 0.9 秒自動秒存純畫面／字幕／高亮修改（不觸發耗時的語音重算）
+  // 停筆 2.5 秒（調整幕次順序為 0.6 秒）自動秒存純畫面／順序修改（不觸發耗時的語音重算）
   const flushVisualSave = useCallback(
     async (scriptToSave: EpisodeScriptInput, seqAtStart?: number) => {
       const targetSeq = seqAtStart ?? visualEditSeqRef.current;
+      visualSaveDelayMsRef.current = 2500;
       setAutoSaveStatus('saving');
       try {
         const resp = await fetch(`/api/episodes/${detail.episodeId}/visuals`, {
@@ -330,14 +539,28 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             title: scriptToSave.title,
-            beats: scriptToSave.beats,
+            beats: scriptToSave.beats.map((b) => ({
+              ...b,
+              holdSec: typeof b.holdSec === 'number' ? b.holdSec : null,
+            })),
           }),
         });
         if (resp.ok) {
+          const data = await resp.json().catch(() => null);
           await onRefresh();
           if (visualEditSeqRef.current === targetSeq) {
             setIsVisualDirty(false);
             setAutoSaveStatus('saved');
+            const movedId = pendingReorderBeatIdRef.current;
+            pendingReorderBeatIdRef.current = null;
+            if (movedId && playerRef.current) {
+              const compiled = (
+                data?.timeline?.beats as CompiledEpisodeTimeline['beats'] | undefined
+              )?.find((b) => b.id === movedId);
+              if (compiled) {
+                playerRef.current.seekTo(compiled.startFrame);
+              }
+            }
           }
         } else {
           const errData = await resp.json().catch(() => ({}));
@@ -360,12 +583,13 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
     if (!isVisualDirty || !draftScript) return;
     if (isComposingRef.current) return;
     const seqSnapshot = visualEditSeqRef.current;
+    const delayMs = visualSaveDelayMsRef.current;
     visualSaveTimerRef.current = window.setTimeout(() => {
       visualSaveTimerRef.current = null;
       if (!isComposingRef.current) {
         flushVisualSave(draftScript, seqSnapshot);
       }
-    }, 2500);
+    }, delayMs);
     return () => {
       if (visualSaveTimerRef.current !== null) {
         window.clearTimeout(visualSaveTimerRef.current);
@@ -397,14 +621,135 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
     }, duration);
   }, []);
 
-  const updateBeatAudioField = (index: number, patch: Partial<ScriptBeatInput>) => {
+  const applyRestoredScript = useCallback(
+    (restored: EpisodeScriptInput) => {
+      const snap = cloneScriptSnapshot(restored);
+      draftScriptRef.current = snap;
+      setDraftScript(snap);
+      const { audioDirty, visualDirty } = computeScriptDirtyDiff(snap, detail.script);
+      audioEditSeqRef.current += 1;
+      visualEditSeqRef.current += 1;
+      setIsAudioDirty(audioDirty);
+      setIsVisualDirty(visualDirty);
+      if (!visualDirty && visualSaveTimerRef.current !== null) {
+        window.clearTimeout(visualSaveTimerRef.current);
+        visualSaveTimerRef.current = null;
+      }
+      if (!visualDirty) {
+        setAutoSaveStatus(audioDirty ? 'idle' : 'saved');
+      } else {
+        visualSaveDelayMsRef.current = 1200;
+      }
+    },
+    [detail.script]
+  );
+
+  const handleUndo = useCallback(() => {
+    flushTypingUndo();
+    const cur = draftScriptRef.current;
+    if (!cur) {
+      syncHistoryCounts();
+      return;
+    }
+    const prev = undoStackRef.current.pop();
+    if (!prev) {
+      syncHistoryCounts();
+      return;
+    }
+    redoStackRef.current.push(cloneScriptSnapshot(cur));
+    if (redoStackRef.current.length > MAX_UNDO_STEPS) {
+      redoStackRef.current.shift();
+    }
+    applyRestoredScript(prev);
+    syncHistoryCounts();
+    showToast('↩ 已還原上一步操作');
+  }, [applyRestoredScript, flushTypingUndo, showToast, syncHistoryCounts]);
+
+  const handleRedo = useCallback(() => {
+    flushTypingUndo();
+    const cur = draftScriptRef.current;
+    if (!cur) {
+      syncHistoryCounts();
+      return;
+    }
+    const next = redoStackRef.current.pop();
+    if (!next) {
+      syncHistoryCounts();
+      return;
+    }
+    pushUndoSnapshot(cur);
+    applyRestoredScript(next);
+    syncHistoryCounts();
+    showToast('↪ 已重做該步驟');
+  }, [applyRestoredScript, flushTypingUndo, pushUndoSnapshot, showToast, syncHistoryCounts]);
+
+  // 游標位於輸入框外時，支援全域 Ctrl+Z 還原與 Ctrl+Y / Ctrl+Shift+Z 重做（輸入框內保留原生逐字復原）
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.isComposing || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+      if (
+        savingScript ||
+        !!rebuildingBeatId ||
+        insertAtIndex !== null ||
+        batchOpen ||
+        pickerBeatIndex !== null ||
+        regenNarrationTarget !== null ||
+        forceRebuildConfirmOpen
+      ) {
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const key = e.key.toLowerCase();
+      if (key === 'z' && !e.shiftKey) {
+        if (undoStackRef.current.length > 0 || typingBaselineRef.current) {
+          e.preventDefault();
+          handleUndo();
+        }
+      } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+        if (redoStackRef.current.length > 0) {
+          e.preventDefault();
+          handleRedo();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    batchOpen,
+    forceRebuildConfirmOpen,
+    handleRedo,
+    handleUndo,
+    insertAtIndex,
+    pickerBeatIndex,
+    rebuildingBeatId,
+    regenNarrationTarget,
+    savingScript,
+  ]);
+
+  const updateBeatAudioField = (
+    index: number,
+    patch: Partial<ScriptBeatInput>,
+    historyOptions?: { mode?: 'immediate' | 'debounced'; mergeKey?: string }
+  ) => {
     audioEditSeqRef.current += 1;
-    setDraftScript((prev) => {
-      if (!prev || index < 0 || index >= prev.beats.length) return prev;
-      const nextBeats = [...prev.beats];
-      nextBeats[index] = { ...nextBeats[index], ...patch };
-      return { ...prev, beats: nextBeats };
-    });
+    commitDraftScript(
+      (prev) => {
+        if (index < 0 || index >= prev.beats.length) return prev;
+        const nextBeats = [...prev.beats];
+        nextBeats[index] = { ...nextBeats[index], ...patch };
+        return { ...prev, beats: nextBeats };
+      },
+      historyOptions ?? { mode: 'debounced', mergeKey: `audio-${index}` }
+    );
     setIsAudioDirty(true);
   };
 
@@ -425,45 +770,57 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
 
   const updateBeatVisual = (
     index: number,
-    updater: (prevBeat: ScriptBeatInput) => ScriptBeatInput
+    updater: (prevBeat: ScriptBeatInput) => ScriptBeatInput,
+    historyOptions?: { mode?: 'immediate' | 'debounced'; mergeKey?: string }
   ) => {
     visualEditSeqRef.current += 1;
-    let targetBeatId: string | undefined = draftScript?.beats[index]?.id;
-    setDraftScript((prev) => {
-      if (!prev || index < 0 || index >= prev.beats.length) return prev;
-      const nextBeats = [...prev.beats];
-      nextBeats[index] = updater(nextBeats[index]);
-      targetBeatId = nextBeats[index]?.id;
-      return { ...prev, beats: nextBeats };
-    });
+    let targetBeatId: string | undefined = draftScriptRef.current?.beats[index]?.id;
+    commitDraftScript(
+      (prev) => {
+        if (index < 0 || index >= prev.beats.length) return prev;
+        const nextBeats = [...prev.beats];
+        nextBeats[index] = updater(nextBeats[index]);
+        targetBeatId = nextBeats[index]?.id;
+        return { ...prev, beats: nextBeats };
+      },
+      historyOptions ?? { mode: 'debounced', mergeKey: `visual-${index}` }
+    );
     setIsVisualDirty(true);
     seekPreviewToBeat(targetBeatId);
   };
 
-  const updateBeatVisualField = (index: number, patch: Partial<ScriptBeatInput>) => {
-    updateBeatVisual(index, (prevBeat) => ({ ...prevBeat, ...patch }));
+  const updateBeatVisualField = (
+    index: number,
+    patch: Partial<ScriptBeatInput>,
+    historyOptions?: { mode?: 'immediate' | 'debounced'; mergeKey?: string }
+  ) => {
+    updateBeatVisual(index, (prevBeat) => ({ ...prevBeat, ...patch }), historyOptions);
   };
 
   const handleToggleChapter = (beatIdx: number, enabled: boolean) => {
-    if (!draftScript) return;
+    if (!draftScriptRef.current) return;
     visualEditSeqRef.current += 1;
-    const nextBeats = draftScript.beats.map((b, i) => {
-      if (i !== beatIdx) return b;
-      if (!enabled) {
-        const { chapter: _removed, ...rest } = b;
-        return rest;
-      }
-      return {
-        ...b,
-        chapter: {
-          badgeText: b.chapter?.badgeText || '1',
-          title: b.chapter?.title || `章節重點`,
-          ...(b.chapter?.bgPattern ? { bgPattern: b.chapter.bgPattern } : {}),
-        },
-      };
-    });
-    const renumbered = renumberChapters(nextBeats);
-    setDraftScript({ ...draftScript, beats: renumbered });
+    commitDraftScript(
+      (prev) => {
+        const nextBeats = prev.beats.map((b, i) => {
+          if (i !== beatIdx) return b;
+          if (!enabled) {
+            const { chapter: _removed, ...rest } = b;
+            return rest;
+          }
+          return {
+            ...b,
+            chapter: {
+              badgeText: b.chapter?.badgeText || '1',
+              title: b.chapter?.title || `章節重點`,
+              ...(b.chapter?.bgPattern ? { bgPattern: b.chapter.bgPattern } : {}),
+            },
+          };
+        });
+        return { ...prev, beats: renumberChapters(nextBeats) };
+      },
+      { mode: 'immediate' }
+    );
     setIsVisualDirty(true);
   };
 
@@ -471,19 +828,57 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
     if (!draftScript) return;
     const target = draftScript.beats[beatIdx];
     if (!target?.chapter) return;
-    updateBeatVisualField(beatIdx, {
-      chapter: { ...target.chapter, title },
-    });
+    updateBeatVisualField(
+      beatIdx,
+      { chapter: { ...target.chapter, title } },
+      { mode: 'debounced', mergeKey: `chapter-${beatIdx}` }
+    );
+  };
+
+  const moveBeatTo = (fromIdx: number, toIdx: number) => {
+    const current = draftScriptRef.current;
+    if (!current || fromIdx === toIdx) return;
+    if (
+      fromIdx < 0 ||
+      fromIdx >= current.beats.length ||
+      toIdx < 0 ||
+      toIdx >= current.beats.length
+    ) {
+      return;
+    }
+    const targetBeatId = current.beats[fromIdx]?.id || null;
+    visualEditSeqRef.current += 1;
+    visualSaveDelayMsRef.current = 600;
+    pendingReorderBeatIdRef.current = targetBeatId;
+    commitDraftScript(
+      (prev) => {
+        if (
+          fromIdx < 0 ||
+          fromIdx >= prev.beats.length ||
+          toIdx < 0 ||
+          toIdx >= prev.beats.length
+        ) {
+          return prev;
+        }
+        const nextBeats = [...prev.beats];
+        const [moved] = nextBeats.splice(fromIdx, 1);
+        nextBeats.splice(toIdx, 0, moved);
+        return { ...prev, beats: renumberChapters(nextBeats) };
+      },
+      { mode: 'immediate' }
+    );
+    setIsVisualDirty(true);
   };
 
   const handleDeleteBeat = async (beatIdx: number) => {
-    if (!draftScript || draftScript.beats.length <= 1) return;
-    const targetBeat = draftScript.beats[beatIdx];
+    const current = draftScriptRef.current;
+    if (!current || current.beats.length <= 1) return;
+    const targetBeat = current.beats[beatIdx];
     const nextBeats = renumberChapters(
-      draftScript.beats.filter((_, i) => i !== beatIdx)
+      current.beats.filter((_, i) => i !== beatIdx)
     );
-    const nextScript: EpisodeScriptInput = { ...draftScript, beats: nextBeats };
-    setDraftScript(nextScript);
+    const nextScript: EpisodeScriptInput = { ...current, beats: nextBeats };
+    commitDraftScript(nextScript, { mode: 'immediate' });
     setSavingScript(true);
     playerRef.current?.pause();
     try {
@@ -590,12 +985,16 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   };
 
   const applyInsertedBeat = (pos: number, newBeat: ScriptBeatInput) => {
-    if (!draftScript) return;
+    if (!draftScriptRef.current) return;
     audioEditSeqRef.current += 1;
-    const nextBeats = [...draftScript.beats];
-    nextBeats.splice(pos, 0, newBeat);
-    const renumbered = renumberChapters(nextBeats);
-    setDraftScript({ ...draftScript, beats: renumbered });
+    commitDraftScript(
+      (prev) => {
+        const nextBeats = [...prev.beats];
+        nextBeats.splice(pos, 0, newBeat);
+        return { ...prev, beats: renumberChapters(nextBeats) };
+      },
+      { mode: 'immediate' }
+    );
     setIsAudioDirty(true);
     closeInsertModal();
     showToast(`➕ 已插入新幕（第 ${pos + 1} 幕），微調台詞與畫面後請點擊「儲存並重算語音」`);
@@ -650,16 +1049,22 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   };
 
   const handleInsertTutorialSkeleton = () => {
-    if (!draftScript) return;
+    if (!draftScriptRef.current) return;
     audioEditSeqRef.current += 1;
-    const newBeats = buildTutorialSkeletonBeats(
-      draftScript.title || detail.episodeId,
-      draftScript.beats.map((b) => b.id)
+    let addedCount = 0;
+    commitDraftScript(
+      (prev) => {
+        const newBeats = buildTutorialSkeletonBeats(
+          prev.title || detail.episodeId,
+          prev.beats.map((b) => b.id)
+        );
+        addedCount = newBeats.length;
+        return { ...prev, beats: renumberChapters([...prev.beats, ...newBeats]) };
+      },
+      { mode: 'immediate' }
     );
-    const renumbered = renumberChapters([...draftScript.beats, ...newBeats]);
-    setDraftScript({ ...draftScript, beats: renumbered });
     setIsAudioDirty(true);
-    showToast(`📋 已於尾端插入 ${newBeats.length} 幕教學標準骨架，可自由換圖改字後儲存重算語音！`);
+    showToast(`📋 已於尾端插入 ${addedCount} 幕教學標準骨架，可自由換圖改字後儲存重算語音！`);
   };
 
   const handleBatchInsert = async () => {
@@ -723,7 +1128,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
               heading: u.title,
               imagePath: u.imagePath,
               caption: `步驟 ${idx + 1}`,
-              zoomOnAction: true,
+              zoomOnAction: false,
               frameStyle: 'macos',
               steps: [
                 { label: `點選 ${u.title}`, desc: '點擊圖片畫布可調整游標座標', x: 50, y: 50, action: 'click' },
@@ -778,8 +1183,10 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
       }
 
       audioEditSeqRef.current += 1;
-      const renumbered = renumberChapters(nextBeats);
-      setDraftScript({ ...draftScript, beats: renumbered });
+      commitDraftScript(
+        (prev) => ({ ...prev, beats: renumberChapters(nextBeats) }),
+        { mode: 'immediate' }
+      );
       setIsAudioDirty(true);
       for (const item of batchItems) URL.revokeObjectURL(item.previewUrl);
       setBatchItems([]);
@@ -912,6 +1319,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
         subtitleLines: gen.subtitleLines || [gen.narration || '補充說明'],
         highlights: gen.highlights || [],
         sfx: gen.sfx || 'pop',
+        ...(typeof gen.holdSec === 'number' ? { holdSec: gen.holdSec } : {}),
         visual: gen.visual,
       });
     } catch (err: any) {
@@ -925,7 +1333,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
     if (!draftScript) return;
     const targetBeat = draftScript.beats[beatIdx];
     const converted = convertVisualBlock(targetBeat.visual, newType, targetBeat.narration);
-    updateBeatVisualField(beatIdx, { visual: converted });
+    updateBeatVisualField(beatIdx, { visual: converted }, { mode: 'immediate' });
     const compiled = detail.timeline?.beats.find((b) => b.id === targetBeat.id);
     if (compiled && playerRef.current) {
       playerRef.current.seekTo(compiled.startFrame + 35);
@@ -956,7 +1364,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
       }
       const data = await resp.json();
       if (data?.visual) {
-        updateBeatVisualField(beatIdx, { visual: data.visual as VisualBlockSpec });
+        updateBeatVisualField(beatIdx, { visual: data.visual as VisualBlockSpec }, { mode: 'immediate' });
         const compiled = detail.timeline?.beats.find((b) => b.id === targetBeat.id);
         if (compiled && playerRef.current) {
           playerRef.current.seekTo(compiled.startFrame + 35);
@@ -967,6 +1375,69 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
       showToast(`❌ 單幕 AI 畫面重寫失敗：${err?.message || err}`);
     } finally {
       setRegeneratingBeatId(null);
+    }
+  };
+
+  const handleSubmitRegenerateNarration = async () => {
+    const current = draftScriptRef.current;
+    if (!current || !regenNarrationTarget) return;
+    const { beatIdx, beatId } = regenNarrationTarget;
+    const targetBeat = current.beats[beatIdx];
+    if (!targetBeat) return;
+
+    const prevBeat = beatIdx > 0 ? current.beats[beatIdx - 1] : undefined;
+    const nextBeat = beatIdx + 1 < current.beats.length ? current.beats[beatIdx + 1] : undefined;
+
+    setRegeneratingNarrationBeatId(beatId);
+    try {
+      const resp = await fetch(
+        `/api/episodes/${detail.episodeId}/beats/${beatId}/regenerate-narration`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            visual: targetBeat.visual,
+            instruction: regenNarrationInstruction.trim(),
+            currentNarration: targetBeat.narration,
+            prevNarration: prevBeat?.narration || '',
+            nextNarration: nextBeat?.narration || '',
+            chapterTitle: targetBeat.chapter?.title || '',
+            episodeTitle: current.title || detail.episodeId,
+          }),
+        }
+      );
+      if (!resp.ok) {
+        const errJson = await resp.json().catch(() => null);
+        throw new Error(errJson?.detail || `HTTP ${resp.status}`);
+      }
+      const data = await resp.json();
+      const nextNarration = String(data?.narration || '').trim();
+      const nextSubs: string[] = Array.isArray(data?.subtitleLines)
+        ? data.subtitleLines.map((x: unknown) => String(x).trim()).filter(Boolean)
+        : [];
+      const nextHighlights: string[] = Array.isArray(data?.highlights)
+        ? data.highlights.map((x: unknown) => String(x).trim()).filter(Boolean)
+        : targetBeat.highlights || [];
+      if (!nextNarration) {
+        throw new Error('AI 未回傳有效旁白內容');
+      }
+
+      updateBeatAudioField(
+        beatIdx,
+        {
+          narration: nextNarration,
+          subtitleLines: nextSubs.length > 0 ? nextSubs : [nextNarration],
+          highlights: nextHighlights,
+        },
+        { mode: 'immediate' }
+      );
+      setRegenNarrationTarget(null);
+      setRegenNarrationInstruction('');
+      showToast(`✨ 已依畫面重寫 ${beatId} 旁白！不滿意可點「↩ 還原」，確認後請點「儲存並重算語音 *」`);
+    } catch (err: any) {
+      showToast(`❌ 依畫面重寫旁白失敗：${err?.message || err}`);
+    } finally {
+      setRegeneratingNarrationBeatId(null);
     }
   };
 
@@ -1057,18 +1528,38 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
     }
   };
 
-  const handleSaveAndRebuild = async (forceAllVoices = false) => {
-    if (!draftScript) return;
+  const buildAudioSaveScript = (base: EpisodeScriptInput): EpisodeScriptInput => {
+    const resolvedVoice =
+      aiConfig?.ttsProvider === 'innolux_tts' &&
+      !INNOLUX_TTS_VOICES.some(([vId]) => vId === base.voice)
+        ? aiConfig.innoluxTtsVoice || 'Kore'
+        : base.voice;
+    return resolvedVoice === base.voice ? base : { ...base, voice: resolvedVoice };
+  };
+
+  const handleSaveAndRebuild = async (forceAllVoices = false, onlyBeatId?: string) => {
+    const current = draftScriptRef.current || draftScript;
+    if (!current) return;
     playerRef.current?.pause();
     // 記下送出時的編輯序號：重算期間若又有新修改，成功後不可清掉其 dirty 旗標
     const audioSeqAtSave = audioEditSeqRef.current;
     const visualSeqAtSave = visualEditSeqRef.current;
-    setSavingScript(true);
+    const payloadScript = buildAudioSaveScript(current);
+
+    if (onlyBeatId) {
+      setRebuildingBeatId(onlyBeatId);
+    } else {
+      setSavingScript(true);
+    }
     try {
       const resp = await fetch(`/api/episodes/${detail.episodeId}/script`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ script: draftScript, forceAllVoices }),
+        body: JSON.stringify({
+          script: payloadScript,
+          forceAllVoices,
+          ...(onlyBeatId ? { onlyBeats: [onlyBeatId] } : {}),
+        }),
       });
       if (!resp.ok) {
         const errJson = await resp.json().catch(() => null);
@@ -1079,14 +1570,20 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
       if (visualEditSeqRef.current === visualSeqAtSave) setIsVisualDirty(false);
       setAutoSaveStatus('saved');
       showToast(
-        forceAllVoices
-          ? '✅ 已全部重新合成 AI 語音並重算時間軸！'
-          : '✅ 已重算語音與精準時間軸！'
+        onlyBeatId
+          ? `🔄 已重配 ${onlyBeatId} AI 語音並同步時間軸！`
+          : forceAllVoices
+            ? '✅ 已全部重新合成 AI 語音並重算時間軸！'
+            : '✅ 已儲存變更並同步語音與時間軸！'
       );
     } catch (err: any) {
-      showToast(`❌ 儲存失敗：${err?.message || err}`);
+      showToast(`❌ ${onlyBeatId ? `${onlyBeatId} 重配語音` : '儲存'}失敗：${err?.message || err}`);
     } finally {
-      setSavingScript(false);
+      if (onlyBeatId) {
+        setRebuildingBeatId(null);
+      } else {
+        setSavingScript(false);
+      }
     }
   };
 
@@ -1298,9 +1795,6 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
 
   const isAgentRunning = detail.job?.runState === 'RUN_STATE_RUNNING';
   const runningRenders = detail.renders.filter((r) => r.status === 'running');
-  const compiledBeatMap = new Map(
-    (detail.timeline?.beats || []).map((b) => [b.id, b])
-  );
 
   // 統計本集每個積木已被哪幾幕使用，供挑選器顯示「已用於 #X」防重複提醒
   const usedVisualMap = useMemo(() => {
@@ -1313,7 +1807,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
     return map;
   }, [draftScript]);
 
-  // 0 延遲即時預覽時間軸：將草稿中的最新 visual / chapter / 字幕高亮直接疊合至播放器
+  // 0 延遲即時預覽時間軸：將草稿中的最新 visual / chapter / holdSec / 字幕高亮直接疊合至播放器
   // 若字幕行內容未變動，保留後端精準 word-timing；若有修改則依 build_audio.py 同款演算法估算
   const liveTimeline: CompiledEpisodeTimeline | null = useMemo(() => {
     if (!detail.timeline) return null;
@@ -1327,12 +1821,48 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
     const minSubFrames = 12;
 
     let floorFrame = 0;
+    let beatStartCursor = detail.timeline.beats[0]?.startFrame ?? Math.round(0.25 * fps);
+    let anyDurationChanged = false;
     const compiledBeats = detail.timeline.beats.map((tb) => {
       const db = draftMap.get(tb.id);
       if (!db) {
-        floorFrame = tb.startFrame + tb.audioDurationFrames;
-        return tb;
+        const startFrame = beatStartCursor;
+        const deltaStart = startFrame - tb.startFrame;
+        beatStartCursor += tb.durationInFrames;
+        floorFrame = startFrame + tb.audioDurationFrames;
+        return deltaStart === 0
+          ? tb
+          : {
+              ...tb,
+              startFrame,
+              subtitles: tb.subtitles.map((s) => ({
+                ...s,
+                startFrame: s.startFrame + deltaStart,
+                endFrame: s.endFrame + deltaStart,
+              })),
+            };
       }
+
+      const prevHold =
+        typeof tb.holdSec === 'number' && Number.isFinite(tb.holdSec)
+          ? Math.max(0, Math.min(10, Number(tb.holdSec.toFixed(2))))
+          : undefined;
+      const nextHold =
+        typeof db.holdSec === 'number' && Number.isFinite(db.holdSec)
+          ? Math.max(0, Math.min(10, Number(db.holdSec.toFixed(2))))
+          : undefined;
+      const holdChanged = prevHold !== nextHold;
+      const beatDurationFrames =
+        holdChanged && tb.audioDurationFrames > 0
+          ? tb.audioDurationFrames + Math.round((nextHold ?? 0.55) * fps)
+          : tb.durationInFrames;
+      if (beatDurationFrames !== tb.durationInFrames) {
+        anyDurationChanged = true;
+      }
+
+      const startFrame = beatStartCursor;
+      const deltaStart = startFrame - tb.startFrame;
+      beatStartCursor += beatDurationFrames;
 
       const lines =
         db.subtitleLines && db.subtitleLines.length > 0
@@ -1347,6 +1877,8 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
       if (sameLines) {
         newSubs = tb.subtitles.map((s) => ({
           ...s,
+          startFrame: s.startFrame + deltaStart,
+          endFrame: s.endFrame + deltaStart,
           highlights: db.highlights || [],
         }));
       } else {
@@ -1355,7 +1887,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
           lines.reduce((acc, l) => acc + Math.max(1, l.trim().length), 0)
         );
         const starts: number[] = [];
-        let cursor = tb.startFrame;
+        let cursor = startFrame;
         for (const line of lines) {
           starts.push(cursor);
           cursor += Math.max(
@@ -1368,7 +1900,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
         for (let i = 1; i < shown.length; i += 1) {
           shown[i] = Math.max(shown[i], shown[i - 1] + 1);
         }
-        const ends = [...shown.slice(1), tb.startFrame + tb.audioDurationFrames + tailFrames];
+        const ends = [...shown.slice(1), startFrame + tb.audioDurationFrames + tailFrames];
         ends[ends.length - 1] = Math.max(ends[ends.length - 1], shown[shown.length - 1] + minSubFrames);
 
         newSubs = lines.map((line, idx) => ({
@@ -1380,9 +1912,12 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
         }));
       }
 
-      floorFrame = tb.startFrame + tb.audioDurationFrames;
+      floorFrame = startFrame + tb.audioDurationFrames;
       return {
         ...tb,
+        startFrame,
+        durationInFrames: beatDurationFrames,
+        holdSec: nextHold,
         chapter: db.chapter,
         visual: db.visual,
         sfx: db.sfx,
@@ -1407,13 +1942,129 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
       }
     }
 
+    const totalFrames = anyDurationChanged
+      ? beatStartCursor + Math.round(0.65 * fps)
+      : detail.timeline.totalFrames;
+
     return {
       ...detail.timeline,
       title: draftScript.title || detail.timeline.title,
       bgPattern: draftScript.bgPattern ?? detail.timeline.bgPattern,
+      totalFrames,
+      totalSeconds: anyDurationChanged
+        ? Number((totalFrames / fps).toFixed(3))
+        : detail.timeline.totalSeconds,
       beats: compiledBeats,
     };
   }, [detail.timeline, draftScript]);
+
+  const compiledBeatMap = new Map(
+    ((liveTimeline ?? detail.timeline)?.beats || []).map((b) => [b.id, b])
+  );
+
+  const activeTimeline = liveTimeline || detail.timeline;
+  const activeTimelineRef = useRef<CompiledEpisodeTimeline | null>(null);
+  activeTimelineRef.current = activeTimeline ?? null;
+
+  const resolveBeatIdAtFrame = useCallback(
+    (timeline: CompiledEpisodeTimeline | null, frame: number): string | null => {
+      if (!timeline || timeline.beats.length === 0) return null;
+      const beats = timeline.beats;
+      if (frame < beats[0].startFrame) return beats[0].id;
+      for (let i = 0; i < beats.length; i += 1) {
+        const b = beats[i];
+        if (frame >= b.startFrame && frame < b.startFrame + b.durationInFrames) {
+          return b.id;
+        }
+      }
+      return beats[beats.length - 1].id;
+    },
+    []
+  );
+
+  const scrollBeatCardIntoView = useCallback((beatId: string | null) => {
+    if (!beatId) return;
+    const el = beatCardRefs.current.get(beatId);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, []);
+
+  const hasMountedPlayer = Boolean(detail.timeline && draftScript);
+
+  useEffect(() => {
+    if (!hasMountedPlayer) return;
+    const player = playerRef.current;
+    const syncFromFrame = (frame: number) => {
+      const nextId = resolveBeatIdAtFrame(activeTimelineRef.current, frame);
+      if (nextId !== null) {
+        setActivePlayBeatId((prev) => (prev === nextId ? prev : nextId));
+      }
+    };
+
+    if (!player) {
+      const firstId = activeTimelineRef.current?.beats[0]?.id ?? null;
+      setActivePlayBeatId(firstId);
+      return;
+    }
+
+    const initFrame = player.getCurrentFrame?.();
+    if (typeof initFrame === 'number') {
+      syncFromFrame(initFrame);
+    }
+
+    const onFrameUpdate: CallbackListener<'frameupdate'> = (e) => {
+      syncFromFrame(e.detail.frame);
+    };
+    const onSeeked: CallbackListener<'seeked'> = (e) => {
+      syncFromFrame(e.detail.frame);
+    };
+
+    player.addEventListener('frameupdate', onFrameUpdate);
+    player.addEventListener('seeked', onSeeked);
+    return () => {
+      player.removeEventListener('frameupdate', onFrameUpdate);
+      player.removeEventListener('seeked', onSeeked);
+    };
+  }, [
+    detail.episodeId,
+    detail.audioVersion,
+    detail.timeline?.totalFrames,
+    playerRetryKey,
+    hasMountedPlayer,
+    resolveBeatIdAtFrame,
+  ]);
+
+  useEffect(() => {
+    if (!activeTimeline) return;
+    const curFrame = playerRef.current?.getCurrentFrame?.();
+    const nextId =
+      typeof curFrame === 'number'
+        ? resolveBeatIdAtFrame(activeTimeline, curFrame)
+        : activeTimeline.beats[0]?.id ?? null;
+    if (nextId !== null) {
+      setActivePlayBeatId((prev) => (prev === nextId ? prev : nextId));
+    }
+  }, [activeTimeline, resolveBeatIdAtFrame]);
+
+  useEffect(() => {
+    if (!followPlayhead || !activePlayBeatId) return;
+    scrollBeatCardIntoView(activePlayBeatId);
+  }, [activePlayBeatId, followPlayhead, scrollBeatCardIntoView]);
+
+  const jumpPlayerToBeat = useCallback(
+    (beatId: string | undefined) => {
+      if (!beatId) return;
+      const compiled = (liveTimeline ?? detail.timeline)?.beats.find((b) => b.id === beatId);
+      if (compiled && playerRef.current) {
+        const targetFrame =
+          compiled.startFrame + Math.min(20, Math.max(0, Math.floor(compiled.durationInFrames * 0.2)));
+        playerRef.current.seekTo(targetFrame);
+      }
+      setActivePlayBeatId(beatId);
+    },
+    [liveTimeline, detail.timeline]
+  );
 
   // 若劇本與時間軸尚在初次產製中（或處於「分鏡大綱審核」階段）
   if (!detail.timeline || !draftScript) {
@@ -1653,35 +2304,76 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
             gap: 10,
           }}
         >
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <input
               className="wb-input"
               value={draftScript.title}
               onChange={(e) => {
                 visualEditSeqRef.current += 1;
-                setDraftScript({ ...draftScript, title: e.target.value });
+                commitDraftScript(
+                  (prev) => ({ ...prev, title: e.target.value }),
+                  { mode: 'debounced', mergeKey: 'episode-title' }
+                );
                 setIsVisualDirty(true);
               }}
-              style={{ fontWeight: 700, fontSize: 15, flex: 1 }}
+              style={{ fontWeight: 700, fontSize: 15, flex: 1, minWidth: 180 }}
             />
-            <button
-              className={`wb-btn ${isAudioDirty ? 'wb-btn-primary' : ''}`}
-              onClick={() => handleSaveAndRebuild(false)}
-              disabled={savingScript}
-              style={{ whiteSpace: 'nowrap' }}
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                flexShrink: 0,
+              }}
             >
-              {savingScript ? <Loader2 size={15} className="spin" /> : <Save size={15} />}
-              {savingScript
-                ? '合成時間軸中...'
-                : isAudioDirty
-                  ? '儲存並重算語音 *'
-                  : '重算語音時間軸'}
-            </button>
+              <button
+                type="button"
+                className="wb-btn"
+                onClick={handleUndo}
+                disabled={historyCounts.undo === 0 || savingScript || !!rebuildingBeatId}
+                title={
+                  historyCounts.undo > 0
+                    ? `還原上一步操作（尚有 ${historyCounts.undo} 步，輸入框外可按 Ctrl+Z）`
+                    : '目前沒有可還原的步驟'
+                }
+                style={{ padding: '6px 9px', fontSize: 12.5, whiteSpace: 'nowrap' }}
+              >
+                <Undo2 size={14} />
+                還原
+              </button>
+              <button
+                type="button"
+                className="wb-btn"
+                onClick={handleRedo}
+                disabled={historyCounts.redo === 0 || savingScript || !!rebuildingBeatId}
+                title={
+                  historyCounts.redo > 0
+                    ? `重做已還原的步驟（尚有 ${historyCounts.redo} 步，輸入框外可按 Ctrl+Y）`
+                    : '目前沒有可重做的步驟'
+                }
+                style={{ padding: '6px 9px', fontSize: 12.5, whiteSpace: 'nowrap' }}
+              >
+                <Redo2 size={14} />
+                重做
+              </button>
+            </div>
+            {isAudioDirty && (
+              <button
+                className="wb-btn wb-btn-primary"
+                onClick={() => handleSaveAndRebuild(false)}
+                disabled={savingScript || !!rebuildingBeatId}
+                title="儲存並同步已修改或新增分鏡的語音與字幕時間軸（未改動的舊幕會沿用快取不重錄）"
+                style={{ whiteSpace: 'nowrap' }}
+              >
+                {savingScript ? <Loader2 size={15} className="spin" /> : <Save size={15} />}
+                {savingScript ? '同步時間軸中...' : '儲存變更並同步 *'}
+              </button>
+            )}
             <button
               type="button"
               className="wb-btn"
               onClick={() => setForceRebuildConfirmOpen(true)}
-              disabled={savingScript}
+              disabled={savingScript || !!rebuildingBeatId}
               title="依目前聲線與語速強制重錄全部 AI 語音（保留自備真人錄音）"
               style={{ whiteSpace: 'nowrap' }}
             >
@@ -1703,7 +2395,11 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                 onChange={(e) => {
                   stopVoicePreview();
                   audioEditSeqRef.current += 1;
-                  setDraftScript({ ...draftScript, voice: e.target.value });
+                  const nextVoice = e.target.value;
+                  commitDraftScript(
+                    (prev) => ({ ...prev, voice: nextVoice }),
+                    { mode: 'immediate' }
+                  );
                   setIsAudioDirty(true);
                 }}
                 title="目前使用 INNOLUX 語音引擎，切換聲線後請點擊「儲存並重算語音」"
@@ -1754,7 +2450,11 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                 onChange={(e) => {
                   stopVoicePreview();
                   audioEditSeqRef.current += 1;
-                  setDraftScript({ ...draftScript, voice: e.target.value });
+                  const nextVoice = e.target.value;
+                  commitDraftScript(
+                    (prev) => ({ ...prev, voice: nextVoice }),
+                    { mode: 'immediate' }
+                  );
                   setIsAudioDirty(true);
                 }}
               >
@@ -1788,7 +2488,10 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                   const pct = Number.isNaN(raw) ? 0 : Math.max(-50, Math.min(100, raw));
                   const formatted = `${pct >= 0 ? '+' : ''}${pct}%`;
                   audioEditSeqRef.current += 1;
-                  setDraftScript({ ...draftScript, rate: formatted });
+                  commitDraftScript(
+                    (prev) => ({ ...prev, rate: formatted }),
+                    { mode: 'debounced', mergeKey: 'episode-rate' }
+                  );
                   setIsAudioDirty(true);
                 }}
                 style={{ width: 72, padding: '5px 8px', fontSize: 12.5 }}
@@ -1839,7 +2542,11 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                 value={draftScript.subtitleLeadSeconds ?? 0.5}
                 onChange={(e) => {
                   audioEditSeqRef.current += 1;
-                  setDraftScript({ ...draftScript, subtitleLeadSeconds: Number(e.target.value) });
+                  const leadVal = Number(e.target.value);
+                  commitDraftScript(
+                    (prev) => ({ ...prev, subtitleLeadSeconds: leadVal }),
+                    { mode: 'immediate' }
+                  );
                   setIsAudioDirty(true);
                 }}
                 style={{ width: 70, padding: '5px 8px', fontSize: 12.5 }}
@@ -2001,19 +2708,58 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
             const isRecThis = recordingBeatId === beat.id;
             const isUploadingThis = uploadingAudioBeatId === beat.id;
 
+            const isDragSource = draggedBeatIdx === idx;
+            const isDropTarget =
+              dragOverBeatIdx === idx && draggedBeatIdx !== null && draggedBeatIdx !== idx;
+            const dropBefore = isDropTarget && draggedBeatIdx !== null && draggedBeatIdx > idx;
+            const dropAfter = isDropTarget && draggedBeatIdx !== null && draggedBeatIdx < idx;
+            const isPlayingBeat = activePlayBeatId === beat.id;
+
             return (
               <React.Fragment key={beat.id}>
                 <div
+                  ref={(el) => {
+                    if (el) {
+                      beatCardRefs.current.set(beat.id, el);
+                    } else {
+                      beatCardRefs.current.delete(beat.id);
+                    }
+                  }}
                   className="wb-card"
+                  onDragOver={(e) => {
+                    if (draggedBeatIdx === null || draggedBeatIdx === idx || savingScript) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    if (dragOverBeatIdx !== idx) setDragOverBeatIdx(idx);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    const raw = e.dataTransfer.getData('text/plain');
+                    const parsed = raw ? parseInt(raw, 10) : NaN;
+                    const fromIdx = draggedBeatIdx ?? (Number.isInteger(parsed) ? parsed : -1);
+                    setDraggedBeatIdx(null);
+                    setDragOverBeatIdx(null);
+                    if (fromIdx >= 0 && fromIdx !== idx) {
+                      moveBeatTo(fromIdx, idx);
+                    }
+                  }}
                   style={{
                     padding: '12px 14px',
                     display: 'flex',
                     flexDirection: 'column',
                     gap: 9,
+                    opacity: isDragSource ? 0.55 : 1,
+                    borderColor: isPlayingBeat ? 'var(--accent-bright)' : undefined,
+                    boxShadow: isPlayingBeat
+                      ? '0 0 0 1.5px var(--accent-bright), 0 6px 20px rgba(59, 130, 246, 0.14)'
+                      : undefined,
+                    borderTop: dropBefore ? '2.5px solid var(--accent-bright)' : undefined,
+                    borderBottom: dropAfter ? '2.5px solid var(--accent-bright)' : undefined,
+                    transition: 'opacity 0.15s, border-color 0.18s, box-shadow 0.18s',
                   }}
                 >
-                {/* 分鏡標頭：點擊編號跳轉播放器，點擊積木膠囊打開 27 種縮圖選單 */}
-                {/* 第一列：分鏡編號、轉場選擇（左）與秒數、刪除按鈕（右） */}
+                {/* 分鏡標頭：點擊編號跳轉播放器，點擊積木膠囊打開 102 種縮圖選單 */}
+                {/* 第一列：拖曳手把、分鏡編號、轉場選擇（左）與秒數、上下移動、刪除按鈕（右） */}
                 <div
                   style={{
                     display: 'flex',
@@ -2024,6 +2770,36 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    {draftScript.beats.length > 1 && (
+                      <span
+                        draggable={!savingScript}
+                        onDragStart={(e) => {
+                          e.stopPropagation();
+                          setDraggedBeatIdx(idx);
+                          setDragOverBeatIdx(idx);
+                          e.dataTransfer.effectAllowed = 'move';
+                          e.dataTransfer.setData('text/plain', String(idx));
+                        }}
+                        onDragEnd={() => {
+                          setDraggedBeatIdx(null);
+                          setDragOverBeatIdx(null);
+                        }}
+                        title="按住拖曳調整此幕順序"
+                        aria-label={`拖曳移動第 ${idx + 1} 幕`}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          padding: '4px 3px',
+                          borderRadius: 6,
+                          color: 'var(--text-muted)',
+                          cursor: savingScript ? 'not-allowed' : 'grab',
+                          userSelect: 'none',
+                        }}
+                      >
+                        <GripVertical size={14} />
+                      </span>
+                    )}
                     <span
                       onClick={() => {
                         if (compiled && playerRef.current) {
@@ -2033,8 +2809,8 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                       style={{
                         padding: '4px 10px',
                         borderRadius: 7,
-                        background: 'var(--accent-soft)',
-                        color: 'var(--accent-bright)',
+                        background: isPlayingBeat ? 'var(--accent)' : 'var(--accent-soft)',
+                        color: isPlayingBeat ? '#fff' : 'var(--accent-bright)',
                         fontWeight: 800,
                         fontSize: 12,
                         display: 'inline-flex',
@@ -2048,14 +2824,35 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                       #{idx + 1} {beat.id}
                     </span>
 
+                    {isPlayingBeat && (
+                      <span
+                        style={{
+                          padding: '2px 8px',
+                          borderRadius: 999,
+                          background: 'rgba(16, 185, 129, 0.14)',
+                          border: '1px solid rgba(16, 185, 129, 0.45)',
+                          color: 'var(--success)',
+                          fontWeight: 700,
+                          fontSize: 11,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                        }}
+                      >
+                        ● 目前播放畫面
+                      </span>
+                    )}
+
                     <select
                       className="wb-select"
                       value={beat.transition ?? ''}
                       onChange={(e) => {
                         const val = e.target.value as TransitionType | '';
-                        updateBeatVisualField(idx, {
-                          transition: val === '' ? undefined : val,
-                        });
+                        updateBeatVisualField(
+                          idx,
+                          { transition: val === '' ? undefined : val },
+                          { mode: 'immediate' }
+                        );
                       }}
                       title="切換此幕轉場運鏡（未指定時自動輪替）"
                       style={{
@@ -2095,22 +2892,46 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                       </span>
                     )}
                     {draftScript.beats.length > 1 && (
-                      <button
-                        type="button"
-                        className="wb-btn"
-                        style={{
-                          padding: '3px 9px',
-                          fontSize: 11.5,
-                          height: 26,
-                          color: 'var(--danger)',
-                          borderColor: 'rgba(239, 68, 68, 0.35)',
-                        }}
-                        disabled={savingScript}
-                        onClick={() => handleDeleteBeat(idx)}
-                        title="刪除此幕並自動重算章節與時間軸"
-                      >
-                        <Trash2 size={12} /> 刪除
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          className="wb-btn"
+                          style={{ padding: '3px 7px', height: 26 }}
+                          disabled={idx === 0 || savingScript}
+                          onClick={() => moveBeatTo(idx, idx - 1)}
+                          title="上移一幕"
+                          aria-label={`上移第 ${idx + 1} 幕`}
+                        >
+                          <ArrowUp size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          className="wb-btn"
+                          style={{ padding: '3px 7px', height: 26 }}
+                          disabled={idx === draftScript.beats.length - 1 || savingScript}
+                          onClick={() => moveBeatTo(idx, idx + 1)}
+                          title="下移一幕"
+                          aria-label={`下移第 ${idx + 1} 幕`}
+                        >
+                          <ArrowDown size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          className="wb-btn"
+                          style={{
+                            padding: '3px 9px',
+                            fontSize: 11.5,
+                            height: 26,
+                            color: 'var(--danger)',
+                            borderColor: 'rgba(239, 68, 68, 0.35)',
+                          }}
+                          disabled={savingScript}
+                          onClick={() => handleDeleteBeat(idx)}
+                          title="刪除此幕並自動重算章節與時間軸"
+                        >
+                          <Trash2 size={12} /> 刪除
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
@@ -2201,9 +3022,11 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                         onChange={(e) => {
                           const raw = parseInt(e.target.value, 10);
                           const pct = Number.isNaN(raw) ? 100 : Math.max(75, Math.min(140, raw));
-                          updateBeatVisualField(idx, {
-                            visualScale: pct === 100 ? undefined : Number((pct / 100).toFixed(2)),
-                          });
+                          updateBeatVisualField(
+                            idx,
+                            { visualScale: pct === 100 ? undefined : Number((pct / 100).toFixed(2)) },
+                            { mode: 'debounced', mergeKey: `scale-${idx}` }
+                          );
                         }}
                         style={{ width: 78, padding: '2px 8px', fontSize: 12, height: 26, textAlign: 'center' }}
                       />
@@ -2239,9 +3062,11 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                         onChange={(e) => {
                           const raw = parseInt(e.target.value, 10);
                           const pct = Number.isNaN(raw) ? 115 : Math.max(75, Math.min(160, raw));
-                          updateBeatVisualField(idx, {
-                            fontScale: pct === 115 ? undefined : Number((pct / 100).toFixed(2)),
-                          });
+                          updateBeatVisualField(
+                            idx,
+                            { fontScale: pct === 115 ? undefined : Number((pct / 100).toFixed(2)) },
+                            { mode: 'debounced', mergeKey: `fontScale-${idx}` }
+                          );
                         }}
                         style={{ width: 78, padding: '2px 8px', fontSize: 12, height: 26, textAlign: 'center' }}
                       />
@@ -2254,6 +3079,49 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                         <option value="140" />
                         <option value="155" />
                       </datalist>
+                    </label>
+
+                    <label
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        fontSize: 11.5,
+                        color: 'var(--text-muted)',
+                      }}
+                      title="語音說完後的額外停頓留白秒數（0 ～ 10 秒，預設 0.55 秒；分層 SVG 預設 1.2 秒，調整後自動儲存不需重算語音）"
+                    >
+                      <span>⏱️ 停留</span>
+                      <input
+                        type="number"
+                        className="wb-input"
+                        min={0}
+                        max={10}
+                        step={0.1}
+                        placeholder="0.55"
+                        value={typeof beat.holdSec === 'number' ? beat.holdSec : ''}
+                        onChange={(e) => {
+                          const raw = e.target.value.trim();
+                          if (!raw) {
+                            updateBeatVisualField(
+                              idx,
+                              { holdSec: undefined },
+                              { mode: 'debounced', mergeKey: `holdSec-${idx}` }
+                            );
+                            return;
+                          }
+                          const val = parseFloat(raw);
+                          if (Number.isNaN(val)) return;
+                          const clamped = Math.max(0, Math.min(10, Math.round(val * 100) / 100));
+                          updateBeatVisualField(
+                            idx,
+                            { holdSec: clamped },
+                            { mode: 'debounced', mergeKey: `holdSec-${idx}` }
+                          );
+                        }}
+                        style={{ width: 68, padding: '2px 8px', fontSize: 12, height: 26, textAlign: 'center' }}
+                      />
+                      <span>秒</span>
                     </label>
                   </div>
                 </div>
@@ -2307,9 +3175,75 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
 
                 {/* 口播旁白與字幕斷句合一編輯框（按 Enter 換行即為字幕換頁，不影響語音念法） */}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                  <span style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 600 }}>
-                    🎙️ 口播旁白台詞（按 Enter 換行即決定字幕斷句，改字才需點上方「儲存並重算語音」）
-                  </span>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <span style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 600 }}>
+                      🎙️ 口播旁白台詞（按 Enter 換行即決定字幕斷句，改字可按右側「重配 AI 語音」）
+                    </span>
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                      <button
+                        type="button"
+                        className="wb-btn"
+                        disabled={regeneratingNarrationBeatId === beat.id || savingScript || !!rebuildingBeatId}
+                        onClick={() => {
+                          setRegenNarrationTarget({ beatIdx: idx, beatId: beat.id });
+                          setRegenNarrationInstruction('');
+                        }}
+                        title="由 AI 讀取本幕視覺積木（含圖片原圖）與前後幕脈絡，重新撰寫口播旁白、字幕斷句與高亮詞"
+                        style={{
+                          padding: '3px 9px',
+                          fontSize: 11.5,
+                          height: 25,
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {regeneratingNarrationBeatId === beat.id ? (
+                          <Loader2 size={12} className="spin" />
+                        ) : (
+                          <Wand2 size={12} />
+                        )}
+                        {regeneratingNarrationBeatId === beat.id ? '生成旁白中...' : '依畫面重寫旁白'}
+                      </button>
+                      {!customFile && (() => {
+                        const savedBeat = detail.script?.beats.find((sb) => sb.id === beat.id);
+                        const beatAudioPending =
+                          !savedBeat || textKey(savedBeat.narration) !== textKey(beat.narration);
+                        return (
+                          <button
+                            type="button"
+                            className={`wb-btn ${beatAudioPending ? 'wb-btn-primary' : ''}`}
+                            onClick={() => handleSaveAndRebuild(false, beat.id)}
+                            disabled={savingScript || !!recordingBeatId || !!rebuildingBeatId}
+                            title="依目前設定的聲線與這幕台詞，單獨重新合成這一幕的 AI 語音並更新時間軸"
+                            style={{
+                              padding: '3px 9px',
+                              fontSize: 11.5,
+                              height: 25,
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {rebuildingBeatId === beat.id ? (
+                              <Loader2 size={12} className="spin" />
+                            ) : (
+                              <RotateCcw size={12} />
+                            )}
+                            {rebuildingBeatId === beat.id
+                              ? '重配中...'
+                              : beatAudioPending
+                                ? '重配 AI 語音 *'
+                                : '重配 AI 語音'}
+                          </button>
+                        );
+                      })()}
+                    </div>
+                  </div>
                   <textarea
                     className="wb-textarea"
                     rows={2}
@@ -2329,15 +3263,17 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                         .map((s) => s.trim())
                         .filter(Boolean);
                       if (textKey(raw) === textKey(beat.narration)) {
-                        updateBeatVisualField(idx, {
-                          narration: raw,
-                          subtitleLines: nextSubs,
-                        });
+                        updateBeatVisualField(
+                          idx,
+                          { narration: raw, subtitleLines: nextSubs },
+                          { mode: 'debounced', mergeKey: `narration-${idx}` }
+                        );
                       } else {
-                        updateBeatAudioField(idx, {
-                          narration: raw,
-                          subtitleLines: nextSubs,
-                        });
+                        updateBeatAudioField(
+                          idx,
+                          { narration: raw, subtitleLines: nextSubs },
+                          { mode: 'debounced', mergeKey: `narration-${idx}` }
+                        );
                       }
                     }}
                     style={{ fontSize: 13.5, lineHeight: 1.55, padding: '8px 10px' }}
@@ -2371,6 +3307,18 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                     beatDurationSec={
                       compiled ? compiled.durationInFrames / (detail.timeline?.fps || 30) : undefined
                     }
+                    beatAudioDurationSec={
+                      compiled ? compiled.audioDurationFrames / (detail.timeline?.fps || 30) : undefined
+                    }
+                    beatSubtitles={
+                      compiled
+                        ? (compiled.subtitles || []).map((s) => ({
+                            startFrame: Math.max(0, s.startFrame - compiled.startFrame),
+                            endFrame: Math.max(0, s.endFrame - compiled.startFrame),
+                            text: s.text,
+                          }))
+                        : undefined
+                    }
                     onChange={(nextOrUpdater) =>
                       updateBeatVisual(idx, (prevBeat) => ({
                         ...prevBeat,
@@ -2398,7 +3346,11 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                   <HighlightChipsInput
                     highlights={beat.highlights || []}
                     onChange={(nextHighlights) =>
-                      updateBeatVisualField(idx, { highlights: nextHighlights })
+                      updateBeatVisualField(
+                        idx,
+                        { highlights: nextHighlights },
+                        { mode: 'debounced', mergeKey: `highlights-${idx}` }
+                      )
                     }
                   />
                 </div>
@@ -2416,10 +3368,22 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                   }}
                 >
                   <span style={{ color: customFile ? 'var(--success)' : 'var(--text-muted)' }}>
-                    {customFile ? `🎙️ 自備真人配音 (${customFile})` : '🤖 Edge TTS 自動配音'}
+                    {customFile
+                      ? `🎙️ 自備真人配音 (${customFile})`
+                      : aiConfig?.ttsProvider === 'innolux_tts'
+                        ? `🤖 INNOLUX · ${
+                            INNOLUX_TTS_VOICES.some(([vId]) => vId === draftScript.voice)
+                              ? draftScript.voice
+                              : aiConfig.innoluxTtsVoice || 'Kore'
+                          } 配音`
+                        : aiConfig?.ttsProvider === 'openai_tts'
+                          ? `🤖 內網 TTS · ${aiConfig.ttsVoice || aiConfig.ttsModel || '預設'} 配音`
+                          : aiConfig?.ttsProvider === 'windows_sapi'
+                            ? `🤖 離線 SAPI5 · ${aiConfig.ttsOfflineVoice || '繁中語音'} 配音`
+                            : `🤖 Edge TTS · ${draftScript.voice === 'zh-TW-HsiaoYuNeural' ? '曉雨' : '曉臻'} 配音`}
                   </span>
 
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
                     {isUploadingThis ? (
                       <span style={{ color: 'var(--accent-bright)', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                         <Loader2 size={13} className="spin" /> 處理音檔中...
@@ -2445,7 +3409,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                           className="wb-btn"
                           style={{ padding: '4px 9px', fontSize: 12 }}
                           onClick={() => handleStartRecord(beat.id)}
-                          disabled={!!recordingBeatId}
+                          disabled={!!recordingBeatId || savingScript || !!rebuildingBeatId}
                           title="直接用麥克風錄製此段旁白"
                         >
                           <Mic size={12} />
@@ -2647,7 +3611,189 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
           paddingRight: 2,
         }}
       >
-        <div className="wb-card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div className="wb-card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {(() => {
+            const beats = draftScript.beats;
+            const resolvedIdx = Math.max(
+              0,
+              beats.findIndex((b) => b.id === activePlayBeatId)
+            );
+            const currentBeat = beats[resolvedIdx];
+            const currentVisualLabel = currentBeat
+              ? CATALOG_BY_TYPE[currentBeat.visual.type]?.label || currentBeat.visual.type
+              : '';
+            const prevBeat = resolvedIdx > 0 ? beats[resolvedIdx - 1] : undefined;
+            const nextBeat = resolvedIdx < beats.length - 1 ? beats[resolvedIdx + 1] : undefined;
+            return (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  flexWrap: 'wrap',
+                  padding: '6px 10px',
+                  borderRadius: 9,
+                  background: 'var(--bg-elevated)',
+                  border: '1px solid var(--border-subtle)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap', minWidth: 0 }}>
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      padding: '3px 9px',
+                      borderRadius: 7,
+                      background: 'var(--accent)',
+                      color: '#fff',
+                      fontWeight: 800,
+                      fontSize: 12,
+                      flexShrink: 0,
+                    }}
+                  >
+                    <Play size={10} />
+                    目前：#{resolvedIdx + 1} {currentBeat?.id ?? '-'}
+                    <span style={{ opacity: 0.8, fontWeight: 600 }}>
+                      / {beats.length}
+                    </span>
+                  </span>
+                  {currentBeat?.chapter && (
+                    <span
+                      style={{
+                        padding: '2px 8px',
+                        borderRadius: 6,
+                        background: 'var(--accent-soft)',
+                        color: 'var(--accent-bright)',
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        maxWidth: 180,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                      title={`第 ${currentBeat.chapter.badgeText} 章：${currentBeat.chapter.title}`}
+                    >
+                      第 {currentBeat.chapter.badgeText} 章・{currentBeat.chapter.title}
+                    </span>
+                  )}
+                  {currentBeat && (
+                    <span
+                      style={{
+                        fontSize: 11.5,
+                        color: 'var(--text-secondary)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        maxWidth: 220,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                      title={`${currentVisualLabel} (${currentBeat.visual.type})`}
+                    >
+                      <Palette size={11} style={{ color: 'var(--accent-bright)', flexShrink: 0 }} />
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{currentVisualLabel}</span>
+                    </span>
+                  )}
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    className="wb-pill"
+                    disabled={!prevBeat}
+                    onClick={() => jumpPlayerToBeat(prevBeat?.id)}
+                    title={prevBeat ? `跳至上一幕（#${resolvedIdx} ${prevBeat.id}）` : '已是第一幕'}
+                    style={{
+                      padding: '3px 7px',
+                      fontSize: 11.5,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 2,
+                      opacity: prevBeat ? 1 : 0.45,
+                      cursor: prevBeat ? 'pointer' : 'not-allowed',
+                    }}
+                  >
+                    <ChevronLeft size={13} />
+                    上一幕
+                  </button>
+                  <button
+                    type="button"
+                    className="wb-pill"
+                    disabled={!nextBeat}
+                    onClick={() => jumpPlayerToBeat(nextBeat?.id)}
+                    title={nextBeat ? `跳至下一幕（#${resolvedIdx + 2} ${nextBeat.id}）` : '已是最後一幕'}
+                    style={{
+                      padding: '3px 7px',
+                      fontSize: 11.5,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 2,
+                      opacity: nextBeat ? 1 : 0.45,
+                      cursor: nextBeat ? 'pointer' : 'not-allowed',
+                    }}
+                  >
+                    下一幕
+                    <ChevronRight size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="wb-pill"
+                    disabled={!currentBeat}
+                    onClick={() => scrollBeatCardIntoView(currentBeat?.id ?? null)}
+                    title="將左側分鏡編輯區捲動至目前播放的這一幕，方便立即修改"
+                    style={{
+                      padding: '3px 9px',
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      color: 'var(--accent-bright)',
+                      borderColor: 'var(--accent-bright)',
+                      background: 'var(--accent-soft)',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                    }}
+                  >
+                    <Crosshair size={12} />
+                    定位此幕
+                  </button>
+                  <label
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      fontSize: 11.5,
+                      color: followPlayhead ? 'var(--accent-bright)' : 'var(--text-secondary)',
+                      fontWeight: followPlayhead ? 700 : 500,
+                      cursor: 'pointer',
+                      userSelect: 'none',
+                      padding: '3px 7px',
+                      borderRadius: 999,
+                      border: `1px solid ${followPlayhead ? 'var(--accent-bright)' : 'var(--border-subtle)'}`,
+                      background: followPlayhead ? 'var(--accent-soft)' : 'transparent',
+                    }}
+                    title="開啟後播放器跨幕時會自動捲動左側對應分鏡卡（預設關閉以免打字中畫面跳走）"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={followPlayhead}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        setFollowPlayhead(checked);
+                        if (checked && currentBeat?.id) {
+                          scrollBeatCardIntoView(currentBeat.id);
+                        }
+                      }}
+                      style={{ margin: 0, cursor: 'pointer' }}
+                    />
+                    跟隨捲動
+                  </label>
+                </div>
+              </div>
+            );
+          })()}
           <div
             style={{
               width: '100%',
@@ -2675,10 +3821,10 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                 bgmVolume,
               }}
               initialFrame={Math.min(
-                Math.max(0, detail.timeline.totalFrames - 1),
-                (detail.timeline.beats[0]?.startFrame ?? 0) + 32
+                Math.max(0, (liveTimeline || detail.timeline).totalFrames - 1),
+                ((liveTimeline || detail.timeline).beats[0]?.startFrame ?? 0) + 32
               )}
-              durationInFrames={Math.max(1, detail.timeline.totalFrames)}
+              durationInFrames={Math.max(1, (liveTimeline || detail.timeline).totalFrames)}
               fps={detail.timeline.fps || 30}
               compositionWidth={1920}
               compositionHeight={1080}
@@ -3146,6 +4292,181 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
           </div>
         </div>
       )}
+
+      {regenNarrationTarget && draftScript.beats[regenNarrationTarget.beatIdx] && (() => {
+        const targetBeat = draftScript.beats[regenNarrationTarget.beatIdx];
+        const isGenerating = regeneratingNarrationBeatId === regenNarrationTarget.beatId;
+        const visualLabel =
+          CATALOG_BY_TYPE[targetBeat.visual.type]?.label || targetBeat.visual.type;
+        const quickPresets = [
+          '精簡扼要（30～45 字）',
+          '詳細解說（70～100 字）',
+          '語氣更口語自然',
+          '強調圖片與架構細節',
+          '順暢承接上一幕',
+        ];
+        return (
+          <div
+            className="wb-modal-backdrop"
+            onClick={() => {
+              if (!isGenerating) setRegenNarrationTarget(null);
+            }}
+          >
+            <div
+              className="wb-modal"
+              style={{ width: 'min(540px, 94vw)' }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div
+                style={{
+                  padding: '14px 18px',
+                  borderBottom: '1px solid var(--border-subtle)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                }}
+              >
+                <div style={{ fontWeight: 800, fontSize: 15 }}>
+                  ✨ 依畫面重寫旁白（#{regenNarrationTarget.beatIdx + 1}{' '}
+                  {regenNarrationTarget.beatId}）
+                </div>
+                <button
+                  type="button"
+                  className="wb-btn"
+                  onClick={() => setRegenNarrationTarget(null)}
+                  disabled={isGenerating}
+                >
+                  <X size={15} />
+                </button>
+              </div>
+              <div style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <div
+                  style={{
+                    fontSize: 12.5,
+                    color: 'var(--text-secondary)',
+                    lineHeight: 1.55,
+                    padding: '9px 12px',
+                    borderRadius: 8,
+                    background: 'rgba(56, 189, 248, 0.08)',
+                    border: '1px solid rgba(56, 189, 248, 0.28)',
+                  }}
+                >
+                  AI 將讀取目前畫面 <strong>{visualLabel}</strong>（若有嵌入圖片將一併看圖辨識）與前後幕脈絡，直接更新旁白、字幕斷句與高亮詞；若不滿意可隨時按頂部「↩ 還原」救回舊稿。
+                </div>
+
+                {targetBeat.narration.trim() && (
+                  <div
+                    style={{
+                      fontSize: 12,
+                      color: 'var(--text-muted)',
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      background: 'rgba(255,255,255,0.03)',
+                      border: '1px solid var(--border-subtle)',
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    <div style={{ fontWeight: 700, marginBottom: 2 }}>目前旁白參考：</div>
+                    <div
+                      style={{
+                        display: '-webkit-box',
+                        WebkitLineClamp: 2,
+                        WebkitBoxOrient: 'vertical',
+                        overflow: 'hidden',
+                      }}
+                    >
+                      {targetBeat.narration}
+                    </div>
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)' }}>
+                    常用快捷條件（可點選填入）：
+                  </span>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    {quickPresets.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        className="wb-pill"
+                        disabled={isGenerating}
+                        onClick={() =>
+                          setRegenNarrationInstruction((prev) => {
+                            const trimmed = prev.trim();
+                            if (!trimmed) return preset;
+                            if (trimmed.includes(preset)) return trimmed;
+                            return `${trimmed}，${preset}`;
+                          })
+                        }
+                        style={{
+                          fontSize: 11.5,
+                          padding: '3px 9px',
+                          cursor: isGenerating ? 'not-allowed' : 'pointer',
+                        }}
+                      >
+                        + {preset}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <label
+                    style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-secondary)' }}
+                  >
+                    補充指令（可留空直接依畫面重寫，Ctrl+Enter 送出）：
+                  </label>
+                  <textarea
+                    className="wb-textarea"
+                    rows={3}
+                    autoFocus
+                    disabled={isGenerating}
+                    value={regenNarrationInstruction}
+                    onChange={(e) => setRegenNarrationInstruction(e.target.value)}
+                    onKeyDown={(e) => {
+                      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !isGenerating) {
+                        e.preventDefault();
+                        handleSubmitRegenerateNarration();
+                      }
+                    }}
+                    placeholder="例如：講簡短一點、重點講解左側兩個步驟如何接到右側引擎..."
+                    style={{ fontSize: 13, lineHeight: 1.5 }}
+                  />
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+                  <button
+                    type="button"
+                    className="wb-btn"
+                    onClick={() => setRegenNarrationTarget(null)}
+                    disabled={isGenerating}
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    className="wb-btn wb-btn-primary"
+                    disabled={isGenerating}
+                    onClick={handleSubmitRegenerateNarration}
+                  >
+                    {isGenerating ? (
+                      <>
+                        <Loader2 size={14} className="spin" /> 生成旁白中...
+                      </>
+                    ) : (
+                      <>
+                        <Wand2 size={14} /> 確認重寫旁白
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       <InsertBeatModal
         insertAtIndex={insertAtIndex}

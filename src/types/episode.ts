@@ -114,6 +114,8 @@ export interface ImageCursorStep {
   action?: 'click' | 'hover';
   /** 可選鍵盤快捷鍵提示（例如 'Ctrl + V'） */
   shortcutKey?: string;
+  /** 此步驟停留秒數（選填；留空時優先貼齊口播字幕句段，無字幕對齊時平分剩餘秒數） */
+  durationSec?: number;
 }
 
 export interface ImageCalloutPin {
@@ -913,6 +915,8 @@ export interface ScriptBeatInput {
   visualScale?: number;
   /** 單幕純字體大小倍率（0.75 ～ 1.6，預設 1.15），僅調整文字字級不縮放卡片外框 */
   fontScale?: number;
+  /** 單幕結尾額外停留秒數（0 ～ 10 秒，未設定時使用預設呼吸留白 0.55 秒） */
+  holdSec?: number;
   visual: VisualBlockSpec;
 }
 

@@ -182,10 +182,10 @@ def _sanitize_value(
 def _apply_special_hooks(vtype: str, out: dict[str, Any], raw: dict[str, Any]) -> None:
     if vtype == "custom-svg":
         layers_raw = raw.get("svgLayers") if isinstance(raw.get("svgLayers"), list) else out.get("svgLayers", [])
-        cleaned_layers = [s for s in (sanitize_svg_layer_py(x) for x in layers_raw[:12]) if s]
+        cleaned_layers = [s for s in (sanitize_svg_layer_py(x) for x in layers_raw[:16]) if s]
         out["svgLayers"] = cleaned_layers or [
-            '<rect x="120" y="100" width="1360" height="560" rx="24" fill="#1e293b" stroke="#38bdf8" stroke-width="3"/>',
-            '<text x="800" y="390" text-anchor="middle" fill="#f8fafc" font-size="42" font-weight="700">自訂圖解畫布</text>',
+            '<rect x="120" y="100" width="1360" height="560" rx="24" fill="var(--bg-card)" stroke="var(--accent-bright)" stroke-width="3"/>',
+            '<text x="800" y="390" text-anchor="middle" fill="var(--text-primary)" font-size="42" font-weight="700">自訂圖解畫布</text>',
         ]
         if not out.get("viewBox"):
             out["viewBox"] = "0 0 1600 760"

@@ -3,7 +3,7 @@
 > **Audio-First 2D Motion-Graphic Tech Explainer Video Studio**  
 > 基於 **Remotion 4 + React + FastAPI + 多引擎 AI / TTS** 打造的「聲音先行（Audio-First）」2D 動態圖解科技解說製片系統
 
-[繁體中文](#繁體中文說明) · [English](#english-documentation) · [System Design (`doc/design.html`)](doc/design.html) · [User Guide (`doc/usage.html`)](doc/usage.html)
+[繁體中文](#繁體中文說明) · [English](#english-documentation) · [專案總覽圖解 (`doc/studio-guide.html`)](doc/studio-guide.html) · [System Design (`doc/design.html`)](doc/design.html) · [User Guide (`doc/usage.html`)](doc/usage.html)
 
 ---
 
@@ -75,6 +75,7 @@ npx remotion render src/index.ts DemoEpisode out/demo-clean.mp4 --props="{\"show
 ```
 
 ### 📖 詳細文件
+- **設計由來、系統架構與使用指南（最新整合圖解）**：[doc/studio-guide.html](doc/studio-guide.html)
 - **系統設計與架構**：[doc/design.html](doc/design.html)（含架構圖解、雙軌儲存與離線設計）
 - **操作與使用手冊**：[doc/usage.html](doc/usage.html)（含 5 步驟流程圖、積木編輯與內網設定教學）
 
@@ -146,5 +147,6 @@ npx remotion render src/index.ts DemoEpisode out/demo-agent.mp4
 ```
 
 ### 📖 Documentation
+- **Origin, Architecture & Usage Guide (All-in-One Visual Guide)**: [doc/studio-guide.html](doc/studio-guide.html)
 - **System Design & Architecture**: [doc/design.html](doc/design.html)
 - **User Guide & Playbook**: [doc/usage.html](doc/usage.html)

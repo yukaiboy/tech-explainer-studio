@@ -15,6 +15,7 @@ import datetime as dt
 import hashlib
 import json
 import logging
+import math
 import os
 import re
 import shutil
@@ -82,12 +83,14 @@ from workbench.server.llm_runner import (
     _sanitize_visual,
     deduplicate_script_visuals,
     expand_storyboard_to_script,
+    extract_visual_image_paths,
     generate_script_direct,
     generate_single_beat_draft,
     list_local_models,
     load_ai_config,
     normalize_storyboard,
     plan_storyboard_direct,
+    regenerate_single_beat_narration,
     regenerate_single_beat_visual,
     regenerate_storyboard_beat_direct,
     resolve_output_dir,
@@ -103,6 +106,7 @@ from workbench.server.models import (
     FromTemplateBody,
     OpenPathBody,
     PatchVisualsBody,
+    RegenerateBeatNarrationBody,
     RegenerateBeatVisualBody,
     RenderEpisodeBody,
     ReviseEpisodeBody,
@@ -119,7 +123,7 @@ from workbench.server.models import (
 from workbench.server.routes.renders import api_render_episode, router as renders_router
 from workbench.server.routes.sources import api_clear_sources, router as sources_router
 
-app = FastAPI(title="Tech Explainer Studio Workbench", version="1.2.1")
+app = FastAPI(title="Tech Explainer Studio Workbench", version="1.2.2")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -2117,8 +2121,17 @@ async def api_update_script(episode_id: str, body: UpdateScriptBody) -> dict[str
         with open(script_path, "w", encoding="utf-8") as f:
             json.dump(script_data, f, ensure_ascii=False, indent=2)
 
+        only_beats_set = (
+            {str(bid).strip() for bid in body.onlyBeats if str(bid).strip()}
+            if body.onlyBeats
+            else None
+        )
         try:
-            await build_episode(script_path, force_regen=body.forceAllVoices)
+            await build_episode(
+                script_path,
+                force_regen=body.forceAllVoices,
+                only_beats=only_beats_set or None,
+            )
         except Exception as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
         return await api_get_episode(episode_id)
@@ -2216,6 +2229,17 @@ def _apply_visual_patch_to_beats(
                 item["chapter"] = p["chapter"]
             else:
                 item.pop("chapter", None)
+        if "holdSec" in p:
+            raw_hold = p["holdSec"]
+            if (
+                isinstance(raw_hold, (int, float))
+                and not isinstance(raw_hold, bool)
+                and not math.isnan(float(raw_hold))
+                and not math.isinf(float(raw_hold))
+            ):
+                item["holdSec"] = max(0.0, min(10.0, round(float(raw_hold), 2)))
+            else:
+                item.pop("holdSec", None)
 
 
 def _write_visual_patch(episode_id: str, body: PatchVisualsBody) -> dict[str, Any]:
@@ -2236,9 +2260,69 @@ def _write_visual_patch(episode_id: str, body: PatchVisualsBody) -> dict[str, An
     patch_by_id = {str(b.get("id")): b for b in body.beats if isinstance(b, dict) and b.get("id")}
     fps = int(timeline_data.get("fps") or 30)
 
-    _apply_visual_patch_to_beats(script_data.get("beats", []), patch_by_id)
+    script_beats = script_data.get("beats", [])
     timeline_beats = timeline_data.get("beats", [])
+    old_holds = {
+        str(tb.get("id")): tb.get("holdSec")
+        for tb in timeline_beats
+        if isinstance(tb, dict) and tb.get("id")
+    }
+    _apply_visual_patch_to_beats(script_beats, patch_by_id)
     _apply_visual_patch_to_beats(timeline_beats, patch_by_id)
+
+    duration_changed = False
+    default_gap_frames = int(math.floor(0.55 * fps + 0.5))
+    for tb in timeline_beats:
+        if not isinstance(tb, dict) or not tb.get("id"):
+            continue
+        bid = str(tb["id"])
+        old_hold = old_holds.get(bid)
+        new_hold = tb.get("holdSec")
+        audio_frames = int(tb.get("audioDurationFrames") or 0)
+        if old_hold != new_hold and audio_frames > 0:
+            if isinstance(new_hold, (int, float)) and not isinstance(new_hold, bool):
+                gap_frames = int(math.floor(float(new_hold) * fps + 0.5))
+            else:
+                gap_frames = default_gap_frames
+            tb["durationInFrames"] = audio_frames + gap_frames
+            duration_changed = True
+
+    # 若傳入的分鏡順序與既有時間軸擁有完全相同的 beat.id 集合，同步重排順序並重算 startFrame（0 TTS）
+    incoming_ids = [str(b.get("id")) for b in body.beats if isinstance(b, dict) and b.get("id")]
+    timeline_ids = [str(tb.get("id")) for tb in timeline_beats if isinstance(tb, dict) and tb.get("id")]
+    reordered = (
+        len(incoming_ids) == len(timeline_ids)
+        and len(set(incoming_ids)) == len(incoming_ids)
+        and set(incoming_ids) == set(timeline_ids)
+        and incoming_ids != timeline_ids
+    )
+    if reordered:
+        script_by_id = {
+            str(sb.get("id")): sb
+            for sb in script_beats
+            if isinstance(sb, dict) and sb.get("id")
+        }
+        timeline_by_id = {
+            str(tb.get("id")): tb
+            for tb in timeline_beats
+            if isinstance(tb, dict) and tb.get("id")
+        }
+        script_beats = [script_by_id[bid] for bid in incoming_ids if bid in script_by_id]
+        timeline_beats = [timeline_by_id[bid] for bid in incoming_ids]
+        script_data["beats"] = script_beats
+        timeline_data["beats"] = timeline_beats
+
+    if reordered or duration_changed:
+        lead_in_frames = int(round(0.25 * fps))
+        current_frame = lead_in_frames
+        for tb in timeline_beats:
+            tb["startFrame"] = current_frame
+            current_frame += int(tb.get("durationInFrames") or 0)
+        if duration_changed:
+            tail_frames = int(round(0.65 * fps))
+            total_frames = current_frame + tail_frames
+            timeline_data["totalFrames"] = total_frames
+            timeline_data["totalSeconds"] = round(total_frames / fps, 3)
 
     # 字幕與 build_episode 共用同一套計算（以旁白為準、逐字對齊、套用提前秒數），避免秒存後時間又跑掉
     audio_dir = os.path.join(PUBLIC_DIR, "audio", episode_id)
@@ -2277,6 +2361,29 @@ async def api_regenerate_beat_visual(
             episode_title=body.episodeTitle or episode_id,
         )
         return {"ok": True, "beatId": beat_id, "visual": new_vis}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/api/episodes/{episode_id}/beats/{beat_id}/regenerate-narration")
+async def api_regenerate_beat_narration(
+    episode_id: str, beat_id: str, body: RegenerateBeatNarrationBody
+) -> dict[str, Any]:
+    ai_cfg = load_ai_config(PROJECT_ROOT)
+    multimodal_paths = extract_visual_image_paths(body.visual, PUBLIC_DIR)
+    try:
+        result = await regenerate_single_beat_narration(
+            ai_cfg=ai_cfg,
+            visual=body.visual,
+            instruction=body.instruction,
+            current_narration=body.currentNarration,
+            prev_narration=body.prevNarration,
+            next_narration=body.nextNarration,
+            chapter_title=body.chapterTitle,
+            episode_title=body.episodeTitle or episode_id,
+            multimodal_paths=multimodal_paths or None,
+        )
+        return {"ok": True, "beatId": beat_id, **result}
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 
