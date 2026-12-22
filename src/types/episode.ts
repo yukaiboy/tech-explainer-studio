@@ -907,6 +907,8 @@ export interface ScriptBeatInput {
     bgPattern?: StagePattern;
   };
   narration: string;
+  /** 本幕畫面提示（分鏡大綱階段保留，供修改頁檢視與 AI 重繪畫面優先參考） */
+  visualBrief?: string;
   subtitleLines?: string[];
   highlights?: string[];
   sfx?: SfxName;

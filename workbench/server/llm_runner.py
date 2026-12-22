@@ -65,7 +65,7 @@ _CUSTOM_SVG_THEME_RULE = (
     "`var(--border-subtle)`（外框與格線）、`var(--text-primary)`（主要深／淺文字）、`var(--text-secondary)`（副標說明）、"
     "`var(--text-muted)`（輔助文字）、`var(--accent)`／`var(--accent-bright)`／`var(--accent-soft)`（主強調色）、"
     "`var(--success)`、`var(--danger)`；**強調色文字、項目符號與細線描邊請優先用 `var(--accent-bright)`（深淺主題皆清晰）**，而 `var(--accent)` 適合用於實心膠囊或按鈕底色；**若在 `var(--accent)`、`var(--accent-bright)`、`var(--success)`、`var(--danger)` 等實心強調色膠囊標籤內放文字，文字必須用 `var(--text-on-accent)`**（或改用 `var(--accent-soft)` 淺底＋`var(--accent)` 框線配 `var(--text-primary)`），**嚴禁把 `var(--text-primary)` 直接放在 `var(--accent)` 實心底上，也嚴禁硬編碼深色外底框 `#0f172a`／`#1e293b`**。\n"
-    "2. **嚴禁把箭頭與流程連線放在 `svgLayers[0]`（第 0 層）**！第 0 層只能放最外層底框／背景容器（不可出現任何孤立指向空氣的箭頭）；所有連接線與箭頭必須放在被連接的卡片都登場之後的圖層（例如中後段獨立『流程連線』圖層）。"
+    "2. **嚴禁把箭頭與流程連線放在 `svgLayers[0]`（第 0 層），也嚴禁把所有箭頭統一塞到最後一層！** 第 0 層只能放最外層底框／背景容器（不可出現任何孤立指向空氣的箭頭）；**請將每段連接箭頭併入其「目標區域」的同一圖層**，依閱讀與口播順序接力登場，例如：`[0] 底框容器 → [1] 區域 A → [2] (A→B 箭頭＋區域 B) → [3] (B→C 箭頭＋區域 C)`，讓畫面從一區推到下一區時箭頭同步跑出來。"
 )
 
 INNOLUX_PROXY_BASE = "http://innoai.cminl.oa/agency/proxy"
@@ -302,6 +302,9 @@ def extract_and_sanitize_script(
             "sfx": sfx,
             "visual": _sanitize_visual(raw_vis, narration),
         }
+        vb = str(b.get("visualBrief") or "").strip()
+        if vb:
+            beat_item["visualBrief"] = vb
         trans = str(b.get("transition") or "").strip().lower()
         if trans in VALID_TRANSITIONS:
             beat_item["transition"] = trans
@@ -677,7 +680,7 @@ def build_pass2_system_prompt(selected_types: list[str]) -> str:
     return (
         "你是台灣頂尖的 2D 動態圖解資料結構工程師（兩階段生成 — Pass 2：精準填寫 visual JSON 欄位）。\n"
         "請根據 Pass 1 規劃好的劇本分鏡，為每一幕填入嚴格符合下方指定 `type` 規格的完整 `visual` 物件。\n"
-        "請輸出純 JSON 物件（不要加 Markdown 外框），保留 Pass 1 的 `title`、`narration`、`subtitleLines`、`highlights`、`chapter`、`sfx`、`transition`，\n"
+        "請輸出純 JSON 物件（不要加 Markdown 外框），保留 Pass 1 的 `title`、`narration`、`subtitleLines`、`highlights`、`chapter`、`visualBrief`、`sfx`、`transition`，\n"
         "並將每幕的 `visualType` + `visualBrief` 展開為完整的 `visual` 物件。\n"
         "注意：`icon` 僅能使用 `star`, `wrench`, `shield`, `terminal`, `folder`, `cpu`, `zap`, `globe`, `smartphone`, `laptop`, `alert`, `check`, `x`, `bot`, `layers`, `lock`, `unlock`, `code`, `git`, `thumbs-up`, `help`, `file`, `image`, `wand`, `type`。"
         f"{svg_extra}\n\n"
@@ -934,7 +937,7 @@ async def generate_single_beat_draft(
         else "1. 全程使用繁體中文（台灣用語），`narration` 長度約 25～55 字，語氣自然銜接前後幕。"
     )
     svg_layer_rule = (
-        f"\n5. 若使用 `custom-svg`，請將元件有條理地整併為 4～6 個語意清楚的 `svgLayers`（例如分區底框、階段一、階段二、階段三、流程連線），"
+        f"\n5. 若使用 `custom-svg`，請將元件有條理地整併為 4～6 個語意清楚的 `svgLayers`（例如：分區底框、階段一、階段一→二箭頭＋階段二、階段二→三箭頭＋階段三），"
         f"確保原圖所有區塊與文字皆完整包含於 `svgLayers` 內，並與旁白句數節奏呼應。{_CUSTOM_SVG_THEME_RULE}"
         if (normalized_target == "custom-svg" or not normalized_target)
         else ""
@@ -1134,11 +1137,13 @@ async def regenerate_single_beat_visual(
     target_type: str,
     narration: str,
     episode_title: str = "",
+    visual_brief: str = "",
 ) -> dict[str, Any]:
-    """針對單一分鏡的口播台詞，請 AI 重新量身撰寫指定 target_type 的 visual JSON 物件"""
+    """針對單一分鏡的口播台詞與畫面提示，請 AI 重新量身撰寫指定 target_type 的 visual JSON 物件"""
     if target_type not in ALLOWED_VISUAL_TYPES:
         raise ValueError(f"不支援的視覺積木類型: {target_type}")
 
+    clean_brief = (visual_brief or "").strip()
     target_schema = build_subset_schema_catalog([target_type], VISUAL_SPECS_CATALOG)
     svg_theme_extra = (
         f"\n\n{_CUSTOM_SVG_THEME_RULE}"
@@ -1146,14 +1151,22 @@ async def regenerate_single_beat_visual(
         if target_type == "custom-svg"
         else ""
     )
+    brief_rule = (
+        "若使用者有提供「畫面提示」，請**優先依畫面提示的構圖、視覺元素與資訊重點設計**，並確保與口播台詞一致。"
+        if clean_brief
+        else ""
+    )
     sys_p = (
-        "你是台灣繁體中文 2D 動態圖解設計師。請根據使用者提供的單幕口播台詞，"
-        f"產出嚴格符合 `{target_type}` 規格的單一 JSON 物件（直接輸出 `visual` 物件本身，不要包外層 markdown，全程繁體中文台灣用語）。{svg_theme_extra}\n\n"
+        "你是台灣繁體中文 2D 動態圖解設計師。請根據使用者提供的單幕口播台詞"
+        + ("與畫面提示，" if clean_brief else "，")
+        + f"產出嚴格符合 `{target_type}` 規格的單一 JSON 物件（直接輸出 `visual` 物件本身，不要包外層 markdown，全程繁體中文台灣用語）。{brief_rule}{svg_theme_extra}\n\n"
         f"{target_schema}"
     )
+    brief_line = f"本幕畫面提示（優先遵循）：{clean_brief}\n" if clean_brief else ""
     usr_p = (
         f"影片主題：{episode_title}\n"
         f"本幕口播台詞：「{narration}」\n"
+        f"{brief_line}"
         f"指定視覺積木 `type`：`{target_type}`\n"
         f"請直接輸出 `{{\"type\": \"{target_type}\", ...}}` 完整 JSON："
     )
@@ -1165,6 +1178,55 @@ async def regenerate_single_beat_visual(
         parsed = parsed["visual"]
     parsed["type"] = target_type
     return _sanitize_visual(parsed, narration)
+
+
+async def regenerate_single_beat_visual_brief(
+    ai_cfg: dict[str, Any],
+    narration: str,
+    visual_type: str = "",
+    episode_title: str = "",
+) -> str:
+    """依據單一分鏡的口播台詞與視覺積木類型，產出一句具體精簡的畫面提示（visualBrief）"""
+    clean_narration = (narration or "").strip()
+    if not clean_narration:
+        raise ValueError("請先填寫本幕口播旁白，再產生畫面提示")
+
+    vtype = (visual_type or "").strip()
+    vtype_line = f"本幕視覺積木類型：`{vtype}`\n" if vtype else ""
+    sys_p = (
+        "你是台灣繁體中文 2D 動態圖解分鏡企劃師。請根據使用者提供的單幕口播台詞"
+        + ("與視覺積木類型，" if vtype else "，")
+        + "撰寫一句具體、可直接交給圖解設計展開的「畫面提示（visualBrief）」。\n"
+        "輸出規範：\n"
+        "- 全程使用繁體中文（台灣用語），只輸出畫面提示純文字本身（不要加引號、標題、前綴或 Markdown）。\n"
+        "- 長度控制在 35～90 字內，精準描述這幕畫面應呈現的構圖分區、關鍵視覺元素、流程關係或核心數據。\n"
+        "- 若有指定視覺積木類型，請讓構圖描述自然貼合該版型特色，不要照抄整段口播。"
+    )
+    usr_p = (
+        (f"影片主題：{episode_title}\n" if episode_title else "")
+        + vtype_line
+        + f"本幕口播台詞：「{clean_narration}」\n"
+        + "請直接輸出畫面提示："
+    )
+    raw = await _call_single_beat_llm(ai_cfg=ai_cfg, usr_p=usr_p, sys_p=sys_p)
+    brief = raw.strip()
+    # 部分模型（尤其強制 JSON 模式）會回傳 {"visualBrief": "..."}，需先解開 JSON 外殼
+    if brief.startswith("{") or "```" in brief:
+        try:
+            obj = _parse_json_object_loose(brief)
+            for key in ("visualBrief", "brief", "prompt", "visual_brief", "description"):
+                val = obj.get(key)
+                if isinstance(val, str) and val.strip():
+                    brief = val.strip()
+                    break
+        except Exception:
+            pass
+    brief = brief.strip().strip("「」\"'`").strip()
+    # 移除模型可能多加的「畫面提示：」前綴
+    brief = re.sub(r"^(畫面提示|visualBrief)\s*[:：]\s*", "", brief, flags=re.IGNORECASE).strip()
+    if not brief:
+        raise RuntimeError("AI 未回傳有效的畫面提示內容")
+    return brief
 
 
 async def regenerate_single_beat_narration(
@@ -1484,11 +1546,24 @@ async def expand_storyboard_to_script(
                 system_prompt=pass2_sys,
                 multimodal_paths=None,
             )
-            return extract_and_sanitize_script(raw_pass2, episode_id, voice, rate)
+            script_obj = extract_and_sanitize_script(raw_pass2, episode_id, voice, rate)
+            # 強制從審核後的分鏡大綱回填 visualBrief，避免 LLM 展開時遺漏或改寫
+            for i, sb_beat in enumerate(norm["beats"]):
+                if i < len(script_obj.get("beats") or []):
+                    vb = str(sb_beat.get("visualBrief") or "").strip()
+                    if vb:
+                        script_obj["beats"][i]["visualBrief"] = vb
+            return script_obj
         except Exception as exc:
             logger.warning("從分鏡大綱展開 Pass 2 失敗 (%s)，降級由規劃補齊 (%s)", episode_id, exc)
 
-    return extract_and_sanitize_script(json.dumps(norm, ensure_ascii=False), episode_id, voice, rate)
+    fallback_obj = extract_and_sanitize_script(json.dumps(norm, ensure_ascii=False), episode_id, voice, rate)
+    for i, sb_beat in enumerate(norm["beats"]):
+        if i < len(fallback_obj.get("beats") or []):
+            vb = str(sb_beat.get("visualBrief") or "").strip()
+            if vb:
+                fallback_obj["beats"][i]["visualBrief"] = vb
+    return fallback_obj
 
 
 async def revise_storyboard_direct(

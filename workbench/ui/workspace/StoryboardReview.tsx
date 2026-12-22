@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -33,14 +33,27 @@ export const StoryboardReview: React.FC<StoryboardReviewProps> = ({
   const [saving, setSaving] = useState(false);
   const [regeneratingAll, setRegeneratingAll] = useState(false);
   const [regenBeatIdx, setRegenBeatIdx] = useState<number | null>(null);
+  const [regenBriefIdx, setRegenBriefIdx] = useState<number | null>(null);
   const [approving, setApproving] = useState(false);
   const [feedback, setFeedback] = useState('');
+  const isDirtyRef = useRef(false);
+  const lastEpisodeIdRef = useRef(episodeId);
 
   useEffect(() => {
-    setSb(initialStoryboard);
-  }, [initialStoryboard]);
+    if (lastEpisodeIdRef.current !== episodeId) {
+      lastEpisodeIdRef.current = episodeId;
+      isDirtyRef.current = false;
+      setSb(initialStoryboard);
+      return;
+    }
+    // 有未儲存的本機修改（包含刪除、新增、重排、改字）時，不被背景輪詢刷新覆蓋
+    if (!isDirtyRef.current) {
+      setSb(initialStoryboard);
+    }
+  }, [episodeId, initialStoryboard]);
 
   const updateBeat = (idx: number, patch: Partial<StoryboardBeat>) => {
+    isDirtyRef.current = true;
     setSb((prev) => ({
       ...prev,
       beats: prev.beats.map((b, i) => (i === idx ? { ...b, ...patch } : b)),
@@ -50,6 +63,7 @@ export const StoryboardReview: React.FC<StoryboardReviewProps> = ({
   const moveBeat = (idx: number, delta: -1 | 1) => {
     const target = idx + delta;
     if (target < 0 || target >= sb.beats.length) return;
+    isDirtyRef.current = true;
     setSb((prev) => {
       const next = [...prev.beats];
       const [item] = next.splice(idx, 1);
@@ -63,6 +77,7 @@ export const StoryboardReview: React.FC<StoryboardReviewProps> = ({
       onToast('⚠️ 分鏡大綱至少需保留 1 幕');
       return;
     }
+    isDirtyRef.current = true;
     setSb((prev) => ({
       ...prev,
       beats: prev.beats.filter((_, i) => i !== idx),
@@ -70,6 +85,7 @@ export const StoryboardReview: React.FC<StoryboardReviewProps> = ({
   };
 
   const addBeat = () => {
+    isDirtyRef.current = true;
     setSb((prev) => {
       const nextNum = prev.beats.length + 1;
       const newBeat: StoryboardBeat = {
@@ -100,6 +116,7 @@ export const StoryboardReview: React.FC<StoryboardReviewProps> = ({
         throw new Error(err.detail || '儲存分鏡大綱失敗');
       }
       const data = await r.json();
+      isDirtyRef.current = false;
       setSb(data.storyboard);
       if (!silent) onToast('✅ 已儲存分鏡大綱修改');
       return data.storyboard;
@@ -130,6 +147,7 @@ export const StoryboardReview: React.FC<StoryboardReviewProps> = ({
         throw new Error(err.detail || 'AI 重新規劃分鏡失敗');
       }
       const data = await r.json();
+      isDirtyRef.current = false;
       setSb(data.storyboard);
       setFeedback('');
       onToast('✅ AI 已重新規劃整份分鏡大綱');
@@ -161,6 +179,7 @@ export const StoryboardReview: React.FC<StoryboardReviewProps> = ({
         throw new Error(err.detail || '單幕 AI 重寫失敗');
       }
       const data = await r.json();
+      isDirtyRef.current = false;
       setSb(data.storyboard);
       onToast(`✅ 已重新生成第 ${idx + 1} 幕大綱`);
     } catch (err: any) {
@@ -187,6 +206,7 @@ export const StoryboardReview: React.FC<StoryboardReviewProps> = ({
         const err = await r.json().catch(() => ({}));
         throw new Error(err.detail || '啟動出片失敗');
       }
+      isDirtyRef.current = false;
       onToast('🚀 已確認分鏡大綱，開始展開完整積木與合成語音...');
       await onRefresh();
     } catch (err: any) {
@@ -195,7 +215,45 @@ export const StoryboardReview: React.FC<StoryboardReviewProps> = ({
     }
   };
 
-  const busy = regeneratingAll || regenBeatIdx !== null || approving;
+  const handleRegenerateBrief = async (idx: number) => {
+    const beat = sb.beats[idx];
+    const cleanNarration = (beat?.narration || '').trim();
+    if (!cleanNarration) {
+      onToast('⚠️ 請先填寫本幕口播文字，再產生畫面提示');
+      return;
+    }
+    setRegenBriefIdx(idx);
+    try {
+      const bid = beat.id || `beat-${String(idx + 1).padStart(2, '0')}`;
+      const r = await fetch(
+        `/api/episodes/${encodeURIComponent(episodeId)}/beats/${encodeURIComponent(bid)}/regenerate-visual-brief`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            narration: cleanNarration,
+            visualType: beat.visualType || '',
+            episodeTitle: sb.title,
+          }),
+        }
+      );
+      if (!r.ok) {
+        const err = await r.json().catch(() => ({}));
+        throw new Error(err.detail || '產生畫面提示失敗');
+      }
+      const data = await r.json();
+      if (data?.visualBrief) {
+        updateBeat(idx, { visualBrief: String(data.visualBrief).trim() });
+        onToast(`✨ 已依旁白重新產生第 ${idx + 1} 幕的畫面提示`);
+      }
+    } catch (err: any) {
+      onToast(`❌ ${err?.message || '產生畫面提示失敗'}`);
+    } finally {
+      setRegenBriefIdx(null);
+    }
+  };
+
+  const busy = regeneratingAll || regenBeatIdx !== null || regenBriefIdx !== null || approving;
 
   return (
     <div style={{ maxWidth: 960, margin: '28px auto 64px', padding: '0 24px', display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -420,9 +478,39 @@ export const StoryboardReview: React.FC<StoryboardReviewProps> = ({
                   />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: 11.5, color: 'var(--text-muted)', marginBottom: 4 }}>
-                    畫面提示（AI 將依此描述展開圖解細節）
-                  </label>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      marginBottom: 4,
+                    }}
+                  >
+                    <label style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                      畫面提示（AI 將依此描述展開圖解細節）
+                    </label>
+                    <button
+                      type="button"
+                      className="wb-btn"
+                      disabled={busy || !(beat.narration || '').trim()}
+                      onClick={() => handleRegenerateBrief(idx)}
+                      title="根據目前口播與推薦積木類型，自動產生畫面提示"
+                      style={{
+                        padding: '2px 8px',
+                        fontSize: 11,
+                        height: 22,
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {regenBriefIdx === idx ? (
+                        <Loader2 size={11} className="spin" />
+                      ) : (
+                        <Sparkles size={11} />
+                      )}
+                      {regenBriefIdx === idx ? '產生中...' : '依旁白產生'}
+                    </button>
+                  </div>
                   <textarea
                     className="wb-textarea"
                     rows={3}

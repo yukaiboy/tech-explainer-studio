@@ -145,7 +145,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
 
             <h1 className="wb-landing-h1">
-              用聲音與程式化動態圖解，重新定義科技影片剪輯
+              用聲音與程式化動態圖解，重新定義影片剪輯
             </h1>
 
             <p className="wb-landing-lead">

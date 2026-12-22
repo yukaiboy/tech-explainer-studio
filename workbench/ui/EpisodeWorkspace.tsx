@@ -178,6 +178,7 @@ const computeScriptDirtyDiff = (
     }
     if (
       tb.narration !== bb.narration ||
+      (tb.visualBrief ?? '') !== (bb.visualBrief ?? '') ||
       JSON.stringify(tb.visual) !== JSON.stringify(bb.visual) ||
       JSON.stringify(tb.subtitleLines ?? []) !== JSON.stringify(bb.subtitleLines ?? []) ||
       JSON.stringify(tb.highlights ?? []) !== JSON.stringify(bb.highlights ?? []) ||
@@ -251,6 +252,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   // 視覺積木挑選器彈窗、插入新幕彈窗與單幕 AI 重寫狀態
   const [pickerBeatIndex, setPickerBeatIndex] = useState<number | null>(null);
   const [regeneratingBeatId, setRegeneratingBeatId] = useState<string | null>(null);
+  const [regeneratingBriefBeatId, setRegeneratingBriefBeatId] = useState<string | null>(null);
   const [regenNarrationTarget, setRegenNarrationTarget] = useState<{
     beatIdx: number;
     beatId: string;
@@ -268,7 +270,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   const [insertingBeat, setInsertingBeat] = useState(false);
   const [playerRetryKey, setPlayerRetryKey] = useState(0);
   const [activePlayBeatId, setActivePlayBeatId] = useState<string | null>(null);
-  const [followPlayhead, setFollowPlayhead] = useState(false);
+  const [followPlayhead, setFollowPlayhead] = useState(true);
   const beatCardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
 
   // 批次多圖一鍵排鏡狀態
@@ -317,6 +319,8 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   const recorderRef = useRef<ActiveWavRecorder | null>(null);
   const [uploadingAudioBeatId, setUploadingAudioBeatId] = useState<string | null>(null);
   const [rebuildingBeatId, setRebuildingBeatId] = useState<string | null>(null);
+  // 重配語音觸發 Player 重新掛載時，記住原本所在的幕次以免跳回第 1 幕
+  const pendingRestoreBeatIdRef = useRef<string | null>(null);
 
   // 渲染請求狀態與畫質壓縮預設
   const [qualityPreset, setQualityPreset] = useState<RenderQualityPreset>('high');
@@ -542,6 +546,8 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
             beats: scriptToSave.beats.map((b) => ({
               ...b,
               holdSec: typeof b.holdSec === 'number' ? b.holdSec : null,
+              chapter: b.chapter ?? null,
+              transition: b.transition ?? null,
             })),
           }),
         });
@@ -891,6 +897,14 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
         const errJson = await resp.json().catch(() => null);
         throw new Error(errJson?.detail || (await resp.text()) || `HTTP ${resp.status}`);
       }
+      // 刪除分鏡會觸發 Player 重新掛載：若目前播放幕仍存在則保留，否則停在遞補的相鄰幕
+      const stillExists =
+        activePlayBeatId && nextBeats.some((b) => b.id === activePlayBeatId);
+      const fallbackBeatId =
+        nextBeats[Math.min(beatIdx, nextBeats.length - 1)]?.id ?? null;
+      pendingRestoreBeatIdRef.current = stillExists
+        ? activePlayBeatId
+        : fallbackBeatId;
       await onRefresh();
       setIsAudioDirty(false);
       setIsVisualDirty(false);
@@ -1354,6 +1368,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
           body: JSON.stringify({
             targetType: targetBeat.visual.type,
             narration: targetBeat.narration,
+            visualBrief: (targetBeat.visualBrief ?? '').trim(),
             episodeTitle: draftScript.title,
           }),
         }
@@ -1369,12 +1384,58 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
         if (compiled && playerRef.current) {
           playerRef.current.seekTo(compiled.startFrame + 35);
         }
-        showToast(`✨ AI 已根據台詞重新設計 ${targetBeat.id} 的畫面內容！`);
+        showToast(
+          (targetBeat.visualBrief ?? '').trim()
+            ? `✨ AI 已根據畫面提示與台詞重新設計 ${targetBeat.id} 的畫面內容！`
+            : `✨ AI 已根據台詞重新設計 ${targetBeat.id} 的畫面內容！`
+        );
       }
     } catch (err: any) {
       showToast(`❌ 單幕 AI 畫面重寫失敗：${err?.message || err}`);
     } finally {
       setRegeneratingBeatId(null);
+    }
+  };
+
+  const handleAiRewriteBeatVisualBrief = async (beatIdx: number) => {
+    if (!draftScript) return;
+    const targetBeat = draftScript.beats[beatIdx];
+    const cleanNarration = (targetBeat.narration || '').trim();
+    if (!cleanNarration) {
+      showToast('⚠️ 請先填寫本幕口播旁白，再產生畫面提示');
+      return;
+    }
+    setRegeneratingBriefBeatId(targetBeat.id);
+    try {
+      const resp = await fetch(
+        `/api/episodes/${detail.episodeId}/beats/${targetBeat.id}/regenerate-visual-brief`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            narration: cleanNarration,
+            visualType: targetBeat.visual.type,
+            episodeTitle: draftScript.title,
+          }),
+        }
+      );
+      if (!resp.ok) {
+        const errJson = await resp.json().catch(() => null);
+        throw new Error(errJson?.detail || `HTTP ${resp.status}`);
+      }
+      const data = await resp.json();
+      if (data?.visualBrief) {
+        updateBeatVisualField(
+          beatIdx,
+          { visualBrief: String(data.visualBrief).trim() },
+          { mode: 'immediate' }
+        );
+        showToast(`✨ 已依旁白重新產生 ${targetBeat.id} 的畫面提示！`);
+      }
+    } catch (err: any) {
+      showToast(`❌ 產生畫面提示失敗：${err?.message || err}`);
+    } finally {
+      setRegeneratingBriefBeatId(null);
     }
   };
 
@@ -1565,6 +1626,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
         const errJson = await resp.json().catch(() => null);
         throw new Error(errJson?.detail || (await resp.text()) || `HTTP ${resp.status}`);
       }
+      pendingRestoreBeatIdRef.current = onlyBeatId || activePlayBeatId || null;
       await onRefresh();
       if (audioEditSeqRef.current === audioSeqAtSave) setIsAudioDirty(false);
       if (visualEditSeqRef.current === visualSeqAtSave) setIsVisualDirty(false);
@@ -1919,6 +1981,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
         durationInFrames: beatDurationFrames,
         holdSec: nextHold,
         chapter: db.chapter,
+        visualBrief: db.visualBrief,
         visual: db.visual,
         sfx: db.sfx,
         transition: db.transition,
@@ -2037,6 +2100,19 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
 
   useEffect(() => {
     if (!activeTimeline) return;
+    const restoreId = pendingRestoreBeatIdRef.current;
+    if (restoreId) {
+      const target = activeTimeline.beats.find((b) => b.id === restoreId);
+      if (target) {
+        const targetFrame = Math.min(
+          Math.max(0, activeTimeline.totalFrames - 1),
+          target.startFrame + Math.min(32, Math.max(0, Math.floor(target.durationInFrames * 0.25)))
+        );
+        playerRef.current?.seekTo(targetFrame);
+        setActivePlayBeatId((prev) => (prev === restoreId ? prev : restoreId));
+      }
+      return;
+    }
     const curFrame = playerRef.current?.getCurrentFrame?.();
     const nextId =
       typeof curFrame === 'number'
@@ -2046,6 +2122,22 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
       setActivePlayBeatId((prev) => (prev === nextId ? prev : nextId));
     }
   }, [activeTimeline, resolveBeatIdAtFrame]);
+
+  useEffect(() => {
+    const restoreId = pendingRestoreBeatIdRef.current;
+    if (!restoreId || !activeTimeline) return;
+    const target = activeTimeline.beats.find((b) => b.id === restoreId);
+    if (target) {
+      const targetFrame = Math.min(
+        Math.max(0, activeTimeline.totalFrames - 1),
+        target.startFrame + Math.min(32, Math.max(0, Math.floor(target.durationInFrames * 0.25)))
+      );
+      playerRef.current?.seekTo(targetFrame);
+      setActivePlayBeatId((prev) => (prev === restoreId ? prev : restoreId));
+    }
+    // 僅在 Player key 真正更新（audioVersion/totalFrames/retryKey）後才清掉恢復目標
+    pendingRestoreBeatIdRef.current = null;
+  }, [detail.episodeId, detail.audioVersion, detail.timeline?.totalFrames, playerRetryKey, activeTimeline]);
 
   useEffect(() => {
     if (!followPlayhead || !activePlayBeatId) return;
@@ -2477,7 +2569,6 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
               <input
                 type="number"
                 className="wb-input"
-                list="wb-rate-presets"
                 min={-50}
                 max={100}
                 step={1}
@@ -2494,19 +2585,9 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                   );
                   setIsAudioDirty(true);
                 }}
-                style={{ width: 72, padding: '5px 8px', fontSize: 12.5 }}
+                style={{ width: 68, padding: '5px 8px', fontSize: 12.5 }}
               />
               %
-              <datalist id="wb-rate-presets">
-                <option value="-10" />
-                <option value="0" />
-                <option value="5" />
-                <option value="8" />
-                <option value="10" />
-                <option value="12" />
-                <option value="15" />
-                <option value="20" />
-              </datalist>
             </label>
 
             <button
@@ -3280,6 +3361,63 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                   />
                 </div>
 
+                {/* 畫面提示（從分鏡大綱保留，供修改頁檢視與 AI 重繪畫面優先參考；修改不會影響語音） */}
+                <div style={{ marginTop: 8, marginBottom: 10 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      flexWrap: 'wrap',
+                      marginBottom: 4,
+                    }}
+                  >
+                    <label style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+                      🎨 畫面提示（AI 重繪畫面時優先參考，修改不會影響語音）
+                    </label>
+                    <button
+                      type="button"
+                      className="wb-btn"
+                      disabled={
+                        regeneratingBriefBeatId === beat.id ||
+                        savingScript ||
+                        !(beat.narration || '').trim()
+                      }
+                      onClick={() => handleAiRewriteBeatVisualBrief(idx)}
+                      title="根據目前旁白與視覺積木類型，自動產生一句畫面提示"
+                      style={{
+                        padding: '3px 9px',
+                        fontSize: 11.5,
+                        height: 25,
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {regeneratingBriefBeatId === beat.id ? (
+                        <Loader2 size={12} className="spin" />
+                      ) : (
+                        <Sparkles size={12} />
+                      )}
+                      {regeneratingBriefBeatId === beat.id ? '產生中...' : '依旁白產生'}
+                    </button>
+                  </div>
+                  <textarea
+                    className="wb-textarea"
+                    rows={2}
+                    value={beat.visualBrief ?? ''}
+                    placeholder="選填：描述這幕要呈現的畫面重點、數據或圖解關係（空白時 AI 僅依口播重繪）..."
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      updateBeatVisualField(
+                        idx,
+                        { visualBrief: val },
+                        { mode: 'debounced', mergeKey: `visualBrief-${idx}` }
+                      );
+                    }}
+                    style={{ fontSize: 12.5, lineHeight: 1.45, padding: '6px 10px' }}
+                  />
+                </div>
+
                 {/* 編輯畫面文字與結構（表單為主 ＋ JSON 進階，第 1 幕預設展開避免找不到） */}
                 <details open={idx === 0}>
                   <summary
@@ -3774,7 +3912,7 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                       border: `1px solid ${followPlayhead ? 'var(--accent-bright)' : 'var(--border-subtle)'}`,
                       background: followPlayhead ? 'var(--accent-soft)' : 'transparent',
                     }}
-                    title="開啟後播放器跨幕時會自動捲動左側對應分鏡卡（預設關閉以免打字中畫面跳走）"
+                    title="開啟後播放器跨幕時會自動捲動左側對應分鏡卡（預設開啟，打字時可暫時取消勾選）"
                   >
                     <input
                       type="checkbox"
@@ -3820,10 +3958,19 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
                 bgmTrack,
                 bgmVolume,
               }}
-              initialFrame={Math.min(
-                Math.max(0, (liveTimeline || detail.timeline).totalFrames - 1),
-                ((liveTimeline || detail.timeline).beats[0]?.startFrame ?? 0) + 32
-              )}
+              initialFrame={(() => {
+                const tl = liveTimeline || detail.timeline;
+                const targetId = pendingRestoreBeatIdRef.current || activePlayBeatId;
+                const targetBeat = targetId
+                  ? tl.beats.find((b) => b.id === targetId)
+                  : tl.beats[0];
+                const base = targetBeat ?? tl.beats[0];
+                return Math.min(
+                  Math.max(0, tl.totalFrames - 1),
+                  (base?.startFrame ?? 0) +
+                    Math.min(32, Math.max(0, Math.floor((base?.durationInFrames ?? 32) * 0.25)))
+                );
+              })()}
               durationInFrames={Math.max(1, (liveTimeline || detail.timeline).totalFrames)}
               fps={detail.timeline.fps || 30}
               compositionWidth={1920}

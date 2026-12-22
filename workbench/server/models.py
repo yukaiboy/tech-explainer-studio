@@ -84,6 +84,13 @@ class PatchVisualsBody(BaseModel):
 class RegenerateBeatVisualBody(BaseModel):
     targetType: str
     narration: str
+    visualBrief: str = ""
+    episodeTitle: str = ""
+
+
+class RegenerateBeatVisualBriefBody(BaseModel):
+    narration: str
+    visualType: str = ""
     episodeTitle: str = ""
 
 

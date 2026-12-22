@@ -92,6 +92,7 @@ from workbench.server.llm_runner import (
     plan_storyboard_direct,
     regenerate_single_beat_narration,
     regenerate_single_beat_visual,
+    regenerate_single_beat_visual_brief,
     regenerate_storyboard_beat_direct,
     resolve_output_dir,
     revise_script_direct,
@@ -108,6 +109,7 @@ from workbench.server.models import (
     PatchVisualsBody,
     RegenerateBeatNarrationBody,
     RegenerateBeatVisualBody,
+    RegenerateBeatVisualBriefBody,
     RenderEpisodeBody,
     ReviseEpisodeBody,
     SourcePatchBody,
@@ -798,7 +800,7 @@ def _build_expand_storyboard_prompt(
 3. 本集需求與來源素材包（補充數據與細節用）：`{brief_path}`
 
 接著請嚴格依序完成（全程使用繁體中文台灣用語，無須詢問問題，直接自主完成）：
-1. 嚴格保留 `storyboard.json` 的幕數、順序、`title`、`narration`、`subtitleLines`、`chapter` 與每幕指定的 `visualType`（並依 `visualBrief` 展開完整的 `visual` 物件），寫入 `d:\\Git\\tech-explainer-studio\\src\\episodes\\{episode_id}-script.json`（voice 設為 `{voice}`，rate 設為 `{rate}`）。
+1. 嚴格保留 `storyboard.json` 的幕數、順序、`title`、`narration`、`subtitleLines`、`chapter`、`visualBrief` 與每幕指定的 `visualType`（並依 `visualBrief` 展開完整的 `visual` 物件），寫入 `d:\\Git\\tech-explainer-studio\\src\\episodes\\{episode_id}-script.json`（voice 設為 `{voice}`，rate 設為 `{rate}`）。
 2. 在 `d:\\Git\\tech-explainer-studio` 執行：`.\\.venv\\Scripts\\python.exe scripts/build_audio.py --script src/episodes/{episode_id}-script.json --dedup-visuals` 合成語音與時間軸。
 3. 執行 `npm run typecheck` 確認型別零錯誤。
 {render_step}
@@ -1785,6 +1787,59 @@ async def api_list_episodes() -> dict[str, Any]:
     return {"episodes": items, "renders": list(RENDER_TASKS.values())}
 
 
+def _norm_match_text(text: str) -> str:
+    return re.sub(r"[\s，。！？、；：,\.!\?;:\(\)（）「」『』]", "", text or "").lower()
+
+
+def _backfill_visual_briefs_from_storyboard(
+    script: dict[str, Any] | None,
+    timeline: dict[str, Any] | None,
+    storyboard: dict[str, Any] | None,
+) -> None:
+    """舊單集補齊邏輯：若 script/timeline 缺少 visualBrief，則從 storyboard.json 依旁白／ID 安全回填"""
+    if not storyboard or not isinstance(storyboard.get("beats"), list):
+        return
+    sb_beats = [b for b in storyboard["beats"] if isinstance(b, dict)]
+    if not sb_beats:
+        return
+
+    sb_by_narr: dict[str, str] = {}
+    sb_by_id: dict[str, tuple[str, str]] = {}
+    for sb in sb_beats:
+        vb = str(sb.get("visualBrief") or "").strip()
+        if not vb:
+            continue
+        nk = _norm_match_text(str(sb.get("narration") or ""))
+        if nk and nk not in sb_by_narr:
+            sb_by_narr[nk] = vb
+        bid = str(sb.get("id") or "").strip()
+        if bid and bid not in sb_by_id:
+            sb_by_id[bid] = (vb, nk)
+
+    for doc in (script, timeline):
+        if not doc or not isinstance(doc.get("beats"), list):
+            continue
+        same_len = len(doc["beats"]) == len(sb_beats)
+        for beat in doc["beats"]:
+            if not isinstance(beat, dict):
+                continue
+            if str(beat.get("visualBrief") or "").strip():
+                continue
+            nk = _norm_match_text(str(beat.get("narration") or ""))
+            matched_vb = sb_by_narr.get(nk, "")
+            if not matched_vb:
+                bid = str(beat.get("id") or "").strip()
+                if bid in sb_by_id:
+                    cand_vb, cand_nk = sb_by_id[bid]
+                    # 同幕數時直接信任 ID；不同幕數時需確認文字有部分重疊以免誤貼其他幕的提示
+                    if same_len or (
+                        nk and cand_nk and (nk[:8] in cand_nk or cand_nk[:8] in nk)
+                    ):
+                        matched_vb = cand_vb
+            if matched_vb:
+                beat["visualBrief"] = matched_vb
+
+
 @app.get("/api/episodes/{episode_id}")
 async def api_get_episode(episode_id: str) -> dict[str, Any]:
     jobs = await _refresh_active_jobs(load_jobs())
@@ -1823,6 +1878,8 @@ async def api_get_episode(episode_id: str) -> dict[str, Any]:
                 storyboard = normalize_storyboard(json.load(sbf), episode_id)
         except (json.JSONDecodeError, OSError) as exc:
             logger.debug("讀取分鏡大綱 %s 失敗（可能正在寫入）: %s", storyboard_path, exc)
+
+    _backfill_visual_briefs_from_storyboard(script, timeline, storyboard)
 
     audio_dir = os.path.join(PUBLIC_DIR, "audio", episode_id)
     custom_beats: dict[str, str] = {}
@@ -2112,11 +2169,25 @@ async def api_delete_episode(episode_id: str) -> dict[str, Any]:
     return {"ok": True, "deleted": episode_id, "removedCount": len(removed_paths), **latest}
 
 
+def _renumber_chapters(beats: list[dict[str, Any]]) -> None:
+    """由上而下重新連續編號所有章節（1, 2, 3...），避免重複或跳號"""
+    num = 0
+    for beat in beats:
+        if not isinstance(beat, dict):
+            continue
+        chap = beat.get("chapter")
+        if isinstance(chap, dict) and chap:
+            num += 1
+            chap["badgeText"] = str(num)
+
+
 @app.put("/api/episodes/{episode_id}/script")
 async def api_update_script(episode_id: str, body: UpdateScriptBody) -> dict[str, Any]:
     async with _episode_write_lock(episode_id):
         script_data = body.script
         script_data["episodeId"] = episode_id
+        if isinstance(script_data.get("beats"), list):
+            _renumber_chapters(script_data["beats"])
         script_path = os.path.join(EPISODES_DIR, f"{episode_id}-script.json")
         with open(script_path, "w", encoding="utf-8") as f:
             json.dump(script_data, f, ensure_ascii=False, indent=2)
@@ -2205,6 +2276,12 @@ def _apply_visual_patch_to_beats(
             item["subtitleLines"] = p["subtitleLines"]
         if "highlights" in p and isinstance(p["highlights"], list):
             item["highlights"] = p["highlights"]
+        if "visualBrief" in p:
+            vb = str(p["visualBrief"] or "").strip()
+            if vb:
+                item["visualBrief"] = vb
+            else:
+                item.pop("visualBrief", None)
         if "sfx" in p:
             item["sfx"] = p["sfx"]
         if "transition" in p:
@@ -2240,6 +2317,7 @@ def _apply_visual_patch_to_beats(
                 item["holdSec"] = max(0.0, min(10.0, round(float(raw_hold), 2)))
             else:
                 item.pop("holdSec", None)
+    _renumber_chapters(beats)
 
 
 def _write_visual_patch(episode_id: str, body: PatchVisualsBody) -> dict[str, Any]:
@@ -2358,9 +2436,29 @@ async def api_regenerate_beat_visual(
             ai_cfg=ai_cfg,
             target_type=body.targetType,
             narration=body.narration,
+            visual_brief=body.visualBrief,
             episode_title=body.episodeTitle or episode_id,
         )
         return {"ok": True, "beatId": beat_id, "visual": new_vis}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@app.post("/api/episodes/{episode_id}/beats/{beat_id}/regenerate-visual-brief")
+async def api_regenerate_beat_visual_brief(
+    episode_id: str, beat_id: str, body: RegenerateBeatVisualBriefBody
+) -> dict[str, Any]:
+    ai_cfg = load_ai_config(PROJECT_ROOT)
+    try:
+        brief = await regenerate_single_beat_visual_brief(
+            ai_cfg=ai_cfg,
+            narration=body.narration,
+            visual_type=body.visualType,
+            episode_title=body.episodeTitle or episode_id,
+        )
+        return {"ok": True, "beatId": beat_id, "visualBrief": brief}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc)) from exc
 

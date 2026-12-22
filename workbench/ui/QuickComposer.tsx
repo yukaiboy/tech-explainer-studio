@@ -1036,7 +1036,6 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
                   <input
                     type="number"
                     className="wb-input"
-                    list="qc-rate-presets"
                     min={-50}
                     max={100}
                     step={1}
@@ -1047,7 +1046,7 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
                       onChangePrefs({ ...prefs, rate: `${pct >= 0 ? '+' : ''}${pct}%` });
                     }}
                     style={{
-                      width: 48,
+                      width: 60,
                       padding: '5px 4px',
                       fontSize: 12.5,
                       fontFamily: 'var(--font-mono)',
@@ -1061,16 +1060,6 @@ export const QuickComposer: React.FC<QuickComposerProps> = ({
                   />
                   <span style={{ fontFamily: 'var(--font-mono)', fontSize: 12 }}>%</span>
                 </span>
-                <datalist id="qc-rate-presets">
-                  <option value="-10" />
-                  <option value="0" />
-                  <option value="5" />
-                  <option value="8" />
-                  <option value="10" />
-                  <option value="12" />
-                  <option value="15" />
-                  <option value="20" />
-                </datalist>
               </label>
             </div>
 

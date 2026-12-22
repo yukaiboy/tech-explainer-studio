@@ -666,11 +666,8 @@ export function computeCustomSvgLayerSchedule(
     i < enterFrames.length - 1 ? enterFrames[i + 1] : finaleFrame
   );
 
-  // 拆出的連線箭頭安排在中間偏後卡片登場時（約 55%～65% 的內容圖層就位時刻）
-  const connIdx = Math.min(
-    enterFrames.length - 1,
-    Math.max(0, Math.floor((enterFrames.length - 1) * 0.6))
-  );
+  // 拆出的連線箭頭提前到第 2 個前景圖層（索引 1）登場時淡入銜接，不再拖到最後
+  const connIdx = Math.min(enterFrames.length - 1, 1);
   const connectorEnterFrame = enterFrames[connIdx] ?? firstEnter;
 
   return {
