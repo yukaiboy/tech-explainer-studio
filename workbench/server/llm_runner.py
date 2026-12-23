@@ -158,19 +158,58 @@ SCRIPT_SYSTEM_INSTRUCTION = f"""你是台灣頂尖的 2D 動態圖解科技解�
 """
 
 
+MANAGED_SECRET_KEYS = (
+    "innoluxApiKey",
+    "innoluxTtsApiKey",
+    "openaiApiKey",
+    "geminiApiKey",
+    "localApiKey",
+    "ttsApiKey",
+)
+
+
+def is_managed_by_skill_store() -> bool:
+    """是否由 Skill Store 託管啟動（強制使用環境變數注入之金鑰且不落地寫入磁碟）。"""
+    return os.environ.get("TECH_EXPLAINER_MANAGED_BY", "").strip().lower() == "skill-store"
+
+
 def load_ai_config(project_root: str) -> dict[str, Any]:
     cfg_path = os.path.join(project_root, "workbench", ".ai_config.json")
     data = dict(DEFAULT_AI_CONFIG)
+    saved_model = ""
+    saved_channel = ""
     if os.path.exists(cfg_path):
         try:
             with open(cfg_path, "r", encoding="utf-8") as f:
                 saved = json.load(f)
                 if isinstance(saved, dict):
+                    saved_model = str(saved.get("innoluxModel") or "").strip()
+                    saved_channel = str(saved.get("defaultChannelName") or "").strip()
                     data.update(saved)
         except Exception as exc:
             logger.warning("讀取 AI 設定檔 %s 失敗: %s", cfg_path, exc)
     if data.get("provider") == "gemini":
         data["provider"] = "innolux"
+
+    if is_managed_by_skill_store():
+        env_key = os.environ.get("INNOLUX_API_KEY", "").strip()
+        env_tts_key = os.environ.get("INNOLUX_TTS_API_KEY", "").strip() or env_key
+        env_model = os.environ.get("INNOLUX_MODEL", "").strip()
+        env_channel = os.environ.get("TECH_EXPLAINER_DEFAULT_CHANNEL", "").strip()
+        if env_key:
+            data["provider"] = "innolux"
+            data["innoluxApiKey"] = env_key
+        if not saved_model and env_model:
+            data["innoluxModel"] = env_model
+        if not saved_channel and env_channel:
+            data["defaultChannelName"] = env_channel
+        if env_tts_key:
+            data["ttsProvider"] = "innolux_tts"
+            data["innoluxTtsApiKey"] = env_tts_key
+        if not str(data.get("innoluxModel") or "").strip():
+            data["innoluxModel"] = "gemini-3-flash-preview"
+        return data
+
     if not data.get("innoluxApiKey") and os.environ.get("INNOLUX_API_KEY"):
         data["innoluxApiKey"] = os.environ["INNOLUX_API_KEY"]
     if not str(data.get("innoluxModel") or "").strip():
@@ -184,14 +223,21 @@ def load_ai_config(project_root: str) -> dict[str, Any]:
 
 def save_ai_config(project_root: str, updates: dict[str, Any]) -> dict[str, Any]:
     current = load_ai_config(project_root)
+    managed = is_managed_by_skill_store()
     for k in DEFAULT_AI_CONFIG:
         if k in updates and updates[k] is not None:
+            if managed and k in MANAGED_SECRET_KEYS:
+                continue
             current[k] = str(updates[k]).strip()
+    to_persist = dict(current)
+    if managed:
+        for secret_key in MANAGED_SECRET_KEYS:
+            to_persist[secret_key] = ""
     cfg_path = os.path.join(project_root, "workbench", ".ai_config.json")
     os.makedirs(os.path.dirname(cfg_path), exist_ok=True)
     with open(cfg_path, "w", encoding="utf-8") as f:
-        json.dump(current, f, ensure_ascii=False, indent=2)
-    return current
+        json.dump(to_persist, f, ensure_ascii=False, indent=2)
+    return load_ai_config(project_root) if managed else current
 
 
 def _split_subtitles_fallback(narration: str) -> list[str]:

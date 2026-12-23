@@ -54,6 +54,8 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
     innoluxModel: initialConfig.innoluxModel || 'gemini-3-flash-preview',
   });
   const [resolvedOutPath, setResolvedOutPath] = useState('');
+  const [managedBySkillStore, setManagedBySkillStore] = useState(false);
+  const [serverModels, setServerModels] = useState<Array<{ name: string; label: string; platform: string }> | null>(null);
   const [pickingFolder, setPickingFolder] = useState(false);
   const [showKey, setShowKey] = useState(false);
   const [localModels, setLocalModels] = useState<string[]>([]);
@@ -75,6 +77,12 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data?.resolvedOutputDir) setResolvedOutPath(data.resolvedOutputDir);
+        if (data?.managedBy === 'skill-store') {
+          setManagedBySkillStore(true);
+          if (Array.isArray(data.serverModels)) {
+            setServerModels(data.serverModels);
+          }
+        }
       })
       .catch(() => {});
   }, []);
@@ -501,48 +509,82 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                   <div>
                     <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 5 }}>
                       INNOLUX API Key（以 <code>X-API-KEY</code> 認證）
+                      {managedBySkillStore && (
+                        <span style={{ marginLeft: 8, color: 'var(--accent-bright)', fontSize: 11.5 }}>
+                          🔒 由 Skill Store 託管帶入（僅可於 Skill Store 修改）
+                        </span>
+                      )}
                     </label>
                     <div style={{ display: 'flex', gap: 8 }}>
                       <input
                         className="wb-input"
-                        type={showKey ? 'text' : 'password'}
+                        type={!managedBySkillStore && showKey ? 'text' : 'password'}
                         value={cfg.innoluxApiKey || ''}
-                        onChange={(e) => setCfg({ ...cfg, innoluxApiKey: e.target.value })}
-                        placeholder="請輸入群創 InnoAI API Key"
+                        onChange={(e) => {
+                          if (!managedBySkillStore) setCfg({ ...cfg, innoluxApiKey: e.target.value });
+                        }}
+                        readOnly={managedBySkillStore}
+                        disabled={managedBySkillStore}
+                        style={managedBySkillStore ? { opacity: 0.72, cursor: 'not-allowed' } : undefined}
+                        placeholder={managedBySkillStore ? '由 Skill Store 自動帶入' : '請輸入群創 InnoAI API Key'}
                       />
-                      <button type="button" className="wb-btn" onClick={() => setShowKey((v) => !v)}>
-                        {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
-                      </button>
+                      {!managedBySkillStore && (
+                        <button type="button" className="wb-btn" onClick={() => setShowKey((v) => !v)}>
+                          {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                      )}
                     </div>
                   </div>
                   <div>
                     <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 5 }}>
                       選擇模型（INNOLUX 內網代理）
+                      {managedBySkillStore && (
+                        <span style={{ marginLeft: 8, color: 'var(--text-muted)', fontSize: 11.5 }}>
+                          （清單同步自 Skill Store Server）
+                        </span>
+                      )}
                     </label>
-                    <select
-                      className="wb-select"
-                      value={
-                        INNOLUX_LLM_MODELS.some((m) => m.name === cfg.innoluxModel)
-                          ? cfg.innoluxModel
-                          : 'gemini-3-flash-preview'
-                      }
-                      onChange={(e) => setCfg({ ...cfg, innoluxModel: e.target.value })}
-                    >
-                      <optgroup label="Google (Gemini)">
-                        {INNOLUX_LLM_MODELS.filter((m) => m.platform === 'google').map((m) => (
-                          <option key={m.name} value={m.name}>
-                            {m.label}
-                          </option>
-                        ))}
-                      </optgroup>
-                      <optgroup label="Azure (OpenAI)">
-                        {INNOLUX_LLM_MODELS.filter((m) => m.platform === 'azure').map((m) => (
-                          <option key={m.name} value={m.name}>
-                            {m.label}
-                          </option>
-                        ))}
-                      </optgroup>
-                    </select>
+                    {(() => {
+                      const activeModels =
+                        managedBySkillStore && serverModels !== null ? serverModels : INNOLUX_LLM_MODELS;
+                      const isEmptyManaged = managedBySkillStore && serverModels !== null && serverModels.length === 0;
+                      const selectedVal = activeModels.some((m) => m.name === cfg.innoluxModel)
+                        ? cfg.innoluxModel
+                        : activeModels[0]?.name || '';
+                      return (
+                        <select
+                          className="wb-select"
+                          value={selectedVal}
+                          disabled={isEmptyManaged}
+                          style={isEmptyManaged ? { opacity: 0.65, cursor: 'not-allowed' } : undefined}
+                          onChange={(e) => setCfg({ ...cfg, innoluxModel: e.target.value })}
+                        >
+                          {isEmptyManaged && <option value="">無法連線至 Skill Store Server 取得模型清單</option>}
+                          {activeModels.some((m) => m.platform === 'google') && (
+                            <optgroup label="Google (Gemini)">
+                              {activeModels
+                                .filter((m) => m.platform === 'google')
+                                .map((m) => (
+                                  <option key={m.name} value={m.name}>
+                                    {m.label}
+                                  </option>
+                                ))}
+                            </optgroup>
+                          )}
+                          {activeModels.some((m) => m.platform === 'azure') && (
+                            <optgroup label="Azure (OpenAI)">
+                              {activeModels
+                                .filter((m) => m.platform === 'azure')
+                                .map((m) => (
+                                  <option key={m.name} value={m.name}>
+                                    {m.label}
+                                  </option>
+                                ))}
+                            </optgroup>
+                          )}
+                        </select>
+                      );
+                    })()}
                     <div style={{ fontSize: 11.5, color: 'var(--text-muted)', marginTop: 5, lineHeight: 1.45 }}>
                       代理端點：<code>http://innoai.cminl.oa/agency/proxy</code>（Google 模型走原生 Passthrough 並支援圖片／PDF 直讀，Azure 模型走 OpenAI 相容端點）。
                     </div>
@@ -681,18 +723,30 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                   <div>
                     <label style={{ display: 'block', fontSize: 12.5, color: 'var(--text-secondary)', marginBottom: 4 }}>
                       INNOLUX API Key（必填，以 <code>X-API-KEY</code> 認證）
+                      {managedBySkillStore && (
+                        <span style={{ marginLeft: 8, color: 'var(--accent-bright)', fontSize: 11.5 }}>
+                          🔒 由 Skill Store 託管帶入（僅可於 Skill Store 修改）
+                        </span>
+                      )}
                     </label>
                     <div style={{ display: 'flex', gap: 8 }}>
                       <input
                         className="wb-input"
-                        type={showKey ? 'text' : 'password'}
+                        type={!managedBySkillStore && showKey ? 'text' : 'password'}
                         value={cfg.innoluxTtsApiKey || ''}
-                        onChange={(e) => setCfg({ ...cfg, innoluxTtsApiKey: e.target.value })}
-                        placeholder="請貼上群創 InnoAI API Key"
+                        onChange={(e) => {
+                          if (!managedBySkillStore) setCfg({ ...cfg, innoluxTtsApiKey: e.target.value });
+                        }}
+                        readOnly={managedBySkillStore}
+                        disabled={managedBySkillStore}
+                        style={managedBySkillStore ? { opacity: 0.72, cursor: 'not-allowed' } : undefined}
+                        placeholder={managedBySkillStore ? '由 Skill Store 自動帶入' : '請貼上群創 InnoAI API Key'}
                       />
-                      <button type="button" className="wb-btn" onClick={() => setShowKey((v) => !v)}>
-                        {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
-                      </button>
+                      {!managedBySkillStore && (
+                        <button type="button" className="wb-btn" onClick={() => setShowKey((v) => !v)}>
+                          {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                      )}
                     </div>
                   </div>
 

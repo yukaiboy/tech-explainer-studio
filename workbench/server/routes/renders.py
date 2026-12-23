@@ -15,7 +15,8 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
-from workbench.server.models import RenderEpisodeBody, StillFrameBody
+from workbench.server.models import ExportPptxBody, RenderEpisodeBody, StillFrameBody
+from workbench.server.pptx_exporter import export_episode_to_pptx, is_agent_handoff_available
 from workbench.server.store import (
     EPISODES_DIR,
     PROJECT_ROOT,
@@ -254,6 +255,108 @@ async def api_render_still(
         "outRel": out_abs,
         "frame": target_frame,
     }
+
+
+PPTX_EXPORT_TASKS: dict[str, dict[str, Any]] = {}
+
+
+def _cleanup_old_pptx_tasks() -> None:
+    if len(PPTX_EXPORT_TASKS) <= 30:
+        return
+    ordered = sorted(PPTX_EXPORT_TASKS.items(), key=lambda kv: kv[1].get("startedAt", 0))
+    for k, _ in ordered[:-20]:
+        PPTX_EXPORT_TASKS.pop(k, None)
+
+
+@router.get("/api/pptx-exports/capabilities")
+async def api_pptx_capabilities() -> dict[str, Any]:
+    return {"agentHandoffAvailable": is_agent_handoff_available()}
+
+
+@router.post("/api/pptx-exports/focus-skill-store")
+async def api_focus_skill_store() -> dict[str, Any]:
+    """透過 Skill Store 本機安全通道再次將 Skill Store 主視窗喚起至前景。"""
+    handoff_url = os.environ.get("SKILL_STORE_AGENT_HANDOFF_URL", "").strip()
+    handoff_token = os.environ.get("SKILL_STORE_HANDOFF_TOKEN", "").strip()
+    if not handoff_url or not handoff_token:
+        return {"ok": False, "detail": "非 Skill Store 託管模式"}
+    focus_url = handoff_url.replace("/_ss_internal/agent_handoff", "/_ss_internal/focus_window")
+    try:
+        import httpx
+
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.post(focus_url, headers={"X-Handoff-Token": handoff_token})
+            return {"ok": resp.status_code == 200}
+    except Exception as exc:
+        return {"ok": False, "detail": str(exc)}
+
+
+@router.get("/api/pptx-exports/{task_id}")
+async def api_get_pptx_export_task(task_id: str) -> dict[str, Any]:
+    task = PPTX_EXPORT_TASKS.get(task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="找不到指定的 PPTX 匯出任務")
+    return {"ok": True, "task": task}
+
+
+@router.post("/api/episodes/{episode_id}/export-pptx")
+async def api_export_pptx(
+    episode_id: str, body: ExportPptxBody
+) -> dict[str, Any]:
+    """非同步將單集匯出為 PPTX（支援高畫質截圖版與 Skill Store AI Agent 群創公版交接），回傳 taskId 供前端輪詢進度"""
+    mode = "agent_innolux" if str(body.mode or "").strip().lower() == "agent_innolux" else "screenshot"
+    if mode == "agent_innolux" and not is_agent_handoff_available():
+        raise HTTPException(
+            status_code=400,
+            detail="請從 Skill Store 啟動工作台，即可一鍵投餵給 AI Agent（generate-innolux-ppt）。",
+        )
+    active_out = get_active_out_dir()
+    os.makedirs(active_out, exist_ok=True)
+    _cleanup_old_pptx_tasks()
+
+    task_id = f"pptx-{uuid.uuid4().hex[:10]}"
+    task: dict[str, Any] = {
+        "taskId": task_id,
+        "episodeId": episode_id,
+        "mode": mode,
+        "status": "running",
+        "progress": 2,
+        "message": "正在準備任務...",
+        "result": None,
+        "error": None,
+        "startedAt": int(time.time() * 1000),
+    }
+    PPTX_EXPORT_TASKS[task_id] = task
+
+    def _on_progress(pct: int, msg: str) -> None:
+        task["progress"] = max(0, min(100, int(pct)))
+        task["message"] = str(msg or "")
+
+    async def _runner() -> None:
+        try:
+            async with RENDER_SEMAPHORE:
+                res = await export_episode_to_pptx(
+                    episode_id,
+                    mode=mode,
+                    include_subtitles=bool(body.includeSubtitles),
+                    include_beat_stills=bool(body.includeBeatStills),
+                    theme_name=body.themeName,
+                    channel_name=body.channelName,
+                    show_progress_bar=bool(body.showProgressBar),
+                    out_dir=active_out,
+                    progress_cb=_on_progress,
+                )
+            task["status"] = "done"
+            task["progress"] = 100
+            task["result"] = res
+            task["message"] = str(res.get("message") or f"匯出完成（共 {res.get('slideCount', '')} 頁）")
+        except Exception as exc:
+            task["status"] = "error"
+            task["error"] = str(exc)
+            task["message"] = f"失敗：{exc}"
+
+    asyncio.create_task(_runner())
+    return {"ok": True, "taskId": task_id, "task": task}
 
 
 @router.get("/api/renders")

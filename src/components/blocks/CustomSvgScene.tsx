@@ -1,5 +1,5 @@
 import React from 'react';
-import { interpolate, spring } from 'remotion';
+import { continueRender, delayRender, interpolate, spring, staticFile } from 'remotion';
 import { ThemeTokens } from '../../theme/tokens';
 import { useBeatPacing } from '../BeatPacingContext';
 import {
@@ -38,6 +38,36 @@ export function sanitizeSvgLayer(raw: string): string {
   return clean.trim();
 }
 
+/**
+ * 將 SVG 內的本機相對 <image href="media/..."> 路徑改寫為 Remotion staticFile(...)，
+ * 避免 Vite 預覽正常、但 Remotion MP4 渲染時因靜態根路徑不同（需 /public/...）而破圖。
+ */
+export function resolveSvgImageHrefs(raw: string): { markup: string; imageUrls: string[] } {
+  if (!raw || !/<\s*image\b/i.test(raw)) {
+    return { markup: raw, imageUrls: [] };
+  }
+  const urlSet = new Set<string>();
+  const markup = raw.replace(/<\s*image\b[^>]*>/gi, (tag) =>
+    tag.replace(
+      /(\b(?:xlink:)?href\s*=\s*)(["'])([^"']+)\2/gi,
+      (_m, attrPrefix: string, quote: string, hrefVal: string) => {
+        const trimmed = hrefVal.trim();
+        if (!trimmed || /^(?:data:|blob:|https?:\/\/|#)/i.test(trimmed)) {
+          return `${attrPrefix}${quote}${hrefVal}${quote}`;
+        }
+        const normalized = trimmed
+          .replace(/^\.\//, '')
+          .replace(/^\/+/, '')
+          .replace(/^public\//i, '');
+        const resolved = staticFile(normalized);
+        urlSet.add(resolved);
+        return `${attrPrefix}${quote}${resolved}${quote}`;
+      }
+    )
+  );
+  return { markup, imageUrls: Array.from(urlSet) };
+}
+
 export const CustomSvgScene: React.FC<{
   title?: string;
   subtitle?: string;
@@ -66,7 +96,55 @@ export const CustomSvgScene: React.FC<{
     ? viewBox.trim()
     : '0 0 1600 760';
   const cleanedLayers = svgLayers.slice(0, 16).map(sanitizeSvgLayer).filter(Boolean);
-  const adaptedLayers = adaptSvgLayersToTheme(cleanedLayers, theme);
+  const adaptedLayersRaw = adaptSvgLayersToTheme(cleanedLayers, theme);
+  const resolvedImageUrls: string[] = [];
+  const adaptedLayers = adaptedLayersRaw.map((layer) => {
+    const res = resolveSvgImageHrefs(layer);
+    for (const u of res.imageUrls) {
+      if (!resolvedImageUrls.includes(u)) resolvedImageUrls.push(u);
+    }
+    return res.markup;
+  });
+
+  // 匯出 MP4 時，dangerouslySetInnerHTML 內的 SVG <image> 不會自動觸發 Remotion 等待圖片載入，
+  // 需手動預載並搭配 delayRender/continueRender 確保截圖前圖片已完全解碼。
+  const imageUrlsKey = resolvedImageUrls.join('|');
+  React.useEffect(() => {
+    if (isPreview || resolvedImageUrls.length === 0) return;
+    const handle = delayRender(`CustomSvgScene images (${resolvedImageUrls.length})`);
+    let settled = false;
+    const done = () => {
+      if (!settled) {
+        settled = true;
+        continueRender(handle);
+      }
+    };
+    const timer = window.setTimeout(done, 8000);
+    Promise.all(
+      resolvedImageUrls.map(
+        (url) =>
+          new Promise<void>((resolve) => {
+            const img = new window.Image();
+            img.onload = () => {
+              if (typeof img.decode === 'function') {
+                img.decode().catch(() => undefined).finally(() => resolve());
+              } else {
+                resolve();
+              }
+            };
+            img.onerror = () => resolve();
+            img.src = url;
+          })
+      )
+    ).finally(() => {
+      window.clearTimeout(timer);
+      done();
+    });
+    return () => {
+      window.clearTimeout(timer);
+      done();
+    };
+  }, [isPreview, imageUrlsKey]);
 
   // 若第 0 層混入大底框與懸空箭頭，自動拆出連線延後登場
   const splitFirst =

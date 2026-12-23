@@ -24,3 +24,7 @@ beautifulsoup4>=4.12,<5.0
 python-docx>=1.1,<2.0
 pypdf>=4.2,<8.0
 youtube-transcript-api>=0.6,<2.0
+
+# --- PPTX 投影片匯出（workbench/server/pptx_exporter.py）---
+python-pptx>=1.0,<2.0
+Pillow>=10.0,<14.0

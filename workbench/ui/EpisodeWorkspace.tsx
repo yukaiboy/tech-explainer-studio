@@ -19,6 +19,7 @@ import {
   Paperclip,
   Play,
   Plus,
+  Presentation,
   Redo2,
   RotateCcw,
   Save,
@@ -326,6 +327,15 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
   const [qualityPreset, setQualityPreset] = useState<RenderQualityPreset>('high');
   const [concurrencyMode, setConcurrencyMode] = useState<'auto' | 'fast' | 'eco'>('auto');
   const [exportingStill, setExportingStill] = useState(false);
+  const [pptxModalOpen, setPptxModalOpen] = useState(false);
+  const [pptxMode, setPptxMode] = useState<'screenshot' | 'agent_innolux'>('screenshot');
+  const [pptxIncludeSubtitles, setPptxIncludeSubtitles] = useState(false);
+  const [pptxIncludeBeatStills, setPptxIncludeBeatStills] = useState(false);
+  const [pptxAgentAvailable, setPptxAgentAvailable] = useState(true);
+  const [pptxProgress, setPptxProgress] = useState(0);
+  const [pptxProgressMsg, setPptxProgressMsg] = useState('');
+  const [pptxHandoffDone, setPptxHandoffDone] = useState<{ message: string; slideCount?: number } | null>(null);
+  const [exportingPptx, setExportingPptx] = useState(false);
   const [startingRender, setStartingRender] = useState<string | null>(null);
 
   // 初次建集等待畫面的已耗時秒數（支援頁面重整後接續計時，失敗時凍結）
@@ -1829,6 +1839,108 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
       showToast(`❌ 匯出 PNG 失敗：${err?.message || err}`);
     } finally {
       setExportingStill(false);
+    }
+  };
+
+  const openPptxModal = async () => {
+    setPptxProgress(0);
+    setPptxProgressMsg('');
+    setPptxHandoffDone(null);
+    setPptxModalOpen(true);
+    try {
+      const resp = await fetch('/api/pptx-exports/capabilities');
+      if (resp.ok) {
+        const cap = await resp.json();
+        setPptxAgentAvailable(Boolean(cap?.agentHandoffAvailable));
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleFocusSkillStore = async () => {
+    try {
+      await fetch('/api/pptx-exports/focus-skill-store', { method: 'POST' });
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleExportPptx = async () => {
+    if (!detail.timeline || exportingPptx) return;
+    setExportingPptx(true);
+    setPptxProgress(2);
+    setPptxProgressMsg('正在準備匯出任務...');
+    try {
+      if (isVisualDirty && draftScript) {
+        await flushVisualSave(draftScript);
+      }
+      const resp = await fetch(`/api/episodes/${detail.episodeId}/export-pptx`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: pptxMode,
+          includeSubtitles: pptxIncludeSubtitles,
+          includeBeatStills: pptxIncludeBeatStills,
+          themeName,
+          channelName,
+          showProgressBar,
+        }),
+      });
+      if (!resp.ok) {
+        let msg = await resp.text();
+        try {
+          const parsed = JSON.parse(msg);
+          if (parsed?.detail) msg = String(parsed.detail);
+        } catch {
+          // ignore
+        }
+        throw new Error(msg);
+      }
+      const startData = await resp.json();
+      const taskId = String(startData?.taskId || '');
+      if (!taskId) throw new Error('未取得匯出任務編號');
+
+      // 輪詢非同步匯出進度
+      let finalResult: any = null;
+      while (true) {
+        await new Promise((r) => setTimeout(r, 400));
+        const pollResp = await fetch(`/api/pptx-exports/${taskId}`);
+        if (!pollResp.ok) throw new Error(`查詢匯出進度失敗 (${pollResp.status})`);
+        const pollData = await pollResp.json();
+        const task = pollData?.task;
+        if (!task) throw new Error('匯出任務狀態遺失');
+        setPptxProgress(Number(task.progress) || 0);
+        setPptxProgressMsg(String(task.message || ''));
+        if (task.status === 'done') {
+          finalResult = task.result;
+          break;
+        }
+        if (task.status === 'error') {
+          throw new Error(String(task.error || task.message || '匯出失敗'));
+        }
+      }
+
+      if (finalResult?.mode === 'screenshot' && finalResult?.outUrl) {
+        const a = document.createElement('a');
+        a.href = finalResult.outUrl;
+        a.download = finalResult.fileName || `${detail.episodeId}.pptx`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        showToast(`📊 已匯出高畫質截圖版 PPTX（共 ${finalResult?.slideCount || ''} 頁）！`);
+        setPptxModalOpen(false);
+      } else {
+        setPptxHandoffDone({
+          message: String(finalResult?.message || '已投餵至 Skill Store AI Agent（generate-innolux-ppt）！'),
+          slideCount: finalResult?.slideCount,
+        });
+        showToast('🤖 已送至 Skill Store AI Agent，請前往 Skill Store 視窗查看製作進度！');
+      }
+    } catch (err: any) {
+      showToast(`❌ 匯出 PPTX 失敗：${err?.message || err}`);
+    } finally {
+      setExportingPptx(false);
     }
   };
 
@@ -4074,6 +4186,16 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
               <button
                 className="wb-btn"
                 style={{ padding: '6px 11px', fontSize: 12.5 }}
+                onClick={openPptxModal}
+                disabled={exportingPptx || !detail.timeline}
+                title="將整集影片匯出為 16:9 PowerPoint 簡報（高畫質截圖版，或一鍵投餵 AI Agent 套用群創公版）"
+              >
+                {exportingPptx ? <Loader2 size={14} className="spin" /> : <Presentation size={14} />}
+                {exportingPptx ? `產出 PPTX (${pptxProgress}%)...` : '匯出 PPTX'}
+              </button>
+              <button
+                className="wb-btn"
+                style={{ padding: '6px 11px', fontSize: 12.5 }}
                 onClick={() => handleOpenFolder('out')}
                 title="在檔案總管開啟設定的產出儲存資料夾"
               >
@@ -4668,6 +4790,268 @@ export const EpisodeWorkspace: React.FC<EpisodeWorkspaceProps> = ({
         onRemoveItem={removeBatchItem}
         onSubmit={handleBatchInsert}
       />
+
+      {pptxModalOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1200,
+            background: 'rgba(0, 0, 0, 0.62)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+          }}
+          onClick={() => {
+            if (!exportingPptx) setPptxModalOpen(false);
+          }}
+        >
+          <div
+            className="wb-card"
+            style={{
+              width: '100%',
+              maxWidth: 540,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+              padding: 20,
+              boxShadow: '0 24px 60px rgba(0,0,0,0.45)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 16 }}>
+                <Presentation size={18} style={{ color: 'var(--accent-bright)' }} />
+                <span>匯出為 PowerPoint 簡報（.pptx）</span>
+              </div>
+              <button
+                type="button"
+                className="wb-btn"
+                style={{ padding: '4px 6px' }}
+                disabled={exportingPptx}
+                onClick={() => setPptxModalOpen(false)}
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            {pptxHandoffDone ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '6px 0' }}>
+                <div
+                  style={{
+                    padding: '14px 16px',
+                    borderRadius: 12,
+                    background: 'rgba(16, 185, 129, 0.12)',
+                    border: '1px solid rgba(16, 185, 129, 0.35)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                  }}
+                >
+                  <div style={{ fontWeight: 700, fontSize: 15, color: '#10b981' }}>
+                    ✅ 已成功投餵至 Skill Store AI Agent！
+                  </div>
+                  <div style={{ fontSize: 13, color: 'var(--text-primary)', lineHeight: 1.6 }}>
+                    已將本集劇本與圖片素材傳送給 <strong>Skill Store → AI Agent（generate-innolux-ppt）</strong> 並自動啟動製作。
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                    若 Skill Store 視窗尚未自動跳到最前面，請點擊下方按鈕或從工作列切換至 <strong>Skill_Store</strong> 視窗，即可即時檢視簡報產出進度與互動確認。
+                  </div>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="wb-btn wb-btn-primary"
+                    onClick={handleFocusSkillStore}
+                  >
+                    <Sparkles size={14} />
+                    喚起 Skill Store 視窗
+                  </button>
+                  <button
+                    type="button"
+                    className="wb-btn"
+                    onClick={() => {
+                      setPptxHandoffDone(null);
+                      setPptxModalOpen(false);
+                    }}
+                  >
+                    完成並關閉
+                  </button>
+                </div>
+              </div>
+            ) : (
+            <>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <button
+                type="button"
+                className="wb-card"
+                disabled={exportingPptx}
+                onClick={() => setPptxMode('screenshot')}
+                style={{
+                  textAlign: 'left',
+                  padding: 13,
+                  cursor: exportingPptx ? 'not-allowed' : 'pointer',
+                  borderColor: pptxMode === 'screenshot' ? 'var(--accent-bright)' : undefined,
+                  background: pptxMode === 'screenshot' ? 'var(--accent-soft)' : undefined,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                }}
+              >
+                <div style={{ fontWeight: 700, fontSize: 13.5 }}>📸 群創白底快出簡報版</div>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                  0 Token 秒出！套用群創 16:9 白底公版母片與可編輯封面，每頁無縫嵌入淺色乾淨主視覺，旁白寫入備忘稿。
+                </div>
+              </button>
+
+              <button
+                type="button"
+                className="wb-card"
+                disabled={exportingPptx}
+                onClick={() => setPptxMode('agent_innolux')}
+                style={{
+                  textAlign: 'left',
+                  padding: 13,
+                  cursor: exportingPptx ? 'not-allowed' : 'pointer',
+                  borderColor: pptxMode === 'agent_innolux' ? 'var(--accent-bright)' : undefined,
+                  background: pptxMode === 'agent_innolux' ? 'var(--accent-soft)' : undefined,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                }}
+              >
+                <div style={{ fontWeight: 700, fontSize: 13.5 }}>🤖 AI Agent 1:1 群創可編輯版</div>
+                <div style={{ fontSize: 12, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                  逐幕 1:1 對應群創 40 種原生可編輯版型（複雜 SVG 自動以淺色圖層嵌入），交由 generate-innolux-ppt 精製並視覺檢查。
+                </div>
+              </button>
+            </div>
+
+            {pptxMode === 'screenshot' ? (
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  fontSize: 12.5,
+                  color: 'var(--text-secondary)',
+                  cursor: 'pointer',
+                  padding: '8px 10px',
+                  borderRadius: 8,
+                  background: 'rgba(255,255,255,0.03)',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={pptxIncludeSubtitles}
+                  disabled={exportingPptx}
+                  onChange={(e) => setPptxIncludeSubtitles(e.target.checked)}
+                />
+                <span>保留影片底部字幕（預設輸出無字幕乾淨畫面，旁白已自動寫入備忘稿）</span>
+              </label>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    fontSize: 12.5,
+                    color: 'var(--text-secondary)',
+                    cursor: 'pointer',
+                    padding: '8px 10px',
+                    borderRadius: 8,
+                    background: 'rgba(255,255,255,0.03)',
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={pptxIncludeBeatStills}
+                    disabled={exportingPptx}
+                    onChange={(e) => setPptxIncludeBeatStills(e.target.checked)}
+                  />
+                  <span>附帶全部段落淺色截圖（預設僅自動擷取複雜 SVG 頁供 V5 嵌入，其他交由 AI 轉原生元件）</span>
+                </label>
+                {!pptxAgentAvailable && (
+                  <div
+                    style={{
+                      fontSize: 12,
+                      color: '#f59e0b',
+                      padding: '8px 10px',
+                      borderRadius: 8,
+                      background: 'rgba(245, 158, 11, 0.10)',
+                      border: '1px solid rgba(245, 158, 11, 0.30)',
+                    }}
+                  >
+                    ⚠️ 偵測到目前並非由 Skill Store 啟動工作台；請從 Skill Store 開啟工作台以使用 AI Agent 一鍵投餵。
+                  </div>
+                )}
+              </div>
+            )}
+
+            {exportingPptx && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 2 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-secondary)' }}>
+                  <span>{pptxProgressMsg || '正在處理中...'}</span>
+                  <span style={{ fontWeight: 700, color: 'var(--accent-bright)' }}>{pptxProgress}%</span>
+                </div>
+                <div
+                  style={{
+                    width: '100%',
+                    height: 8,
+                    borderRadius: 999,
+                    background: 'rgba(148, 163, 184, 0.22)',
+                    overflow: 'hidden',
+                  }}
+                >
+                  <div
+                    style={{
+                      width: `${Math.max(4, Math.min(100, pptxProgress))}%`,
+                      height: '100%',
+                      borderRadius: 999,
+                      background: 'var(--accent-bright)',
+                      transition: 'width 0.3s ease',
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+              {pptxMode === 'screenshot'
+                ? '產出檔案將同步儲存於您的輸出資料夾並自動下載（批次擷取約需 10–25 秒）。'
+                : '點擊後將自動喚起 Skill Store 視窗，切換至 AI Agent（generate-innolux-ppt）並自動送出素材開始製片簡報。'}
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 4 }}>
+              <button
+                type="button"
+                className="wb-btn"
+                disabled={exportingPptx}
+                onClick={() => setPptxModalOpen(false)}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                className="wb-btn wb-btn-primary"
+                disabled={exportingPptx || (pptxMode === 'agent_innolux' && !pptxAgentAvailable)}
+                onClick={handleExportPptx}
+              >
+                {exportingPptx ? <Loader2 size={14} className="spin" /> : <Download size={14} />}
+                {exportingPptx
+                  ? `處理中 (${pptxProgress}%)...`
+                  : pptxMode === 'agent_innolux'
+                    ? '一鍵投餵 AI Agent'
+                    : '開始匯出 PPTX'}
+              </button>
+            </div>
+            </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

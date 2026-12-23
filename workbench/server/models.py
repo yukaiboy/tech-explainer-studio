@@ -130,6 +130,15 @@ class StillFrameBody(BaseModel):
     showProgressBar: bool = True
 
 
+class ExportPptxBody(BaseModel):
+    mode: str = "screenshot"  # screenshot | agent_innolux
+    includeSubtitles: bool = False
+    includeBeatStills: bool = False
+    themeName: str = "innoluxDark"
+    channelName: str = "YuKai AI影片"
+    showProgressBar: bool = True
+
+
 class FromTemplateBody(BaseModel):
     title: str = "功能教學示範"
     episodeId: str = ""

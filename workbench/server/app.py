@@ -25,7 +25,10 @@ import threading
 import time
 import uuid
 import warnings
+from contextlib import asynccontextmanager
 from typing import Any
+
+import httpx
 
 logger = logging.getLogger(__name__)
 
@@ -125,7 +128,14 @@ from workbench.server.models import (
 from workbench.server.routes.renders import api_render_episode, router as renders_router
 from workbench.server.routes.sources import api_clear_sources, router as sources_router
 
-app = FastAPI(title="Tech Explainer Studio Workbench", version="1.2.3")
+@asynccontextmanager
+async def _app_lifespan(_app: FastAPI):
+    # 啟動時於背景同步一次單集註冊表，確保 App 增量更新後舊單集可自動恢復註冊
+    asyncio.create_task(asyncio.to_thread(sync_episode_registry, PROJECT_ROOT))
+    yield
+
+
+app = FastAPI(title="Tech Explainer Studio Workbench", version="1.2.4", lifespan=_app_lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -145,6 +155,10 @@ if os.path.isdir(os.path.join(PUBLIC_DIR, "audio")):
     app.mount("/audio", StaticFiles(directory=os.path.join(PUBLIC_DIR, "audio")), name="audio")
 if os.path.isdir(os.path.join(PUBLIC_DIR, "sfx")):
     app.mount("/sfx", StaticFiles(directory=os.path.join(PUBLIC_DIR, "sfx")), name="sfx")
+if os.path.isdir(os.path.join(PUBLIC_DIR, "bgm")):
+    app.mount("/bgm", StaticFiles(directory=os.path.join(PUBLIC_DIR, "bgm")), name="bgm")
+if os.path.isdir(os.path.join(PUBLIC_DIR, "brand")):
+    app.mount("/brand", StaticFiles(directory=os.path.join(PUBLIC_DIR, "brand")), name="brand")
 
 _IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"}
 _VIDEO_EXTS = {".mp4", ".webm", ".mov"}
@@ -394,8 +408,26 @@ async def api_bridge_register(body: BridgeRegisterBody) -> dict[str, Any]:
 @app.get("/api/ai-config")
 async def api_get_ai_config() -> dict[str, Any]:
     cfg = load_ai_config(PROJECT_ROOT)
+    managed_by = os.environ.get("TECH_EXPLAINER_MANAGED_BY", "").strip().lower() or None
+    models_api_url = os.environ.get("SKILL_STORE_MODELS_API_URL", "").strip()
+    server_models: list[dict[str, Any]] | None = None
+    if managed_by == "skill-store" and models_api_url:
+        try:
+            async with httpx.AsyncClient(timeout=5.0) as client:
+                resp = await client.get(models_api_url)
+                if resp.status_code == 200:
+                    payload = resp.json()
+                    raw = payload.get("models") if isinstance(payload, dict) else None
+                    server_models = raw if isinstance(raw, list) else []
+                else:
+                    server_models = []
+        except Exception as exc:
+            logger.warning("取得 Skill Store Server 模型清單失敗 (%s): %s", models_api_url, exc)
+            server_models = []
     return {
         "config": cfg,
+        "managedBy": managed_by,
+        "serverModels": server_models,
         "resolvedOutputDir": resolve_output_dir(PROJECT_ROOT, cfg.get("outputDir")),
         "antigravity": await bridge.check_status(),
     }
@@ -2860,6 +2892,18 @@ async def api_favicon() -> Response:
 
 # 若已執行 npm run workbench:build，直接由 Port 4321 提供完整單頁 Web 工作台靜態資源
 UI_DIST_DIR = os.path.join(PROJECT_ROOT, "workbench", "ui", "dist")
+
+
+@app.middleware("http")
+async def _no_cache_index_html(request: Request, call_next: Any) -> Response:
+    """禁止瀏覽器快取入口 index.html，確保每次 App 增量更新後重新開啟即自動載入新版前端（無須手動 Ctrl+F5）。"""
+    response = await call_next(request)
+    if request.url.path in ("/", "/index.html"):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+        response.headers["Pragma"] = "no-cache"
+    return response
+
+
 app.mount("/", StaticFiles(directory=UI_DIST_DIR, html=True, check_dir=False), name="workbench_ui")
 
 

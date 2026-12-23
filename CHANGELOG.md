@@ -2,6 +2,30 @@
 
 本檔案記錄各版本的重要變更。格式參考 [Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版本號遵循[語意化版本](https://semver.org/lang/zh-TW/)。
 
+## [1.2.4] - 2026-12-23
+
+### 新增
+
+- **群創公版 PPTX 雙軌匯出與即時進度條**（[pptx_exporter.py](workbench/server/pptx_exporter.py)、[export_beat_stills.mjs](scripts/export_beat_stills.mjs)、[renders.py](workbench/server/routes/renders.py)、[models.py](workbench/server/models.py)、[EpisodeWorkspace.tsx](workbench/ui/EpisodeWorkspace.tsx)）：
+  - 新增 `POST /api/episodes/{episode_id}/export-pptx`（非同步任務）、`GET /api/pptx-exports/{task_id}` 進度輪詢與 `GET /api/pptx-exports/capabilities`，並在單集工作區匯出工具列新增 **「匯出 PPTX」** 按鈕與即時進度條彈窗。
+  - **群創白底快出簡報版（`screenshot`，0 Token）**：內建群創 16:9 白底公版母片，完整保留官方深藍底白色 Logo 封面頁（原地替換白字置中標題／署名／日期）與最後一頁官方機密結尾頁；強制以 `innoluxLight` 淺色主題單次打包批次擷取無角標、無進度條乾淨畫面，智慧裁切多餘白邊後置入安全區並寫入旁白備忘稿。
+  - **AI Agent 1:1 群創可編輯版（`agent_innolux`）**：自動產生「1:1 逐頁群創版型映射總表」對應群創 40 種原生版型，預設為複雜 `custom-svg` 頁擷取淺色圖層供 `V5` 嵌入，並透過 Skill Store 本機安全通道一鍵投餵給 `generate-innolux-ppt` AI Agent 精製；投餵後彈窗顯示引導畫面與「喚起 Skill Store 視窗」按鈕。
+- **Skill Store 託管模式與模型清單同步**（[app.py](workbench/server/app.py)、[llm_runner.py](workbench/server/llm_runner.py)、[AiSettingsModal.tsx](workbench/ui/AiSettingsModal.tsx)）：
+  - 支援 `TECH_EXPLAINER_MANAGED_BY=skill-store` 託管啟動，自動從環境變數注入共用 `INNOLUX_API_KEY` / `INNOLUX_TTS_API_KEY`，並透過 `SKILL_STORE_MODELS_API_URL` 同步 Skill Store Server 的可用模型清單。
+- **雙包增量打包工具與自動同步**（[build_portable_split.ps1](scripts/build_portable_split.ps1)、[build_menu.ps1](scripts/build_menu.ps1)、[build-portable.bat](build-portable.bat)）：
+  - 支援互動式打包選單（`[1]` 僅更新 App 包、`[2]` 僅更新 Runtime、`[3]` 雙包、`[4]` 傳統單包），打包完成自動同步至 `skill-store/portable_apps/`；排除重複的 `workbench/ui/dist/bgm`、`dist/sfx`、`dist/brand` 與 `server.log*`（現省約 10 MB），並補齊 PowerShell 5.1 所需的 UTF-8 BOM 編碼。
+
+### 修正
+
+- **修復 `custom-svg` 自訂圖片在匯出 MP4 時破圖的問題**（[CustomSvgScene.tsx](src/components/blocks/CustomSvgScene.tsx)）：
+  - 新增 `resolveSvgImageHrefs()` 將 SVG 內的本機相對 `<image href="media/...">` 路徑轉為 Remotion `staticFile(...)`，並在匯出模式下搭配 `delayRender` / `continueRender` 預載解碼，解決 Vite 預覽正常但匯出 MP4 出現破圖圖示的問題。
+- **修復託管設定視窗無法取得模型清單的問題**（[app.py](workbench/server/app.py)）：
+  - 補上漏寫的 `import httpx` 並加入錯誤 `logger.warning(...)`，避免 `NameError` 被靜默吞掉導致誤報「無法連線至 Skill Store Server」。
+- **入口 `index.html` 禁止快取與啟動自癒同步**（[app.py](workbench/server/app.py)）：
+  - 新增 `_no_cache_index_html` middleware 對 `/` 與 `/index.html` 回傳 `Cache-Control: no-store`，更新後重開工作台免手動 `Ctrl + F5`；並於 FastAPI `lifespan` 啟動時背景執行 `sync_episode_registry` 確保單集註冊表自動自癒，同時掛載 `/bgm` 與 `/brand` 靜態路由。
+- **相依套件更新**（[requirements.txt](requirements.txt)）：
+  - 新增 `python-pptx>=1.0,<2.0` 與 `Pillow>=10.0,<14.0`。
+
 ## [1.2.3] - 2026-12-17
 
 ### 新增與設計系統更新
