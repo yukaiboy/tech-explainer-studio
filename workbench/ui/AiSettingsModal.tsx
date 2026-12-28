@@ -79,6 +79,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
         if (data?.resolvedOutputDir) setResolvedOutPath(data.resolvedOutputDir);
         if (data?.managedBy === 'skill-store') {
           setManagedBySkillStore(true);
+          setCfg((prev) => ({ ...prev, provider: 'innolux' }));
           if (Array.isArray(data.serverModels)) {
             setServerModels(data.serverModels);
           }
@@ -320,7 +321,7 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                 設定檔僅存於本機 <code>workbench/.ai_config.json</code>（已受 Git 忽略保護）。切換為本機／內網端點即可在無外網環境產出劇本。
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: managedBySkillStore ? '1fr' : '1fr 1fr', gap: 10 }}>
                 {(
                   [
                     [
@@ -344,7 +345,9 @@ export const AiSettingsModal: React.FC<AiSettingsModalProps> = ({
                       '支援 OpenAI / OpenRouter / DeepSeek / 內網 vLLM',
                     ],
                   ] as const
-                ).map(([key, title, desc]) => {
+                )
+                  .filter(([key]) => !managedBySkillStore || key === 'innolux')
+                  .map(([key, title, desc]) => {
                   const active = cfg.provider === key;
                   return (
                     <button
